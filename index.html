@@ -485,6 +485,8 @@
   <h2 class="sect">Screens</h2>
   <div class="seg" id="slowSeg"><span class="segLabel">Signal timing</span><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button><button data-v="8">8</button><button data-v="10">10</button></div>
   <p class="hint" style="margin:4px 0 10px">If the top and bottom halves of a panel look a pixel off, or you see sparkles, try another number. The ticker restarts to try it (a few seconds dark).</p>
+  <div class="seg" id="smoothSeg"><span class="segLabel">Motion</span><button data-v="normal">Normal</button><button data-v="smooth">Smoother</button><button data-v="smoothest">Smoothest</button></div>
+  <p class="hint" style="margin:4px 0 10px">Smoother refreshes the panels faster, which shrinks the one-pixel step in the middle while things scroll. It uses a few less color shades. Restarts to try it.</p>
   <button class="btn ghost" id="panelCheckBtn" style="width:100%">Panel check (shows each panel's port for 60 s)</button>
   <p class="hint" id="panelCheckMsg"></p>
   <div id="wiringBox" style="margin-top:10px">
@@ -927,7 +929,8 @@ function renderExtras() {
   document.querySelectorAll("#extraEvery button").forEach(b => b.classList.toggle("on", +b.dataset.v === (S.extra_every ?? 5)));
   document.querySelectorAll("#triviaSecs button").forEach(b => b.classList.toggle("on", +b.dataset.v === (S.trivia_secs || 12)));
   $("#extraHint").textContent = picks.length ? `${picks.map(p => EXTRA_NAMES[p]).join(", ")} take turns between the crawl. Trivia shows the question with a countdown, then the answer. At halftime of a game you're watching, a 3-question trivia round comes up every minute.` : "Pick at least one.";
-  document.querySelectorAll("#slowSeg button").forEach(b => b.classList.toggle("on", +b.dataset.v === (S.slowdown || 8)));
+  document.querySelectorAll("#slowSeg button").forEach(b => b.classList.toggle("on", +b.dataset.v === (S.slowdown || 6)));
+  document.querySelectorAll("#smoothSeg button").forEach(b => b.classList.toggle("on", b.dataset.v === (S.smooth || "normal")));
   const tc = S.trivia_cats || [];
   $("#triviaCats").innerHTML = `<button data-c="" class="${tc.length ? "" : "on"}">All</button>` + TRIVIA_CATS.map(c => `<button data-c="${c}" class="${tc.includes(c) ? "on" : ""}">${titleCase(c)}</button>`).join("");
   $("#triviaOnly").textContent = S.mode === "trivia" ? "Stop trivia (back to the ticker)" : "Trivia only (questions back to back)";
@@ -946,6 +949,10 @@ $("#extraPick").onclick = e => { const b = e.target.closest("button"); if (b) sa
 $("#extraStyle").onclick = e => { const b = e.target.closest("button"); if (b && b.dataset.v) save({extra_style: b.dataset.v}, "Extras: " + b.textContent.toLowerCase()); };
 $("#extraEvery").onclick = e => { const b = e.target.closest("button"); if (b && b.dataset.v) save({extra_every: +b.dataset.v}, "Extras come up: " + b.textContent.toLowerCase()); };
 $("#triviaSecs").onclick = e => { const b = e.target.closest("button"); if (b && b.dataset.v) save({trivia_secs: +b.dataset.v}, `${b.dataset.v} seconds to answer`); };
+$("#smoothSeg").onclick = async e => { const b = e.target.closest("button"); if (!b || !b.dataset.v) return;
+  await save({smooth: b.dataset.v}, "Motion: " + b.textContent.toLowerCase() + " (restarting…)");
+  if (!DEMO) await api("/api/restart", {method: "POST", body: "{}"}).catch(() => {});
+};
 $("#slowSeg").onclick = async e => { const b = e.target.closest("button"); if (!b || !b.dataset.v) return;
   await save({slowdown: +b.dataset.v}, "Signal timing " + b.dataset.v + ": restarting…");
   if (!DEMO) await api("/api/restart", {method: "POST", body: "{}"}).catch(() => {});

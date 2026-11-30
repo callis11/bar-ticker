@@ -60,7 +60,7 @@ REFRESH_SEC   = 5          # default refresh for the whole board (changeable on 
 FAST_SEC      = 5          # leagues where my team (or the game you picked) is live: always this fast
 ALERT_SECONDS = 10         # how long an alert takes over the ticker
 WEB_PORT      = 80         # control page: http://ticker.local (set hostname "ticker" in Pi Imager)
-GPIO_SLOWDOWN = 8          # higher = slower, cleaner signal to the panels (Pi 4: 4-6). Raise it if you see sparkles/noise
+GPIO_SLOWDOWN = 6          # higher = slower, cleaner signal to the panels (Pi 4: 4-6). Raise it if you see sparkles/noise
 PWM_BITS      = 8          # color depth 1-11. Lower = faster refresh, so no smear/flicker when your eyes or a camera move
 BONNET        = "triple"   # "triple" = Adafruit Triple LED Matrix Bonnet #6358, "single" = RGB Matrix Bonnet #3211
 # Which Bonnet output drives each panel, left to right as you face the ticker:
@@ -191,6 +191,7 @@ class Control:
             "extra_on": True, "extras": list(EXTRAS), "extra_style": "fade", "extra_every": 5, "trivia_secs": 12, "trivia_cats": [],
             "line_alerts": True, "wp_bar": False,
             "slowdown": GPIO_SLOWDOWN,      # signal timing to the panels (Setup tab); takes effect on restart
+            "smooth": "normal",             # scrolling smoothness vs color depth (Setup tab); takes effect on restart
             # your messages on a schedule: [{"text", "days": [0-6, Mon=0], "start": "16:00", "end": "18:00", "color"}]
             "sched": [],
             # your own alert looks, per team and kind: {"NFL|DET|td": {...}} (see alert_theme)
@@ -300,6 +301,7 @@ class Control:
             self.effect = "steady"
         self.extra_on, self.line_alerts, self.wp_bar = bool(self.extra_on), bool(self.line_alerts), bool(self.wp_bar)
         self.slowdown = max(1, min(10, int(self.slowdown)))
+        self.smooth = self.smooth if self.smooth in SMOOTH else "normal"
         self.extras = [x for x in EXTRAS if x in (self.extras or [])]
         self.extra_style = self.extra_style if self.extra_style in MOTIONS and self.extra_style != "scroll" else "fade"
         self.extra_every = int(self.extra_every) if int(self.extra_every) in SCREEN_EVERY else 5
@@ -3487,20 +3489,29 @@ def countdown_frame(g, t):
     return img
 
 def results_frame(data):
-    """Last night's finals, a few at a time: winner bright, loser dimmed."""
+    """Last night's finals, a few at a time: team logos, winner bright, loser dimmed."""
     title, games = data
     img = Image.new("RGB", (W, ROWS))
     d = ImageDraw.Draw(img)
     d.text((W // 2, 8), title, font=font(13), fill=(0, 180, 255), anchor="mm")
     n = len(games)
     cw = W / max(1, n)
+    lsz = 19                                           # logo size for each line
     for i, g in enumerate(games):
-        cx = (i + 0.5) * cw
+        x0 = i * cw
         win_a = g["ascore"] > g["hscore"]
-        f = font(fit_size(f"{g['away']} {g['ascore']}", cw - 12, 19))
+        has_logo = logos_ready(g)
+        tx = x0 + 6 + (lsz + 4 if has_logo else 0)
+        f = font(fit_size(f"{g['away']} {max(g['ascore'], g['hscore'])}", x0 + cw - 6 - tx, 19))
         for row, (side, sc, win) in enumerate((("away", "ascore", win_a), ("home", "hscore", not win_a))):
+            cy = 27 + row * 21
+            if has_logo:
+                lg = team_logo(g, side, lsz)
+                if lg:
+                    paste_logo(img, lg, x0 + 6, cy, lsz)
             col = (GOLD if mine(g)[0] == g[side] else WHITE) if win else (130, 130, 130)
-            d.text((cx, 27 + row * 21), f"{g[side]} {g[sc]}", font=f, fill=col, anchor="mm")
+            d.text((tx, cy), g[side], font=f, fill=col, anchor="lm")
+            d.text((x0 + cw - 8, cy), str(g[sc]), font=f, fill=col, anchor="rm")
     return img
 
 def leaders_frame(g):
@@ -3845,6 +3856,10 @@ class SimMatrix:
     def Clear(self): pass
     def SwapOnVSync(self, c): return c
 
+# Smooth motion: faster panel refresh (fewer color steps, shorter pulses) shrinks the one-pixel step between the
+# top and bottom halves while things scroll. (bits, shortest pulse in ns)
+SMOOTH = {"normal": (8, 130), "smooth": (7, 100), "smoothest": (6, 75)}
+
 def open_matrix(ctl):
     try:
         from rgbmatrix import RGBMatrix, RGBMatrixOptions
@@ -3860,7 +3875,11 @@ def open_matrix(ctl):
     o.hardware_mapping = "regular" if BONNET == "triple" else "adafruit-hat"
     o.brightness = ctl.brightness
     o.gpio_slowdown = ctl.slowdown        # stops glitches/sparkle/shifted halves on the panels (Setup: Signal timing)
-    o.pwm_bits = PWM_BITS                 # fewer color steps = much faster refresh (128x64 panels need it)
+    o.pwm_bits, lsb = SMOOTH.get(ctl.smooth, SMOOTH["normal"])   # fewer color steps = much faster refresh
+    try:
+        o.pwm_lsb_nanoseconds = lsb
+    except AttributeError:
+        pass
     try:
         o.pwm_dither_bits = 1             # a bit more refresh, the eye can't see the difference
     except AttributeError:                # older LED library: skip it
