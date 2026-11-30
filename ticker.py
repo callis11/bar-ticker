@@ -3920,7 +3920,9 @@ def port_test_image():
             c, x0, y0 = cols[o % 3], sp * COLS, o * ROWS
             d.rectangle([x0, y0, x0 + COLS - 1, y0 + ROWS - 1], outline=c, width=2)
             centered(d, f"PORT {o + 1}", font(30), c, cx=x0 + COLS // 2, cy=y0 + 22)
-            centered(d, ("1st", "2nd", "3rd")[sp] if sp < 3 else f"#{sp + 1}", font(22), (255, 255, 255),
+            # the LED library sends a chain's first stretch to the panel at the far end, so the last spot is the
+            # panel whose ribbon plugs into the Bonnet
+            centered(d, "AT BONNET" if sp == chain - 1 else "CHAINED", font(18), (255, 255, 255),
                      cx=x0 + COLS // 2, cy=y0 + 48)
     return img
 

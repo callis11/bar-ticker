@@ -487,7 +487,7 @@
   <p class="hint" id="panelCheckMsg"></p>
   <div id="wiringBox" style="margin-top:10px">
     <b>Wiring</b>
-    <p class="hint">All 5 panel spots, left to right as you face the front. Check the ones that are plugged in. For each: which Bonnet port its ribbon comes from, and whether it's the 1st panel on that ribbon (plugged into the Bonnet) or the 2nd (chained off the 1st). Panel check shows you this.</p>
+    <p class="hint">All 5 panel spots, left to right as you face the front. Check the ones that are plugged in. For each: which Bonnet port its ribbon comes from, and whether that panel's ribbon plugs straight into the Bonnet ("At Bonnet") or it's chained off another panel's OUT ("Chained"). A panel alone on a port is "At Bonnet". Panel check shows you this.</p>
     <p class="hint" id="wiringSum" style="margin:4px 0"></p>
     <div id="wiringRows"></div>
     <label style="display:block;margin:6px 0"><input type="checkbox" id="wiringFlip"> Panels are upside down</label>
@@ -3192,7 +3192,7 @@ function drawWiring() {
   $("#wiringRows").innerHTML = wiring.slice(0, 5).map((w, i) => `<div style="display:flex;gap:6px;align-items:center;margin:4px 0;opacity:${w[2] ? 1 : .45}">
     <label style="width:92px;display:flex;gap:6px;align-items:center"><input type="checkbox" data-i="${i}" data-k="2" ${w[2] ? "checked" : ""}> Panel ${i + 1}</label>
     <select data-i="${i}" data-k="0">${[1,2,3].map(p => `<option value="${p}" ${w[0]==p?"selected":""}>Port ${p}</option>`).join("")}</select>
-    <select data-i="${i}" data-k="1"><option value="1" ${w[1]==1?"selected":""}>1st</option><option value="2" ${w[1]==2?"selected":""}>2nd</option></select></div>`).join("");
+    <select data-i="${i}" data-k="1"><option value="2" ${w[1]==2?"selected":""}>At Bonnet</option><option value="1" ${w[1]==1?"selected":""}>Chained</option></select></div>`).join("");
   $("#wiringRows").querySelectorAll("select,input").forEach(s => s.onchange = () => {
     wiring[+s.dataset.i][+s.dataset.k] = s.type === "checkbox" ? s.checked : +s.value; drawWiring(); });
   const on = wiring.filter(w => w[2]).length;
@@ -3212,7 +3212,7 @@ $("#wiringSave").onclick = async () => {
 $("#panelCheckBtn").onclick = async () => {
   const r = await fetch("/api/panel-check", {method: "POST"}).then(r => r.json()).catch(() => null);
   $("#panelCheckMsg").textContent = !r ? "Couldn't reach the ticker." : r.on
-    ? "Each panel now shows PORT 1/2/3 and 1st/2nd. Panels that stay dark get no signal. Tap again to stop. Set up for: " + r.panels_txt
+    ? "Each panel now shows its PORT and AT BONNET or CHAINED. Panels that stay dark get no signal. Tap again to stop. Set up for: " + r.panels_txt
     : "Panel check off.";
 };
 
