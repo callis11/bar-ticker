@@ -190,6 +190,7 @@ class Control:
             # Extras: trivia, last night's finals, standings, countdown to my teams' games, stat leaders (held screens)
             "extra_on": True, "extras": list(EXTRAS), "extra_style": "fade", "extra_every": 5, "trivia_secs": 12, "trivia_cats": [],
             "line_alerts": True, "wp_bar": False,
+            "slowdown": GPIO_SLOWDOWN,      # signal timing to the panels (Setup tab); takes effect on restart
             # your messages on a schedule: [{"text", "days": [0-6, Mon=0], "start": "16:00", "end": "18:00", "color"}]
             "sched": [],
             # your own alert looks, per team and kind: {"NFL|DET|td": {...}} (see alert_theme)
@@ -298,6 +299,7 @@ class Control:
         if self.effect not in EFFECTS:
             self.effect = "steady"
         self.extra_on, self.line_alerts, self.wp_bar = bool(self.extra_on), bool(self.line_alerts), bool(self.wp_bar)
+        self.slowdown = max(1, min(10, int(self.slowdown)))
         self.extras = [x for x in EXTRAS if x in (self.extras or [])]
         self.extra_style = self.extra_style if self.extra_style in MOTIONS and self.extra_style != "scroll" else "fade"
         self.extra_every = int(self.extra_every) if int(self.extra_every) in SCREEN_EVERY else 5
@@ -3857,7 +3859,7 @@ def open_matrix(ctl):
     # Single Bonnet: "adafruit-hat" pinout (solder its "E" jumper for 64-tall panels).
     o.hardware_mapping = "regular" if BONNET == "triple" else "adafruit-hat"
     o.brightness = ctl.brightness
-    o.gpio_slowdown = GPIO_SLOWDOWN       # stops glitches/sparkle on the panels
+    o.gpio_slowdown = ctl.slowdown        # stops glitches/sparkle/shifted halves on the panels (Setup: Signal timing)
     o.pwm_bits = PWM_BITS                 # fewer color steps = much faster refresh (128x64 panels need it)
     try:
         o.pwm_dither_bits = 1             # a bit more refresh, the eye can't see the difference
