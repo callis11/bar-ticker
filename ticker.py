@@ -192,6 +192,7 @@ class Control:
             "line_alerts": True, "wp_bar": False,
             "slowdown": GPIO_SLOWDOWN,      # signal timing to the panels (Setup tab); takes effect on restart
             "smooth": "normal",             # scrolling smoothness vs color depth (Setup tab); takes effect on restart
+            "scan": "progressive",          # panel row order: progressive or interlaced (Setup tab); restart
             # your messages on a schedule: [{"text", "days": [0-6, Mon=0], "start": "16:00", "end": "18:00", "color"}]
             "sched": [],
             # your own alert looks, per team and kind: {"NFL|DET|td": {...}} (see alert_theme)
@@ -302,6 +303,7 @@ class Control:
         self.extra_on, self.line_alerts, self.wp_bar = bool(self.extra_on), bool(self.line_alerts), bool(self.wp_bar)
         self.slowdown = max(1, min(10, int(self.slowdown)))
         self.smooth = self.smooth if self.smooth in SMOOTH else "normal"
+        self.scan = self.scan if self.scan in ("progressive", "interlaced") else "progressive"
         self.extras = [x for x in EXTRAS if x in (self.extras or [])]
         self.extra_style = self.extra_style if self.extra_style in MOTIONS and self.extra_style != "scroll" else "fade"
         self.extra_every = int(self.extra_every) if int(self.extra_every) in SCREEN_EVERY else 5
@@ -3878,6 +3880,10 @@ def open_matrix(ctl):
     o.pwm_bits, lsb = SMOOTH.get(ctl.smooth, SMOOTH["normal"])   # fewer color steps = much faster refresh
     try:
         o.pwm_lsb_nanoseconds = lsb
+    except AttributeError:
+        pass
+    try:                                  # interlaced: even rows then odd rows, which spreads out the scrolling step
+        o.scan_mode = 1 if ctl.scan == "interlaced" else 0
     except AttributeError:
         pass
     try:
