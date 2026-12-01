@@ -3860,7 +3860,7 @@ class SimMatrix:
 
 # Smooth motion: faster panel refresh (fewer color steps, shorter pulses) shrinks the one-pixel step between the
 # top and bottom halves while things scroll. (bits, shortest pulse in ns)
-SMOOTH = {"normal": (8, 130), "smooth": (7, 100), "smoothest": (6, 75)}
+SMOOTH = {"normal": (8, 130), "smooth": (7, 130), "smoothest": (6, 130)}   # same pulse length = same sharpness; only fewer shades
 
 def open_matrix(ctl):
     try:

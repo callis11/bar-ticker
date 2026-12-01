@@ -488,7 +488,7 @@
   <div class="seg" id="scanSeg"><span class="segLabel">Scan</span><button data-v="progressive">Progressive</button><button data-v="interlaced">Interlaced</button></div>
   <p class="hint" style="margin:4px 0 10px">Interlaced draws every other row, then the rest. It keeps full color and can hide the step in the middle while scrolling. Restarts to try it.</p>
   <div class="seg" id="smoothSeg"><span class="segLabel">Motion</span><button data-v="normal">Normal</button><button data-v="smooth">Smoother</button><button data-v="smoothest">Smoothest</button></div>
-  <p class="hint" style="margin:4px 0 10px">Smoother refreshes the panels faster, which shrinks the one-pixel step in the middle while things scroll. It uses a few less color shades. Restarts to try it.</p>
+  <p class="hint" style="margin:4px 0 10px">Smoother refreshes the panels faster (about 2x, Smoothest about 4x), which shrinks the step in the middle while things scroll. Text stays just as sharp; only very smooth color fades get a little banded. Restarts to try it.</p>
   <button class="btn ghost" id="panelCheckBtn" style="width:100%">Panel check (shows each panel's port for 60 s)</button>
   <p class="hint" id="panelCheckMsg"></p>
   <div id="wiringBox" style="margin-top:10px">
