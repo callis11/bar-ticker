@@ -3497,10 +3497,11 @@ def results_frame(data):
     d = ImageDraw.Draw(img)
     d.text((W // 2, 8), title, font=font(13), fill=(0, 180, 255), anchor="mm")
     n = len(games)
-    cw = W / max(1, n)
+    cw = min(W / max(1, n), 190)                       # a lone game stays together in the middle, not stretched end to end
+    left = (W - cw * n) / 2
     lsz = 19                                           # logo size for each line
     for i, g in enumerate(games):
-        x0 = i * cw
+        x0 = left + i * cw
         win_a = g["ascore"] > g["hscore"]
         has_logo = logos_ready(g)
         tx = x0 + 6 + (lsz + 4 if has_logo else 0)
