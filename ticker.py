@@ -2735,7 +2735,7 @@ def card_frame(card, t, ctl):
 
 def segs_after_cards(feed):
     """Is there anything besides games for the bottom row to crawl (ParlayLabs, stocks, weather, messages)?"""
-    return feed.bottom is not None and feed.bottom.width > 8 and feed.bottom.getbbox() is not None
+    return feed.bottom is not None and getattr(feed, "bottom_extra", False)
 
 def bottom_motion(card, t, length, motion):
     """One bottom-row game, centered, coming in and going out with the sports style (within the bottom row)."""
@@ -3128,7 +3128,8 @@ class Feed:
         self.sports_cards = self.game_cards(games)
         self.pl_cards = make_cards(pl_core)[1:]                          # the clock card isn't one of them
         # nothing in the scroll but there are held items: they just keep cycling (no going back to a blank ticker)
-        self.screens_alone = bool(self.screen_list()) and not segs and not (ctl.msg_in_scroll and ctl.message.strip())
+        self.screens_alone = (bool(self.screen_list()) and not segs and not (ctl.msg_in_scroll and ctl.message.strip())
+                              and not self.pinned_games())          # a held game on top: the split screen is the main show
         if not segs and not (ctl.sports_on or ctl.pl_on or ctl.stocks_on or ctl.wx_on):
             segs = [("Everything is switched off - turn something on from your phone", GRAY)]
         elif not segs and not self.screens_alone:
@@ -3195,6 +3196,7 @@ class Feed:
         segs = self.warn + sched_segments(ctl) + (build(rest, None, ctl.show_odds(), "week", raw) if ctl.sports_style == "scroll" else []) + pl
         # sports set to Cut / Fade / Slide...: the other games take turns on the bottom row, one at a time, in that style
         self.bottom_cards = [] if ctl.sports_style == "scroll" else [game_line(g, tuple(ctl.show_odds()), BOTTOM_H) for g in rest[:40]]
+        self.bottom_extra = bool(segs) or bool(ctl.msg_in_scroll and ctl.message.strip())   # something besides games to crawl
         if ctl.msg_in_scroll and ctl.message.strip():
             col = "rainbow" if ctl.effect == "rainbow" else hex_rgb(ctl.color)
             note = [(f"   {ctl.message.strip()}   ", col, "msg"), DOT]
