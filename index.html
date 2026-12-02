@@ -53,6 +53,7 @@
   details.sec > summary::after { content:"▾"; opacity:.6; }
   details.sec[open] > summary::after { content:"▴"; }
   details.sec[open] { padding-bottom:10px; }
+  .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
   .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; }
@@ -220,12 +221,11 @@
     <div class="switch"><span style="font-weight:600">Top row <small class="dim">(held still)</small></span><input type="checkbox" id="topOn"></div>
     <div id="topBox">
       <div class="chips wrap" id="pinPick">
-        <button data-pin="picked">Picked games</button><button data-pin="mine">My teams</button><button data-pin="live">Live games</button>
+        <button data-pin="picked">Picked games</button><button data-pin="mine">My teams</button><button data-pin="live">Live games</button><button data-pin="close">Close games</button>
       </div>
       <p class="hint" id="pinHint" style="margin:0"></p>
     </div>
-  </div>
-  <div class="rowBox">
+    <div class="rowSplit"></div>
     <div class="switch"><span style="font-weight:600">Bottom row <small class="dim">(the crawl)</small></span><input type="checkbox" id="bottomOn"></div>
     <div id="bottomBox">
       <div class="switch"><span>Scores &amp; odds</span><input type="checkbox" id="showSports"></div>
@@ -740,6 +740,7 @@ function render() {
     $("#pinHint").textContent = {
       mine: "Lions, Pistons and MSU games while they're live (and 15 min after).",
       live: "Every live game in your sports, taking turns.",
+      close: "Live games that are close late, in your sports.",
       picked: "The games you tap in Games below."}[S.pin] || "";
     $("#layoutHint").textContent = top && bot ? "Both on: the screen splits, top row held, bottom row crawling underneath."
       : top ? "Top row only: the held games fill the whole screen."
@@ -1136,7 +1137,7 @@ $("#plParts").onclick = e => {
   save({mode:"scroll", pl_parts:[...on]}, on.size ? "ParlayLabs updated" : "No ParlayLabs in the scroll");
 };
 $("#pinPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", pin:b.dataset.pin, pin_last:b.dataset.pin},
-  {mine:"Top row: my teams", live:"Top row: live games", picked:"Top row: picked games"}[b.dataset.pin]); };
+  {mine:"Top row: my teams", live:"Top row: live games", close:"Top row: close games", picked:"Top row: picked games"}[b.dataset.pin]); };
 $("#topOn").onchange = e => save({mode:"scroll", pin: e.target.checked ? (S.pin_last || "picked") : "off", pin_last: S.pin !== "off" ? S.pin : (S.pin_last || "picked")},
   e.target.checked ? "Top row on" : "Top row off");
 $("#bottomOn").onchange = e => save({mode:"scroll", bottom_on: e.target.checked}, e.target.checked ? "Bottom row on" : "Bottom row off");

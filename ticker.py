@@ -150,7 +150,7 @@ LEAGUES = [  # (label, espn path, color)
     ("NHL", "hockey/nhl",                        (200, 200, 200)),
     ("MLB", "baseball/mlb",                      (255, 40, 40)),
 ]
-PIN_CHOICES = ["off", "mine", "live", "picked"]   # split screen: what stays on the top row
+PIN_CHOICES = ["off", "mine", "live", "close", "picked"]   # split screen: what stays on the top row
 TOP_H      = ROWS // 2 - 1                       # top row height when split (then a divider line, then the bottom row)
 BOTTOM_H   = ROWS // 2
 MOTIONS = ["scroll", "cut", "fade", "flash", "slide", "push"]   # crawl, or one item at a time
@@ -3218,6 +3218,9 @@ class Feed:
         elif ctl.pin == "live":
             now = [g for g in self.games if live(g) and (not ctl.leagues or g["league"] in ctl.leagues)]
             now.sort(key=lambda g: (not mine(g)[0], not is_close(g), g["league"]))
+        elif ctl.pin == "close":                         # live games that are close, in your sports
+            now = [g for g in self.games if g["state"] == "in" and is_close(g) and (not ctl.leagues or g["league"] in ctl.leagues)]
+            now.sort(key=lambda g: (not mine(g)[0], g["league"]))
         elif ctl.pin == "picked" and ctl.game_ids:
             # the games you tapped in the list go on top; My teams / Live / Close only add to the crawl underneath
             # (if you only turned those buttons on, they go on top instead)
@@ -4266,6 +4269,7 @@ def run_display(ctl, feed, matrix):
                 show(game_frame(g, odds=ctl.show_odds()))
             else:
                 msg = ("PICK A GAME FOR THE TOP ROW" if ctl.pin == "picked" else
+                       "NO CLOSE GAMES RIGHT NOW" if ctl.pin == "close" else
                        "NO GAMES ON RIGHT NOW" if ctl.pin != "off" else "TOP + BOTTOM ROW BOTH OFF")
                 show(quiet_frame(msg))
             time.sleep(1 / 20)
