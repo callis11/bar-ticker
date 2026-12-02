@@ -53,6 +53,21 @@
   details.sec > summary::after { content:"▾"; opacity:.6; }
   details.sec[open] > summary::after { content:"▴"; }
   details.sec[open] { padding-bottom:10px; }
+  details.item { border-top:none; padding:0; }
+  details.item > summary { font-weight:400; font-size:17px; padding:0; margin-top:12px; align-items:center; }
+  details.item > summary::after, details.item[open] > summary::after { content:none; }
+  details.item .sumR { display:flex; align-items:center; gap:10px; }
+  details.item .sumR::before { content:"▾"; opacity:.5; font-size:14px; }
+  details.item[open] .sumR::before { content:"▴"; }
+  details.item[open] { margin:8px -12px 0; padding:0 12px 10px; background:#ffffff08; border-radius:10px; }
+  details.item[open] > summary { padding-top:8px; }
+  details.item.isOff > :not(summary) { opacity:.4; }
+  summary input { -webkit-appearance:none; appearance:none; flex:0 0 auto; width:52px; height:30px; border-radius:15px;
+                  background:#3a4150; position:relative; cursor:pointer; transition:background .2s; margin:0; }
+  summary input::after { content:""; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%;
+                         background:#fff; box-shadow:0 1px 3px #0008; transition:left .2s; }
+  summary input:checked { background:#2ecc71; }
+  summary input:checked::after { left:25px; }
   .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
@@ -228,20 +243,9 @@
     <div class="rowSplit"></div>
     <div class="switch"><span style="font-weight:600">Bottom row <small class="dim">(the crawl)</small></span><input type="checkbox" id="bottomOn"></div>
     <div id="bottomBox">
-      <div class="switch"><span>Scores &amp; odds</span><input type="checkbox" id="showSports"></div>
-      <div class="switch"><span>ParlayLabs bets</span><input type="checkbox" id="showPl"></div>
-      <div class="switch"><span>Stocks</span><input type="checkbox" id="showStocks"></div>
-      <div class="switch"><span>Weather</span><input type="checkbox" id="showWx"></div>
-      <div class="switch"><span>Extras <small class="dim">(trivia, last night, standings…)</small></span><input type="checkbox" id="showExtras"></div>
-    </div>
-  </div>
-  <div class="hint" id="layoutHint" style="margin-top:8px"></div>
-  <div class="hint" id="showHint" hidden></div>
-</div>
+      <details class="sec item" id="secGames" data-sec="secGames"><summary><span>Scores &amp; odds</span><span class="sumR"><input type="checkbox" id="showSports"></span></summary>
 
-<div class="card panel" data-panel="scroll">
-  <details class="sec" id="secGames" data-sec="secGames"><summary>Games</summary>
-  <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show games</span><input type="checkbox" id="gamesOn"></div>
+  <div style="display:none"><input type="checkbox" id="gamesOn"></div>
   <div class="chips wrap" id="leagues"></div>
   <div class="quick">
     <button id="pickMine">My teams</button>
@@ -263,10 +267,18 @@
   </details>
 
   <div class="styleBlock" data-kind="sports"></div>
-  <div class="keep">                            <!-- one piece, so the laptop's two columns never split it -->
+  
+  <div id="secOdds">
+  <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Odds</span><input type="checkbox" id="oddsOn"></div>
+  <div class="chips wrap" id="oddsPick">
+    <button data-o="ml">Moneyline</button><button data-o="ou">Over/Under</button><button data-o="spread">Spread</button>
   </div>
-  <details class="sec" id="secPl" data-sec="secPl"><summary>ParlayLabs</summary>
-  <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show ParlayLabs bets</span><input type="checkbox" id="plOn"></div>
+  <p class="hint" style="margin:0">For games that haven't started. Switch off for scores only.</p>
+  </div>
+      </details>
+      <details class="sec item" id="secPl" data-sec="secPl"><summary><span>ParlayLabs bets</span><span class="sumR"><input type="checkbox" id="showPl"></span></summary>
+
+  <div style="display:none"><input type="checkbox" id="plOn"></div>
   <div id="plBox">
   <div class="chips wrap" id="plParts">
     <button data-p="record">Record</button><button data-p="parlays">Top parlays</button><button data-p="props">Top overs</button>
@@ -278,12 +290,11 @@
   <div class="styleBlock" data-kind="pl"></div>
   <p class="hint" style="margin:0 0 4px">From your ParlayLabs site, mixed in with the games: your record, this week's featured parlays with what $10 pays, and the best player overs with how often each player has hit it lately.</p>
   </div>
-  </details>
+  
+      </details>
+      <details class="sec item" id="secStocks" data-sec="secStocks"><summary><span>Stocks</span><span class="sumR"><input type="checkbox" id="showStocks"></span></summary>
 
-  <div class="keep">
-  </div>
-  <details class="sec" id="secStocks" data-sec="secStocks"><summary>Stocks</summary>
-  <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show stocks</span><input type="checkbox" id="stocksOn"></div>
+  <div style="display:none"><input type="checkbox" id="stocksOn"></div>
   <div id="stocksBox">
   <p class="hint" style="margin:0 0 6px">What to show (tap any mix)</p>
   <div class="chips wrap" id="stockSets"><button data-s="big">The big ones</button><button data-s="mine">My stocks</button><button data-s="movers">Top movers</button><button data-s="penny">Penny stocks</button><button data-s="crypto">Crypto</button></div>
@@ -315,12 +326,11 @@
     <p class="hint" style="margin:0 0 4px">Takes over the ticker when one of your symbols is up or down that much on the day while the market is open. Once per symbol, per direction, per day.</p>
   </div>
   </div>
-  </details>
+  
+      </details>
+      <details class="sec item" id="secWx" data-sec="secWx"><summary><span>Weather</span><span class="sumR"><input type="checkbox" id="showWx"></span></summary>
 
-  <div class="keep">
-  </div>
-  <details class="sec" id="secWx" data-sec="secWx"><summary>Weather</summary>
-  <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show weather</span><input type="checkbox" id="wxOn"></div>
+  <div style="display:none"><input type="checkbox" id="wxOn"></div>
   <div id="wxBox">
   <p class="hint" style="margin:0 0 6px">Where (up to 4 places)</p>
   <div class="chips wrap" id="wxPlaces"></div>
@@ -339,10 +349,11 @@
     <p class="hint" id="wxAlHint" style="margin:0 0 4px"></p>
   </div>
   </div>
-  </details>
-  </details>
-  <details class="sec" id="secExtras" data-sec="secExtras"><summary>Extras</summary>
-  <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show extras</span><input type="checkbox" id="extraOn"></div>
+  
+      </details>
+      <details class="sec item" id="secExtras" data-sec="secExtras"><summary><span>Extras <small class="dim">(trivia, last night…)</small></span><span class="sumR"><input type="checkbox" id="showExtras"></span></summary>
+
+  <div style="display:none"><input type="checkbox" id="extraOn"></div>
   <div id="extraBox">
     <div class="chips wrap" id="extraPick"><button data-x="trivia">Trivia</button><button data-x="lastnight">Last night</button><button data-x="standings">Standings</button><button data-x="countdown">Countdown</button><button data-x="leaders">Stat leaders</button></div>
     <div class="seg" id="extraStyle"><span class="segLabel">Style</span><button data-v="cut">Cut</button><button data-v="fade">Fade</button><button data-v="flash">Flash</button><button data-v="slide">Slide up</button><button data-v="push">Slide left</button></div>
@@ -362,14 +373,27 @@
   <div class="chips wrap" id="schedDays"></div>
   <button class="btn" id="schedAdd">Add message</button>
   <p class="hint" style="margin:6px 0 10px">Shows at the front of the crawl on the days and times you pick, then goes away by itself.</p>
-  </details>
-  <details class="sec" id="secOdds" data-sec="secOdds"><summary>Odds</summary>
-  <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show odds</span><input type="checkbox" id="oddsOn"></div>
-  <div class="chips wrap" id="oddsPick">
-    <button data-o="ml">Moneyline</button><button data-o="ou">Over/Under</button><button data-o="spread">Spread</button>
+  
+      </details>
+    </div>
   </div>
-  <p class="hint" style="margin:0">For games that haven't started. Switch off for scores only.</p>
-  </details>
+  <div class="hint" id="layoutHint" style="margin-top:8px"></div>
+  <div class="hint" id="showHint" hidden></div>
+</div>
+
+<div class="card panel" data-panel="scroll">
+  
+  
+
+  <div class="keep">
+  </div>
+  
+
+  <div class="keep">
+  </div>
+  
+  
+  
   <details class="sec" data-sec="secLook"><summary>Look</summary>
   <div class="chips wrap" id="lookPick">
     <button data-l="classic">Classic</button><button data-l="broadcast">Broadcast</button><button data-l="team">Team colors</button>
@@ -690,8 +714,8 @@ function render() {
   document.querySelectorAll(".styleBlock").forEach(el => { el.innerHTML = styleBlock(el.dataset.kind); });
   $("#plOn").checked = !!S.pl_on; $("#plBox").hidden = !S.pl_on;
   { const sp = S.sports_on !== false;                    // a part that's off: its whole settings section goes away
-    $("#secGames").hidden = $("#secOdds").hidden = $("#secPin").hidden = !sp;
-    $("#secPl").hidden = !S.pl_on; $("#secStocks").hidden = S.stocks_on === false; $("#secWx").hidden = S.wx_on === false; }
+    [["#secGames", sp], ["#secPl", !!S.pl_on], ["#secStocks", S.stocks_on !== false], ["#secWx", S.wx_on !== false], ["#secExtras", S.extra_on !== false]]
+      .forEach(([id, on]) => $(id).classList.toggle("isOff", !on)); }
   $("#gamesOn").checked = S.sports_on !== false;
   $("#showSports").checked = S.sports_on !== false; $("#showPl").checked = !!S.pl_on;
   $("#showStocks").checked = S.stocks_on !== false; $("#showWx").checked = S.wx_on !== false;
