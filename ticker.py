@@ -2733,6 +2733,28 @@ def card_frame(card, t, ctl):
             x += f.getlength(tx)
     return img
 
+def segs_after_cards(feed):
+    """Is there anything besides games for the bottom row to crawl (ParlayLabs, stocks, weather, messages)?"""
+    return feed.bottom is not None and feed.bottom.width > 8 and feed.bottom.getbbox() is not None
+
+def bottom_motion(card, t, length, motion):
+    """One bottom-row game, centered, coming in and going out with the sports style (within the bottom row)."""
+    out = Image.new("RGB", (W, BOTTOM_H))
+    x0 = max(0, (W - card.width) // 2)
+    tr, dy, dx = 0.3, 0, 0
+    if motion == "slide":
+        dy = int(BOTTOM_H * (1 - t / tr)) if t < tr else -int(BOTTOM_H * (t - (length - tr)) / tr) if t > length - tr else 0
+    elif motion == "push":
+        dx = int(W * (1 - t / 0.4)) if t < 0.4 else -int(W * (t - (length - 0.4)) / 0.4) if t > length - 0.4 else 0
+    out.paste(card, (x0 + dx, dy))
+    if motion == "fade":
+        k = max(0.0, min(1.0, t / tr, (length - t) / tr))
+        if k < 1:
+            out = ImageEnhance.Brightness(out).enhance(k)
+    elif motion == "flash" and t < 0.45 and int(t / 0.075) % 2:
+        out = Image.new("RGB", (W, BOTTOM_H))
+    return out
+
 def with_motion(img, t, length, motion):
     """Fade / Flash / Slide-up / Slide-left in and out around a card or game."""
     tr = 0.3
@@ -2966,7 +2988,7 @@ class Feed:
         """Held items, one at a time: ("sports"|"pl", card), ("stock", (label, color, quotes)), ("wx", (weather, "now"|"forecast", start)).
         Only for the sections whose style isn't Scroll."""
         ctl, out = self.ctl, []
-        if kind in (None, "sports") and ctl.sports_on and ctl.sports_style != "scroll":
+        if kind in (None, "sports") and ctl.sports_on and ctl.sports_style != "scroll" and not self.pinned:
             out += [("sports", c) for c in self.sports_cards]
         if kind in (None, "pl") and ctl.pl_style != "scroll":
             out += [("pl", c) for c in self.pl_cards]
@@ -3163,6 +3185,7 @@ class Feed:
         self.pinned = self.pinned_games()
         if not self.pinned:
             self.bottom = self.bottom_off = None
+            self.bottom_cards = []
             return
         ids = {g["id"] for g in self.pinned}
         games, raw = self.shown_games()
@@ -3170,6 +3193,8 @@ class Feed:
         if not rest:                                     # you picked only the held games: the rest of your sports crawls underneath
             rest, raw = [g for g in visible_games(self.games, ctl.leagues, ctl.days) if g["id"] not in ids], False
         segs = self.warn + sched_segments(ctl) + (build(rest, None, ctl.show_odds(), "week", raw) if ctl.sports_style == "scroll" else []) + pl
+        # sports set to Cut / Fade / Slide...: the other games take turns on the bottom row, one at a time, in that style
+        self.bottom_cards = [] if ctl.sports_style == "scroll" else [game_line(g, tuple(ctl.show_odds()), BOTTOM_H) for g in rest[:40]]
         if ctl.msg_in_scroll and ctl.message.strip():
             col = "rainbow" if ctl.effect == "rainbow" else hex_rgb(ctl.color)
             note = [(f"   {ctl.message.strip()}   ", col, "msg"), DOT]
@@ -3990,7 +4015,8 @@ def run_display(ctl, feed, matrix):
     inter, lap, last_pic, pic_n = None, False, time.time(), 0   # pictures popping up in the ticker
     inter_last = None
     show_t0, show_n, show_inter = time.time(), 0, None
-    ht_t0 = None                                       # halftime trivia started (my team held on top)  # Shows: on their own, or popping up in the ticker
+    ht_t0 = None                                       # halftime trivia started (my team held on top)
+    bot_card = (0, time.time())                        # split screen: which bottom-row game is showing, since when  # Shows: on their own, or popping up in the ticker
     pacer = Pacer()
     scr_inter = None                                    # weather / stock screens held on the strip for a few seconds
     KINDS = ("sports", "pl", "stock", "wx", "extra")
@@ -4197,9 +4223,30 @@ def run_display(ctl, feed, matrix):
             x -= n
             img = Image.new("RGB", (W, ROWS))
             img.paste(pinned_frame(feed.pinned, t, ctl), (0, 0))
+            cards = getattr(feed, "bottom_cards", [])
+            hold = max(3, ctl.hold)
+            if cards and bot_card is not None:            # the other games, one at a time, in the sports style
+                i_, t0_ = bot_card
+                ct = t - t0_
+                if ct >= hold:
+                    i_ += 1
+                    if i_ >= len(cards):                   # done with the games: crawl the rest (ParlayLabs, stocks...) once
+                        bot_card, x = None, W
+                        if not segs_after_cards(feed):
+                            bot_card = (0, t); lap = True; mark_lap()
+                    else:
+                        bot_card = (i_, t)
+                    i_, ct = (bot_card or (0, 0))[0], 0
+                if bot_card is not None:
+                    c = cards[i_ % len(cards)]
+                    img.paste(bottom_motion(c, ct, hold, ctl.sports_style), (0, ROWS - BOTTOM_H))
+                    show(img)
+                    continue
             if x < -bottom.width or x > W:
                 x, lap = W, True
                 mark_lap()
+                if cards:
+                    bot_card = (0, t)
             img.paste(bottom, (x, ROWS - BOTTOM_H))
             show(img)
         else:                                     # scroll everything
