@@ -394,14 +394,6 @@
   
   
   
-  <details class="sec" data-sec="secLook"><summary>Look</summary>
-  <div class="chips wrap" id="lookPick">
-    <button data-l="classic">Classic</button><button data-l="broadcast">Broadcast</button><button data-l="team">Team colors</button>
-    <button data-l="stadium">Stadium</button><button data-l="big">Big &amp; bold</button>
-  </div>
-  <p class="hint" style="margin-top:0" id="lookHint"></p>
-  <div class="switch"><span>Team logos <small class="dim">(next to the team names)</small></span><input type="checkbox" id="logosOn"></div>
-  </details>
 
   <details class="sec" data-sec="secSpeed"><summary>Speed &amp; timing</summary>
   <label class="row" for="speed"><span>Speed</span><span id="speedV"></span></label>
@@ -538,9 +530,19 @@
   </div>
 </div>
 
-<div class="card">
-  <h2>Settings</h2>
-  <div class="switch"><span>Team alerts <small class="dim">(all your teams; set them up on the Alerts tab)</small></span><input type="checkbox" id="alerts"></div>
+<div class="card panel" data-panel="setup">
+  <h2>Look &amp; alerts</h2>
+  <div class="switch" style="margin:0 0 12px"><span>Team alerts <small class="dim">(all your teams; set them up on the Alerts tab)</small></span><input type="checkbox" id="alerts"></div>
+  <h2 class="sect">Look</h2>
+  <div class="chips wrap" id="lookPick">
+    <button data-l="classic">Classic</button><button data-l="broadcast">Broadcast</button><button data-l="team">Team colors</button>
+    <button data-l="stadium">Stadium</button><button data-l="big">Big &amp; bold</button>
+  </div>
+  <p class="hint" style="margin-top:0" id="lookHint"></p>
+  <div class="switch"><span>Team logos <small class="dim">(next to the team names)</small></span><input type="checkbox" id="logosOn"></div>
+</div>
+
+
 </div>
 
 <div class="toast" id="toast"></div>
