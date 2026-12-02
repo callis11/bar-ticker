@@ -179,7 +179,7 @@ class Control:
             "sports_style": None, "pl_style": None, "stock_style": None, "wx_style": None, "sports_every": -1, "pl_every": -1,
             "stock_sets": ["big"], "crypto": list(DEFAULT_CRYPTO), "stock_mode": "scroll", "stock_secs": 8, "stock_every": -1,
             "wx_alerts": True, "wx_alert_level": "warnings", "stock_alerts": True, "stock_alert_pct": 3,
-            "game_speed": SCROLL_SPEED, "msg_on_image": False, "pin": "off",
+            "game_speed": SCROLL_SPEED, "msg_on_image": False, "pin": "off", "pin_last": "picked", "bottom_on": True,
             # pictures: which ones (empty = all), one played on its own, seconds each, order, change style,
             # how often one pops up in the ticker, LED color boost
             "pic_ids": [], "pic_solo": "", "pic_secs": 10, "pic_order": "inorder", "pic_fx": "fade",
@@ -246,6 +246,8 @@ class Control:
         self.hold = max(2, min(15, int(self.hold)))
         self.ranks = bool(self.ranks)
         self.pin = self.pin if self.pin in PIN_CHOICES else "off"
+        self.pin_last = self.pin_last if self.pin_last in PIN_CHOICES and self.pin_last != "off" else "picked"
+        self.bottom_on = bool(self.bottom_on)
         self.look = set_look(self.look)
         set_logos(self.logos)
         self.pic_ids = [str(i) for i in (self.pic_ids or [])][:200]
@@ -2428,6 +2430,16 @@ def game_line(g, odds=("ou", "ml"), h=BOTTOM_H, size=HALF_SIZE, bar=True):
             x += text_at(d, x, h / 2, t, pf, c)
     return img
 
+def quiet_frame(msg):
+    """A short centered note in dim white."""
+    img = Image.new("RGB", (W, ROWS))
+    d = ImageDraw.Draw(img)
+    f = font(20)
+    w = d.textlength(msg, font=f)
+    d.text(((W - w) / 2, (ROWS - 20) / 2 - 2), msg, font=f, fill=(150, 150, 150))
+    return img
+
+
 def pinned_frame(games, t, ctl):
     """Top row of the split screen: the held games, as many as fit side by side.
     More than fit: pages of them, turning every few seconds (the "Each item stays" time)."""
@@ -3165,8 +3177,6 @@ class Feed:
     def pinned_games(self):
         """Games held on the top row (split screen), or [] for the normal full-height ticker."""
         ctl, now = self.ctl, []
-        if not ctl.sports_on:
-            return now
         live = lambda g: g["state"] == "in" or self.linger_left(g)
         if ctl.pin == "mine":
             now = [g for g in self.my_games() if live(g)]
@@ -4093,7 +4103,7 @@ def run_display(ctl, feed, matrix):
         ht_t0 = None
 
         # ---- weather / stock screens: held for a few seconds, then back to the ticker (or they just stay if nothing else is on)
-        if mode == "scroll" and show_inter is None and inter is None:
+        if mode == "scroll" and ctl.bottom_on and show_inter is None and inter is None:
             if scr_inter is None:
                 if feed.screens_alone:
                     scr_inter = {"alone": True, "i": 0, "start": time.time(), "from": frame.copy(), "queue": []}
@@ -4132,7 +4142,7 @@ def run_display(ctl, feed, matrix):
 
         # ---- a show popping up in the ticker (after each lap, or every few minutes); they take turns
         tick_shows = [sh for sh in ctl.shows if sh["in_ticker"] and sh["steps"]]
-        if mode == "scroll" and show_inter is None and inter is None and ctl.show_every and tick_shows:
+        if mode == "scroll" and ctl.bottom_on and show_inter is None and inter is None and ctl.show_every and tick_shows:
             due = lap if ctl.show_every < 0 else time.time() - last_pic >= ctl.show_every * 60
             if due:
                 show_inter = {"show": tick_shows[show_n % len(tick_shows)], "start": time.time(), "from": frame.copy()}
@@ -4156,7 +4166,7 @@ def run_display(ctl, feed, matrix):
                 continue
 
         # ---- a picture popping up in the ticker (after each lap, or every few minutes)
-        if mode == "scroll" and inter is None and ctl.pic_every and ctl.lib.ready_ids():
+        if mode == "scroll" and ctl.bottom_on and inter is None and ctl.pic_every and ctl.lib.ready_ids():
             due = lap if ctl.pic_every < 0 else time.time() - last_pic >= ctl.pic_every * 60
             if due:
                 ids = ctl.playlist()
@@ -4213,6 +4223,17 @@ def run_display(ctl, feed, matrix):
             if scrolling:
                 x = W if x < -w else x - step
             time.sleep(step / ctl.speed)
+        elif mode == "scroll" and not ctl.bottom_on:   # top row only: the held games fill the whole screen
+            t = time.time()
+            held = feed.pinned_games() if ctl.pin != "off" else []
+            if held:
+                g = held[int(t // max(3, ctl.hold)) % len(held)]
+                show(game_frame(g, odds=ctl.show_odds()))
+            else:
+                msg = ("PICK A GAME FOR THE TOP ROW" if ctl.pin == "picked" else
+                       "NO GAMES ON RIGHT NOW" if ctl.pin != "off" else "TOP + BOTTOM ROW BOTH OFF")
+                show(quiet_frame(msg))
+            time.sleep(1 / 20)
         elif feed.bottom is not None and feed.pinned:  # split: held scores on top, the rest crawls underneath
             t = time.time()
             bottom = feed.bottom

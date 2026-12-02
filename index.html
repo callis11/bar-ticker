@@ -47,6 +47,13 @@
                              margin-left:6px; vertical-align:middle; box-shadow:0 0 6px #2ecc71; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
   .card h2.sect { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+  details.sec { border-top:1px solid var(--line, #2a2f3a); padding:2px 0; }
+  details.sec > summary { list-style:none; cursor:pointer; font-weight:600; font-size:17px; padding:12px 0; display:flex; justify-content:space-between; }
+  details.sec > summary::-webkit-details-marker { display:none; }
+  details.sec > summary::after { content:"▾"; opacity:.6; }
+  details.sec[open] > summary::after { content:"▴"; }
+  details.sec[open] { padding-bottom:10px; }
+  .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
   .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; }
   .panel { display:none; } .panel.on { display:block; }
@@ -208,17 +215,32 @@
 </div>
 
 <div class="card panel" data-panel="scroll">
-  <h2>What's on the ticker</h2>
-  <div class="switch"><span>Scores &amp; odds <small class="dim">(games + team alerts)</small></span><input type="checkbox" id="showSports"></div>
-  <div class="switch"><span>ParlayLabs bets</span><input type="checkbox" id="showPl"></div>
-  <div class="switch"><span>Stocks</span><input type="checkbox" id="showStocks"></div>
-  <div class="switch"><span>Weather</span><input type="checkbox" id="showWx"></div>
-  <div class="hint" id="showHint"></div>
+  <h2>Layout</h2>
+  <div class="rowBox">
+    <div class="switch"><span style="font-weight:600">Top row <small class="dim">(held still)</small></span><input type="checkbox" id="topOn"></div>
+    <div id="topBox">
+      <div class="chips wrap" id="pinPick">
+        <button data-pin="picked">Picked games</button><button data-pin="mine">My teams</button><button data-pin="live">Live games</button>
+      </div>
+      <p class="hint" id="pinHint" style="margin:0"></p>
+    </div>
+  </div>
+  <div class="rowBox">
+    <div class="switch"><span style="font-weight:600">Bottom row <small class="dim">(the crawl)</small></span><input type="checkbox" id="bottomOn"></div>
+    <div id="bottomBox">
+      <div class="switch"><span>Scores &amp; odds</span><input type="checkbox" id="showSports"></div>
+      <div class="switch"><span>ParlayLabs bets</span><input type="checkbox" id="showPl"></div>
+      <div class="switch"><span>Stocks</span><input type="checkbox" id="showStocks"></div>
+      <div class="switch"><span>Weather</span><input type="checkbox" id="showWx"></div>
+      <div class="switch"><span>Extras <small class="dim">(trivia, last night, standings…)</small></span><input type="checkbox" id="showExtras"></div>
+    </div>
+  </div>
+  <div class="hint" id="layoutHint" style="margin-top:8px"></div>
+  <div class="hint" id="showHint" hidden></div>
 </div>
 
 <div class="card panel" data-panel="scroll">
-  <div id="secGames">
-  <h2>Games</h2>
+  <details class="sec" id="secGames" data-sec="secGames"><summary>Games</summary>
   <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show games</span><input type="checkbox" id="gamesOn"></div>
   <div class="chips wrap" id="leagues"></div>
   <div class="quick">
@@ -243,8 +265,7 @@
   <div class="styleBlock" data-kind="sports"></div>
   <div class="keep">                            <!-- one piece, so the laptop's two columns never split it -->
   </div>
-  <div id="secPl">
-  <h2 class="sect">ParlayLabs</h2>
+  <details class="sec" id="secPl" data-sec="secPl"><summary>ParlayLabs</summary>
   <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show ParlayLabs bets</span><input type="checkbox" id="plOn"></div>
   <div id="plBox">
   <div class="chips wrap" id="plParts">
@@ -257,12 +278,11 @@
   <div class="styleBlock" data-kind="pl"></div>
   <p class="hint" style="margin:0 0 4px">From your ParlayLabs site, mixed in with the games: your record, this week's featured parlays with what $10 pays, and the best player overs with how often each player has hit it lately.</p>
   </div>
-  </div>
+  </details>
 
   <div class="keep">
   </div>
-  <div id="secStocks">
-  <h2 class="sect">Stocks</h2>
+  <details class="sec" id="secStocks" data-sec="secStocks"><summary>Stocks</summary>
   <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show stocks</span><input type="checkbox" id="stocksOn"></div>
   <div id="stocksBox">
   <p class="hint" style="margin:0 0 6px">What to show (tap any mix)</p>
@@ -295,12 +315,11 @@
     <p class="hint" style="margin:0 0 4px">Takes over the ticker when one of your symbols is up or down that much on the day while the market is open. Once per symbol, per direction, per day.</p>
   </div>
   </div>
-  </div>
+  </details>
 
   <div class="keep">
   </div>
-  <div id="secWx">
-  <h2 class="sect">Weather</h2>
+  <details class="sec" id="secWx" data-sec="secWx"><summary>Weather</summary>
   <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show weather</span><input type="checkbox" id="wxOn"></div>
   <div id="wxBox">
   <p class="hint" style="margin:0 0 6px">Where (up to 4 places)</p>
@@ -320,10 +339,9 @@
     <p class="hint" id="wxAlHint" style="margin:0 0 4px"></p>
   </div>
   </div>
-  </div>
-  </div>
-  <div id="secExtras">
-  <h2 class="sect">Extras</h2>
+  </details>
+  </details>
+  <details class="sec" id="secExtras" data-sec="secExtras"><summary>Extras</summary>
   <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show extras</span><input type="checkbox" id="extraOn"></div>
   <div id="extraBox">
     <div class="chips wrap" id="extraPick"><button data-x="trivia">Trivia</button><button data-x="lastnight">Last night</button><button data-x="standings">Standings</button><button data-x="countdown">Countdown</button><button data-x="leaders">Stat leaders</button></div>
@@ -344,37 +362,32 @@
   <div class="chips wrap" id="schedDays"></div>
   <button class="btn" id="schedAdd">Add message</button>
   <p class="hint" style="margin:6px 0 10px">Shows at the front of the crawl on the days and times you pick, then goes away by itself.</p>
-  </div>
-  <div id="secOdds">
-  <h2 class="sect">Odds</h2>
+  </details>
+  <details class="sec" id="secOdds" data-sec="secOdds"><summary>Odds</summary>
   <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Show odds</span><input type="checkbox" id="oddsOn"></div>
   <div class="chips wrap" id="oddsPick">
     <button data-o="ml">Moneyline</button><button data-o="ou">Over/Under</button><button data-o="spread">Spread</button>
   </div>
   <p class="hint" style="margin:0">For games that haven't started. Switch off for scores only.</p>
-  </div>
-  <h2 class="sect">Look</h2>
+  </details>
+  <details class="sec" data-sec="secLook"><summary>Look</summary>
   <div class="chips wrap" id="lookPick">
     <button data-l="classic">Classic</button><button data-l="broadcast">Broadcast</button><button data-l="team">Team colors</button>
     <button data-l="stadium">Stadium</button><button data-l="big">Big &amp; bold</button>
   </div>
   <p class="hint" style="margin-top:0" id="lookHint"></p>
   <div class="switch"><span>Team logos <small class="dim">(next to the team names)</small></span><input type="checkbox" id="logosOn"></div>
+  </details>
 
-  <h2 class="sect">Speed &amp; timing</h2>
+  <details class="sec" data-sec="secSpeed"><summary>Speed &amp; timing</summary>
   <label class="row" for="speed"><span>Speed</span><span id="speedV"></span></label>
   <input type="range" id="speed" min="20" max="200" step="10">
   <div class="seg" id="holdPick"><span class="segLabel">Each item stays</span>
     <button data-h="3">3 sec</button><button data-h="5">5 sec</button><button data-h="8">8 sec</button><button data-h="15">15 sec</button></div>
   <p class="hint" id="motionHint" style="margin:0"></p>
+  </details>
 
-  <div id="secPin">
-  <h2 class="sect">Hold on top</h2>
-  <div class="chips wrap" id="pinPick">
-    <button data-pin="off">Off</button><button data-pin="mine">My teams</button><button data-pin="live">Live games</button><button data-pin="picked">Picked games</button>
-  </div>
-  <p class="hint" id="pinHint" style="margin:0"></p>
-  </div>
+  <div id="secPin" hidden></div>
   </div>
 
 <div class="card panel" data-panel="shows">
@@ -719,12 +732,19 @@ function render() {
       : "Updates every 10 minutes. If nothing else is on, the weather just stays up. Severe-weather alerts use the first place."; }
   document.querySelectorAll("#plParts button").forEach(b => b.classList.toggle("on", (S.pl_parts || []).includes(b.dataset.p)));
   document.querySelectorAll("#groupPick button").forEach(b => b.classList.toggle("on", b.dataset.g === (S.group || "league")));
-  document.querySelectorAll("#pinPick button").forEach(b => b.classList.toggle("on", b.dataset.pin === (S.pin || "off")));
-  $("#pinHint").textContent = {
-    off: "Splits the ticker in two: live scores stay put on the top row while everything else crawls along the bottom.",
-    mine: "Top row: Lions, Pistons and MSU games while they're live (and 15 min after). The rest crawls underneath. Back to full size when none are on.",
-    live: "Top row: every live game in your sports, taking turns. The games you picked crawl underneath.",
-    picked: "Top row: the games you tapped in Show games, held still. Live, Close and My teams games crawl underneath (or every game in your sports if those are off)."}[S.pin || "off"];
+  { const top = (S.pin || "off") !== "off", bot = S.bottom_on !== false;
+    $("#topOn").checked = top; $("#topBox").hidden = !top;
+    $("#bottomOn").checked = bot; $("#bottomBox").style.opacity = bot ? 1 : .4;
+    $("#showExtras").checked = S.extra_on !== false;
+    document.querySelectorAll("#pinPick button").forEach(b => b.classList.toggle("on", b.dataset.pin === S.pin));
+    $("#pinHint").textContent = {
+      mine: "Lions, Pistons and MSU games while they're live (and 15 min after).",
+      live: "Every live game in your sports, taking turns.",
+      picked: "The games you tap in Games below."}[S.pin] || "";
+    $("#layoutHint").textContent = top && bot ? "Both on: the screen splits, top row held, bottom row crawling underneath."
+      : top ? "Top row only: the held games fill the whole screen."
+      : bot ? "Bottom row only: everything crawls full size."
+      : "Both off: turn one on."; }
   document.querySelectorAll("#daysPick button").forEach(b => b.classList.toggle("on", b.dataset.d === (S.days || "week")));
   $("#oddsOn").checked = S.odds_on !== false;
   $("#oddsPick").style.opacity = S.odds_on === false ? .35 : 1;
@@ -964,6 +984,10 @@ $("#slowSeg").onclick = async e => { const b = e.target.closest("button"); if (!
   await save({slowdown: +b.dataset.v}, "Signal timing " + b.dataset.v + ": restarting…");
   if (!DEMO) await api("/api/restart", {method: "POST", body: "{}"}).catch(() => {});
 };
+document.querySelectorAll("details.sec").forEach(d => {
+  try { if (localStorage.getItem("open_" + d.dataset.sec) === "1") d.open = true; } catch (e) {}
+  d.addEventListener("toggle", () => { try { localStorage.setItem("open_" + d.dataset.sec, d.open ? "1" : "0"); } catch (e) {} });
+});
 var TRIVIA_CATS = ["LIONS","NFL","PISTONS","NBA","MSU","COLLEGE","RED WINGS","NHL","TIGERS","MLB","GOLF","SOCCER","OLYMPICS"];
 var titleCase = c => c === "NFL" || c === "NBA" || c === "NHL" || c === "MLB" || c === "MSU" ? c : c.split(" ").map(w => w[0] + w.slice(1).toLowerCase()).join(" ");
 $("#triviaCats").onclick = e => { const b = e.target.closest("button"); if (!b) return;
@@ -1111,8 +1135,12 @@ $("#plParts").onclick = e => {
   const on = new Set(S.pl_parts || []); on.has(b.dataset.p) ? on.delete(b.dataset.p) : on.add(b.dataset.p);
   save({mode:"scroll", pl_parts:[...on]}, on.size ? "ParlayLabs updated" : "No ParlayLabs in the scroll");
 };
-$("#pinPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", pin:b.dataset.pin},
-  {off:"Full-height ticker", mine:"Holding my teams on top", live:"Holding live games on top", picked:"Holding picked games on top"}[b.dataset.pin]); };
+$("#pinPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", pin:b.dataset.pin, pin_last:b.dataset.pin},
+  {mine:"Top row: my teams", live:"Top row: live games", picked:"Top row: picked games"}[b.dataset.pin]); };
+$("#topOn").onchange = e => save({mode:"scroll", pin: e.target.checked ? (S.pin_last || "picked") : "off", pin_last: S.pin !== "off" ? S.pin : (S.pin_last || "picked")},
+  e.target.checked ? "Top row on" : "Top row off");
+$("#bottomOn").onchange = e => save({mode:"scroll", bottom_on: e.target.checked}, e.target.checked ? "Bottom row on" : "Bottom row off");
+$("#showExtras").onchange = e => save({extra_on: e.target.checked}, e.target.checked ? "Extras on" : "Extras off");
 $("#groupPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", group:b.dataset.g}, b.dataset.g === "time" ? "Grouped by start time" : "Grouped by league"); };
 $("#daysPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", days:b.dataset.d}, b.dataset.d === "today" ? "Today's games only" : "This week's games"); };
 $("#oddsOn").onchange = e => save({odds_on:e.target.checked}, e.target.checked ? "Odds on" : "Odds off, scores only");
