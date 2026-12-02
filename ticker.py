@@ -2749,6 +2749,41 @@ def segs_after_cards(feed):
     """Is there anything besides games for the bottom row to crawl (ParlayLabs, stocks, weather, messages)?"""
     return feed.bottom is not None and getattr(feed, "bottom_extra", False)
 
+def pair_cards(games, odds):
+    """Bottom-row cards for the split screen: two games side by side when they fit (each centered in its half,
+    a thin divider between), smaller text if that's what it takes; a lone wide game gets the row to itself."""
+    cards, i, gap = [], 0, 24
+    while i < len(games):
+        a = games[i]
+        if i + 1 < len(games):
+            b = games[i + 1]
+            for size in (HALF_SIZE, HALF_SIZE - 2, HALF_SIZE - 4):
+                pa, pb = game_line(a, odds, BOTTOM_H, size), game_line(b, odds, BOTTOM_H, size)
+                if pa.width + pb.width + gap <= W:
+                    break
+            else:
+                pa = pb = None
+            if pa is not None:
+                out = Image.new("RGB", (W, BOTTOM_H))
+                half = W // 2
+                if pa.width <= half - gap // 2 and pb.width <= half - gap // 2:     # each centered in its half
+                    xa, xb = (half - pa.width) // 2, half + (half - pb.width) // 2
+                else:                                                         # one runs long: side by side, centered
+                    xa = (W - pa.width - pb.width - gap) // 2
+                    xb = xa + pa.width + gap
+                out.paste(pa, (xa, 0)); out.paste(pb, (xb, 0))
+                dx = (xa + pa.width + xb) // 2
+                ImageDraw.Draw(out).line([(dx, 6), (dx, BOTTOM_H - 7)], fill=(70, 70, 70))
+                cards.append(out); i += 2
+                continue
+        for size in (HALF_SIZE, HALF_SIZE - 2, HALF_SIZE - 4):          # alone: never wider than the screen
+            pa = game_line(a, odds, BOTTOM_H, size)
+            if pa.width <= W:
+                break
+        cards.append(pa); i += 1
+    return cards
+
+
 def bottom_motion(card, t, length, motion):
     """One bottom-row game, centered, coming in and going out with the sports style (within the bottom row)."""
     out = Image.new("RGB", (W, BOTTOM_H))
@@ -3205,7 +3240,7 @@ class Feed:
             rest, raw = [g for g in visible_games(self.games, ctl.leagues, ctl.days) if g["id"] not in ids], False
         segs = self.warn + sched_segments(ctl) + (build(rest, None, ctl.show_odds(), "week", raw) if ctl.sports_style == "scroll" else []) + pl
         # sports set to Cut / Fade / Slide...: the other games take turns on the bottom row, one at a time, in that style
-        self.bottom_cards = [] if ctl.sports_style == "scroll" else [game_line(g, tuple(ctl.show_odds()), BOTTOM_H) for g in rest[:40]]
+        self.bottom_cards = [] if ctl.sports_style == "scroll" else pair_cards(rest[:40], tuple(ctl.show_odds()))
         self.bottom_extra = bool(segs) or bool(ctl.msg_in_scroll and ctl.message.strip())   # something besides games to crawl
         if ctl.msg_in_scroll and ctl.message.strip():
             col = "rainbow" if ctl.effect == "rainbow" else hex_rgb(ctl.color)
