@@ -68,6 +68,17 @@
                          background:#fff; box-shadow:0 1px 3px #0008; transition:left .2s; }
   summary input:checked { background:#2ecc71; }
   summary input:checked::after { left:25px; }
+  .layPick { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .layPick button { background:#ffffff08; border:1px solid var(--line, #2a2f3a); border-radius:12px; color:inherit; padding:10px 6px; text-align:center; font:inherit; }
+  .layPick button.on { border-color:#3b82f6; background:#3b82f622; }
+  .layPick b { display:block; font-size:15px; margin-top:6px; }
+  .layPick small { display:block; font-size:11.5px; color:var(--dim); margin-top:2px; line-height:1.25; }
+  .mini { display:flex; flex-direction:column; gap:3px; width:78%; height:30px; margin:0 auto; padding:3px; background:#000; border-radius:4px; border:1px solid #333; }
+  .mini i { flex:1; border-radius:2px; }
+  .mini .hd { background:#f5b700; } .mini .cr { background:repeating-linear-gradient(90deg,#2ecc71 0 7px,transparent 7px 11px); }
+  .lbl { font-weight:600; margin:14px 0 6px; }
+  details.sec[data-sec="secSpeed"] { border-top:none; padding:0; }
+  #scrollCard.isOff #bottomBox { opacity:.4; }
   .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
@@ -231,19 +242,26 @@
 </div>
 
 <div class="card panel" data-panel="scroll">
-  <h2>Layout</h2>
-  <div class="rowBox">
-    <div class="switch"><span style="font-weight:600">Top row <small class="dim">(held still)</small></span><input type="checkbox" id="topOn"></div>
-    <div id="topBox">
-      <div class="chips wrap" id="pinPick">
-        <button data-pin="picked">Picked games</button><button data-pin="mine">My teams</button><button data-pin="live">Live games</button><button data-pin="close">Close games</button>
-      </div>
-      <p class="hint" id="pinHint" style="margin:0"></p>
+  <h2>Screen</h2>
+  <div class="layPick" id="layPick">
+    <button data-lay="full"><span class="mini"><i class="cr tall"></i></span><b>Ticker</b><small>Everything scrolls by</small></button>
+    <button data-lay="split"><span class="mini"><i class="hd"></i><i class="cr"></i></span><b>Split</b><small>Games on top, ticker below</small></button>
+    <button data-lay="games"><span class="mini"><i class="hd tall"></i></span><b>Games only</b><small>Games fill the screen</small></button>
+  </div>
+  <div id="topBox">
+    <div class="lbl">Games on top</div>
+    <div class="chips wrap" id="pinPick">
+      <button data-pin="mine">My teams</button><button data-pin="live">Live</button><button data-pin="close">Close</button><button data-pin="picked">Ones I pick</button>
     </div>
-    <div class="rowSplit"></div>
-    <div class="switch"><span style="font-weight:600">Bottom row <small class="dim">(the crawl)</small></span><input type="checkbox" id="bottomOn"></div>
+    <p class="hint" id="pinHint" style="margin:0"></p>
+  </div>
+</div>
+
+<div class="card panel" data-panel="scroll" id="scrollCard">
+  <h2>What scrolls by</h2>
+  <p class="hint" id="layoutHint" style="margin:0 0 4px"></p>
     <div id="bottomBox">
-      <details class="sec item" id="secGames" data-sec="secGames"><summary><span>Scores &amp; odds</span><span class="sumR"><input type="checkbox" id="showSports"></span></summary>
+      <details class="sec item" id="secGames" data-sec="secGames"><summary><span>Scores</span><span class="sumR"><input type="checkbox" id="showSports"></span></summary>
 
   <div style="display:none"><input type="checkbox" id="gamesOn"></div>
   <div class="chips wrap" id="leagues"></div>
@@ -276,7 +294,7 @@
   <p class="hint" style="margin:0">For games that haven't started. Switch off for scores only.</p>
   </div>
       </details>
-      <details class="sec item" id="secPl" data-sec="secPl"><summary><span>ParlayLabs bets</span><span class="sumR"><input type="checkbox" id="showPl"></span></summary>
+      <details class="sec item" id="secPl" data-sec="secPl"><summary><span>ParlayLabs</span><span class="sumR"><input type="checkbox" id="showPl"></span></summary>
 
   <div style="display:none"><input type="checkbox" id="plOn"></div>
   <div id="plBox">
@@ -376,8 +394,6 @@
   
       </details>
     </div>
-  </div>
-  <div class="hint" id="layoutHint" style="margin-top:8px"></div>
   <div class="hint" id="showHint" hidden></div>
 </div>
 
@@ -759,19 +775,19 @@ function render() {
   document.querySelectorAll("#plParts button").forEach(b => b.classList.toggle("on", (S.pl_parts || []).includes(b.dataset.p)));
   document.querySelectorAll("#groupPick button").forEach(b => b.classList.toggle("on", b.dataset.g === (S.group || "league")));
   { const top = (S.pin || "off") !== "off", bot = S.bottom_on !== false;
-    $("#topOn").checked = top; $("#topBox").hidden = !top;
-    $("#bottomOn").checked = bot; $("#bottomBox").style.opacity = bot ? 1 : .4;
+    const lay = top && !bot ? "games" : top ? "split" : "full";
+    document.querySelectorAll("#layPick button").forEach(b => b.classList.toggle("on", b.dataset.lay === lay));
+    $("#topBox").hidden = lay === "full";
+    $("#scrollCard").classList.toggle("isOff", lay === "games");
     $("#showExtras").checked = S.extra_on !== false;
     document.querySelectorAll("#pinPick button").forEach(b => b.classList.toggle("on", b.dataset.pin === S.pin));
     $("#pinHint").textContent = {
-      mine: "Lions, Pistons and MSU games while they're live (and 15 min after).",
-      live: "Every live game in your sports, taking turns.",
-      close: "Live games that are close late, in your sports.",
-      picked: "The games you tap in Games below."}[S.pin] || "";
-    $("#layoutHint").textContent = top && bot ? "Both on: the screen splits, top row held, bottom row crawling underneath."
-      : top ? "Top row only: the held games fill the whole screen."
-      : bot ? "Bottom row only: everything crawls full size."
-      : "Both off: turn one on."; }
+      mine: "Lions, Pistons and MSU while they're playing.",
+      live: "Every game being played right now, taking turns.",
+      close: "Games that are close late. When none are, it goes back to the full ticker.",
+      picked: "Tap games under Scores below to pick them."}[S.pin] || "";
+    $("#layoutHint").textContent = lay === "games" ? "Not showing in Games only. Pick Ticker or Split to use these."
+      : "Turn on what you want. Tap a name to change its settings."; }
   document.querySelectorAll("#daysPick button").forEach(b => b.classList.toggle("on", b.dataset.d === (S.days || "week")));
   $("#oddsOn").checked = S.odds_on !== false;
   $("#oddsPick").style.opacity = S.odds_on === false ? .35 : 1;
@@ -1163,10 +1179,11 @@ $("#plParts").onclick = e => {
   save({mode:"scroll", pl_parts:[...on]}, on.size ? "ParlayLabs updated" : "No ParlayLabs in the scroll");
 };
 $("#pinPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", pin:b.dataset.pin, pin_last:b.dataset.pin},
-  {mine:"Top row: my teams", live:"Top row: live games", close:"Top row: close games", picked:"Top row: picked games"}[b.dataset.pin]); };
-$("#topOn").onchange = e => save({mode:"scroll", pin: e.target.checked ? (S.pin_last || "picked") : "off", pin_last: S.pin !== "off" ? S.pin : (S.pin_last || "picked")},
-  e.target.checked ? "Top row on" : "Top row off");
-$("#bottomOn").onchange = e => save({mode:"scroll", bottom_on: e.target.checked}, e.target.checked ? "Bottom row on" : "Bottom row off");
+  {mine:"On top: my teams", live:"On top: live games", close:"On top: close games", picked:"On top: games you pick"}[b.dataset.pin]); };
+$("#layPick").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+  const pin = S.pin && S.pin !== "off" ? S.pin : (S.pin_last || "mine");
+  save({mode:"scroll", pin: b.dataset.lay === "full" ? "off" : pin, pin_last: pin, bottom_on: b.dataset.lay !== "games"},
+    {full:"Ticker", split:"Split screen", games:"Games only"}[b.dataset.lay]); };
 $("#showExtras").onchange = e => save({extra_on: e.target.checked}, e.target.checked ? "Extras on" : "Extras off");
 $("#groupPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", group:b.dataset.g}, b.dataset.g === "time" ? "Grouped by start time" : "Grouped by league"); };
 $("#daysPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", days:b.dataset.d}, b.dataset.d === "today" ? "Today's games only" : "This week's games"); };
