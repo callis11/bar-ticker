@@ -133,6 +133,10 @@
   .tgame .st { font-size:14px; color:var(--dim); text-align:right; }
   .tgame .st.live { color:#ff5b5b; font-weight:700; }
   .tgame button { width:auto; padding:6px 10px; font-size:13px; }
+  #takeBar { display:flex; align-items:center; gap:10px; justify-content:space-between; margin:0 0 12px; padding:10px 12px;
+             border-radius:14px; background:#3b1d4a; border:1px solid #8a4bb0; font-weight:600; }
+  #takeBar[hidden] { display:none; }
+  #takeBar button { flex:none; font:inherit; font-weight:700; border:0; border-radius:10px; padding:9px 12px; background:#fff; color:#000; }
   .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
@@ -297,6 +301,7 @@
   <button data-mode="alerts" hidden>Alerts</button>
   <button data-mode="setup">Setup</button>
 </div>
+<div id="takeBar" hidden><span id="takeTxt"></span><button id="takeStop">⏹ Back to ticker</button></div>
 
 <div class="card panel" data-panel="home" id="homeNow">
   <div class="nowhead"><span class="nowico" id="nowIco">📺</span><div><div class="nowlbl">On the ticker right now</div><div class="nowtxt" id="nowTxt">…</div></div></div>
@@ -3972,6 +3977,43 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   $("#homeBright").onclick = e => { const b = e.target.closest("button"); if (b) save({brightness: +b.dataset.b}, `Brightness ${b.dataset.b}%`); };
   setInterval(() => { try { paint(); } catch (e) {} }, 1000);
   setInterval(poll, 3000); poll();
+})();
+
+// ---- "Back to ticker": always on screen while trivia, karaoke, a message or a show has the ticker ----
+(() => {
+  let gv = {}, kv = {};
+  const post = (u, b) => fetch(u, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(b)}).then(r => r.json());
+  function what() {
+    if (gv.state && gv.state !== "off") return ["🧠 Trivia game is on the ticker", "game"];
+    if (kv.on) return ["🎤 Karaoke words are on the ticker", "karaoke"];
+    if (S.mode === "trivia") return ["🧠 Trivia only is on", "mode"];
+    if (S.mode === "message") return ["💬 A message is up", "mode"];
+    if (S.mode === "show" || S.mode === "image") return ["🖼️ A picture show is on", "mode"];
+    return null;
+  }
+  function paint() {
+    const w = what();
+    $("#takeBar").hidden = !w;
+    if (w) { $("#takeTxt").textContent = w[0]; $("#takeStop").dataset.k = w[1]; }
+  }
+  async function poll() {
+    if (document.hidden) return;
+    try { [gv, kv] = await Promise.all([fetch("/api/game").then(r => r.json()), fetch("/api/karaoke").then(r => r.json())]); } catch (e) {}
+    paint();
+  }
+  $("#takeStop").onclick = async () => {
+    const k = $("#takeStop").dataset.k;
+    if (k === "game") {
+      if (!confirm("End the trivia game and go back to the ticker?")) return;
+      await post("/api/game", {action: "end"});
+    } else if (k === "karaoke") {
+      await post("/api/karaoke", {action: "spotify_auto", on: false});     // otherwise the next song would bring it back
+      await post("/api/karaoke", {action: "spotify_follow", on: false});
+    }
+    if (S.mode !== "scroll") await save({mode: "scroll"}, "Back to the ticker"); else toast("Back to the ticker");
+    poll();
+  };
+  setInterval(paint, 1000); setInterval(poll, 3000); poll();
 })();
 
 // GitHub Pages lets phones keep an old copy of this page for a while (longer as a home-screen app).
