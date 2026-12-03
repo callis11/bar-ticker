@@ -39,7 +39,7 @@
   .demoOnly { display:none; }
   .row3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
   .row3 .btn { margin:0; padding:11px 4px; font-size:14px; }
-  .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:14px 0; }
+  .tabs { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:14px 0; }
   .tabs button { background:var(--card); color:var(--dim); border:1px solid var(--line);
                  border-radius:10px; padding:11px 2px; font-size:14px; font-weight:600; }
   .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
@@ -79,6 +79,8 @@
   .lbl { font-weight:600; margin:14px 0 6px; }
   details.sec[data-sec="secSpeed"] { border-top:none; padding:0; }
   #scrollCard.isOff #bottomBox { opacity:.4; }
+  #karaQ { font:inherit; font-size:17px; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
+  #karaSearch { border-radius:10px; }
   .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
@@ -237,6 +239,7 @@
 <div class="tabs" id="tabs">
   <button data-mode="scroll">Ticker</button>
   <button data-mode="shows">Shows</button>
+  <button data-mode="play">Play</button>
   <button data-mode="alerts">Alerts</button>
   <button data-mode="setup">Setup</button>
 </div>
@@ -397,7 +400,7 @@
   <div class="hint" id="showHint" hidden></div>
 </div>
 
-<div class="card panel" data-panel="scroll" id="gameCard">
+<div class="card panel" data-panel="play" id="gameCard">
   <h2>Trivia game</h2>
   <p class="hint" style="margin:0 0 10px">Everyone plays on their phone at <b>ticker.local/play</b>. Questions show on the ticker; fastest right answer scores most.</p>
   <div id="gameSetup">
@@ -407,10 +410,27 @@
     <div class="seg" id="gameSecs"><span class="segLabel">Time each</span><button data-s="15">15 s</button><button data-s="20">20 s</button><button data-s="30">30 s</button></div>
   </div>
   <p class="hint" id="gameStatus" style="margin:10px 0"></p>
-  <div class="row3" style="grid-template-columns:1fr 1fr">
+  <div style="display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px">
     <button class="btn" id="gameMain">Open game</button><button class="btn ghost" id="gameEnd" hidden>End game</button>
   </div>
 </div>
+
+<div class="card panel" data-panel="play" id="karaCard">
+  <h2>Karaoke</h2>
+  <p class="hint" style="margin:0 0 10px">Play the song on Amazon Music (or anything). Find it here, then tap <b>Go</b> right when the song starts. The words light up on the ticker.</p>
+  <div id="karaFind">
+    <div style="display:flex;gap:8px"><input id="karaQ" placeholder="Song and artist" style="flex:1;min-width:0" enterkeyhint="search"><button class="btn" id="karaSearch" style="width:auto;padding:0 18px">Find</button></div>
+    <div id="karaResults" style="margin-top:8px"></div>
+  </div>
+  <div id="karaNow" hidden>
+    <div style="font-weight:700;font-size:18px" id="karaTitle"></div>
+    <p class="hint" id="karaLine" style="margin:4px 0 10px;min-height:1.3em"></p>
+    <button class="btn" id="karaGo" style="width:100%;font-size:22px;padding:16px">GO</button>
+    <div class="seg" id="karaNudge" style="margin-top:10px"><span class="segLabel">Words are</span><button data-by="-0.5">Early (wait)</button><button data-by="0.5">Late (hurry)</button></div>
+    <div class="row3" style="grid-template-columns:1fr 1fr;margin-top:10px"><button class="btn ghost" id="karaPause">Pause</button><button class="btn ghost" id="karaStop">Done</button></div>
+  </div>
+</div>
+
 
 <div class="card panel" data-panel="scroll">
   
@@ -3363,6 +3383,51 @@ $("#panelCheckBtn").onclick = async () => {
     : call({action: "open"});
   $("#gameEnd").onclick = () => { if (confirm("End the trivia game?")) call({action: "end"}); };
   call().catch(() => { $("#gameCard").hidden = true; });       // the shared demo page has no game
+})();
+
+// ---- Karaoke ----
+(() => {
+  let kv = {on: false}, kt = null;
+  const kcall = async (body, q) => {
+    const r = await fetch("/api/karaoke" + (q ? "?q=" + encodeURIComponent(q) : ""),
+      body ? {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)} : {});
+    const j = await r.json();
+    if (j.error) { toast(j.error); throw new Error(j.error); }
+    return j;
+  };
+  const kpaint = () => {
+    $("#karaFind").hidden = kv.on; $("#karaNow").hidden = !kv.on;
+    if (kv.on) {
+      $("#karaTitle").textContent = `${kv.title} · ${kv.artist}`;
+      $("#karaGo").textContent = kv.started ? "Start over (GO again)" : "GO";
+      $("#karaPause").textContent = kv.paused ? "Resume" : "Pause";
+      $("#karaPause").disabled = !kv.started;
+      $("#karaLine").textContent = !kv.started ? "Waiting for GO…" : kv.line || "♪";
+    }
+    clearTimeout(kt);
+    if (kv.on) kt = setTimeout(() => kcall().then(v => { kv = v; kpaint(); }).catch(() => {}), 1000);
+  };
+  const find = async () => {
+    const q = $("#karaQ").value.trim(); if (!q) return;
+    $("#karaResults").innerHTML = '<p class="hint">Looking…</p>';
+    try {
+      const r = await kcall(null, q);
+      $("#karaResults").innerHTML = r.results.length ? r.results.map(s =>
+        `<button class="btn ghost" data-id="${s.id}" style="width:100%;text-align:left;margin-top:6px;font-weight:500">
+          <b>${esc(s.track)}</b> · ${esc(s.artist)} <small class="dim">${Math.floor(s.secs / 60)}:${String(s.secs % 60).padStart(2, "0")}${s.synced ? "" : " · words not timed"}</small></button>`).join("")
+        : '<p class="hint">No words found. Try just the song name.</p>';
+    } catch (e) { $("#karaResults").innerHTML = ""; }
+  };
+  $("#karaSearch").onclick = find;
+  $("#karaQ").onkeydown = e => { if (e.key === "Enter") find(); };
+  $("#karaResults").onclick = async e => { const b = e.target.closest("button[data-id]"); if (!b) return;
+    toast("Getting the words…"); kv = await kcall({action: "load", id: +b.dataset.id}); kpaint(); };
+  $("#karaGo").onclick = async () => { kv = await kcall({action: "go"}); kpaint(); };
+  $("#karaPause").onclick = async () => { kv = await kcall({action: kv.paused ? "resume" : "pause"}); kpaint(); };
+  $("#karaStop").onclick = async () => { kv = await kcall({action: "stop"}); $("#karaResults").innerHTML = ""; kpaint(); };
+  $("#karaNudge").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
+    kv = await kcall({action: "nudge", by: +b.dataset.by}); kpaint(); toast(+b.dataset.by > 0 ? "Words 0.5 s sooner" : "Words 0.5 s later"); };
+  kcall().then(v => { kv = v; kpaint(); }).catch(() => { $("#karaCard").hidden = true; });
 })();
 
 // GitHub Pages lets phones keep an old copy of this page for a while (longer as a home-screen app).

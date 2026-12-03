@@ -3728,6 +3728,163 @@ def trivia_game_frame():
     return img
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Karaoke: timed lyrics from LRCLIB (lrclib.net, free, no account). Play the song anywhere, tap Go when it starts.
+
+LRCLIB = "https://lrclib.net/api"
+LRC_LINE = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
+
+
+def lrclib_get(path):
+    req = urllib.request.Request(LRCLIB + path, headers={"User-Agent": "bar-ticker (github.com/callis11/bar-ticker)"})
+    with urllib.request.urlopen(req, timeout=12) as r:
+        return json.loads(r.read())
+
+
+def lrclib_search(q):
+    rows = lrclib_get("/search?q=" + urllib.parse.quote(q))
+    out = [{"id": r["id"], "track": r.get("trackName") or r.get("name"), "artist": r.get("artistName"),
+            "album": r.get("albumName"), "secs": int(r.get("duration") or 0), "synced": bool(r.get("syncedLyrics"))}
+           for r in rows if not r.get("instrumental")]
+    out.sort(key=lambda r: not r["synced"])                 # timed lyrics first
+    return out[:15]
+
+
+def parse_lrc(text):
+    """'[01:02.34] words' -> [(62.34, 'words'), ...] in time order (lines with several stamps repeat)."""
+    lines = []
+    for raw in (text or "").splitlines():
+        stamps = LRC_LINE.findall(raw)
+        words = LRC_LINE.sub("", raw).strip()
+        for m, s in stamps:
+            lines.append((int(m) * 60 + float(s), words))
+    return sorted(lines)
+
+
+class Karaoke:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.clear()
+
+    def clear(self):
+        self.on, self.lines, self.title, self.artist, self.secs = False, [], "", "", 0
+        self.t0, self.paused, self.err = None, None, ""
+
+    def load(self, song_id):
+        r = lrclib_get(f"/get/{int(song_id)}")
+        lines = parse_lrc(r.get("syncedLyrics"))
+        if not lines:                                    # no timing: spread the plain words evenly over the song
+            plain = [ln.strip() for ln in (r.get("plainLyrics") or "").splitlines() if ln.strip()]
+            dur = float(r.get("duration") or 180)
+            lines = [(dur * i / max(1, len(plain)), ln) for i, ln in enumerate(plain)]
+        with self.lock:
+            self.clear()
+            self.on, self.lines = True, lines
+            self.title, self.artist, self.secs = r.get("trackName") or "", r.get("artistName") or "", int(r.get("duration") or 0)
+
+    def act(self, action, val=0):
+        with self.lock:
+            now = time.time()
+            if action == "go":
+                self.t0, self.paused = now, None
+            elif action == "pause" and self.t0 is not None and self.paused is None:
+                self.paused = now
+            elif action == "resume" and self.paused is not None:
+                self.t0 += now - self.paused
+                self.paused = None
+            elif action == "nudge" and self.t0 is not None:
+                self.t0 -= float(val)                     # +0.5 = words come sooner
+            elif action == "stop":
+                self.clear()
+
+    def pos(self):
+        if self.t0 is None:
+            return None
+        return (self.paused or time.time()) - self.t0
+
+    def view(self):
+        with self.lock:
+            p = self.pos()
+            i = self.index(p)
+            return {"on": self.on, "title": self.title, "artist": self.artist, "secs": self.secs,
+                    "started": self.t0 is not None, "paused": self.paused is not None, "pos": p,
+                    "line": self.lines[i][1] if i is not None and i >= 0 else "", "lines": len(self.lines)}
+
+    def index(self, p):
+        if p is None:
+            return None
+        i = -1
+        for k, (t, _) in enumerate(self.lines):
+            if t <= p:
+                i = k
+            else:
+                break
+        return i
+
+
+KARAOKE = Karaoke()
+KARAOKE_COLOR, KARAOKE_SUNG = (120, 210, 255), (255, 70, 200)
+
+
+def karaoke_frame():
+    with KARAOKE.lock:
+        k = KARAOKE
+        p, lines = k.pos(), k.lines
+        img = Image.new("RGB", (W, ROWS))
+        d = ImageDraw.Draw(img)
+        head = f"♪  {k.title.upper()}  ·  {k.artist.upper()}"
+        d.text((W // 2, 7), head, font=font(fit_size(head, W - 10, 12, lo=9)), fill=(150, 150, 150), anchor="mm")
+        if p is None:
+            f, ln = wrap_fit("Tap GO when the song starts", W - 16, 30, start=24)
+            draw_lines(d, ln, f, WHITE, W // 2, 34)
+            return img
+        i = k.index(p)
+        nxt_t = lines[i + 1][0] if i + 1 < len(lines) else None
+        cur = lines[i][1] if i >= 0 else ""
+        if i < 0 or not cur:                                   # before the first words, or an instrumental break
+            wait = (nxt_t - p) if nxt_t is not None else 0
+            if nxt_t is None:
+                centered(d, "♪  THE END  ♪", font(26), KARAOKE_SUNG, cy=36)
+            elif wait > 3:
+                centered(d, f"♪   {int(math.ceil(wait))}   ♪", font(26), KARAOKE_COLOR, cy=34)
+            else:
+                centered(d, "GET READY…", font(22), KARAOKE_SUNG, cy=34)
+        else:
+            t_cur = lines[i][0]
+            span = max(1.0, min((nxt_t or t_cur + 4) - t_cur, 8.0))
+            frac = max(0.0, min(1.0, (p - t_cur) / (span * 0.9)))   # how far through the line we are
+            f, ln = wrap_fit(cur, W - 12, 36, start=26, lo=12)
+            # draw in the "not sung yet" color, then paint the sung part over it, left to right, line by line
+            lh = f.size * 1.12
+            y0 = 30 - lh * (len(ln) - 1) / 2
+            total = sum(len(s) for s in ln) or 1
+            done = frac * total
+            for j, s in enumerate(ln):
+                y = y0 + j * lh
+                w = f.getlength(s)
+                x = (W - w) / 2
+                d.text((x, y), s, font=f, fill=KARAOKE_COLOR, anchor="lm")
+                part = max(0.0, min(1.0, done / max(1, len(s))))
+                done -= len(s)
+                if part > 0:
+                    layer = Image.new("RGB", (W, ROWS)); ld = ImageDraw.Draw(layer)
+                    ld.text((x, y), s, font=f, fill=KARAOKE_SUNG, anchor="lm")
+                    mask = Image.new("L", (W, ROWS)); ImageDraw.Draw(mask).rectangle([0, 0, int(x + w * part), ROWS], fill=255)
+                    img.paste(layer, (0, 0), mask_text(layer, mask))
+            nxt = next((t for _, t in lines[i + 1:] if t), "")
+            if nxt:
+                d.text((W // 2, ROWS - 7), nxt, font=font(fit_size(nxt, W - 12, 12, lo=9)), fill=(110, 110, 110), anchor="mm")
+        if k.paused is not None:
+            d.text((W - 4, 7), "PAUSED", font=font(11), fill=RED, anchor="rm")
+        return img
+
+
+def mask_text(layer, mask):
+    """Only the lit pixels of the sung layer, inside the mask."""
+    lit = layer.convert("L").point(lambda v: 255 if v > 30 else 0)
+    return Image.composite(lit, Image.new("L", lit.size, 0), mask)
+
+
 def standings_frame(data):
     """A division / conference: each team in a box outlined in its color, with logo, record and rank."""
     title, rows = data
@@ -3931,6 +4088,14 @@ def make_handler(ctl, feed):
                 self.send(200, body, STATIC_FILES[name])
             elif path == "/play":                         # the trivia game page for everyone's phones
                 self.send(200, open(os.path.join(HERE, "play.html"), "rb").read(), "text/html; charset=utf-8")
+            elif path == "/api/karaoke":
+                q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
+                if q.get("q"):
+                    try:
+                        return self.send(200, {"results": lrclib_search(urllib.parse.unquote_plus(q["q"]))})
+                    except Exception as e:
+                        return self.send(502, {"error": "Couldn't reach the lyrics site: " + str(e)})
+                self.send(200, KARAOKE.view())
             elif path == "/api/game":
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
                 self.send(200, GAME.view(q.get("pid")))
@@ -4046,6 +4211,17 @@ def make_handler(ctl, feed):
             try:
                 if path == "/api/state":
                     ctl.update(json.loads(body or b"{}"))
+                elif path == "/api/karaoke":                 # load a song / go / pause / resume / nudge / stop
+                    j = json.loads(body or b"{}")
+                    if j.get("action") == "load":
+                        try:
+                            KARAOKE.load(j.get("id"))
+                        except Exception as e:
+                            return self.send(502, {"error": "Couldn't get those words: " + str(e)})
+                    else:
+                        KARAOKE.act(j.get("action"), j.get("by", 0))
+                    ctl.update({})
+                    return self.send(200, KARAOKE.view())
                 elif path == "/api/game":                    # players: join / answer.  host: open / start / end
                     j = json.loads(body or b"{}")
                     act = j.get("action")
@@ -4363,6 +4539,8 @@ def run_display(ctl, feed, matrix):
         mode = ctl.mode
         if GAME.state != "off":
             mode = "game"                        # a trivia game is on: it takes the whole screen
+        elif KARAOKE.on:
+            mode = "karaoke"                     # karaoke words take the whole screen until Stop
         shuffle = ctl.pic_order == "shuffle"
 
         # ---- halftime with my team held on top: trivia, nothing else, until the game starts again
@@ -4489,6 +4667,8 @@ def run_display(ctl, feed, matrix):
                 show(img); time.sleep(1 / 30)
         elif mode == "game":
             show(trivia_game_frame()); time.sleep(1 / 15)
+        elif mode == "karaoke":
+            show(karaoke_frame()); time.sleep(1 / 25)
         elif mode == "trivia":                    # Trivia only: one question after another, nothing else
             pool = feed.trivia_pool()
             L = ctl.trivia_secs + 6
