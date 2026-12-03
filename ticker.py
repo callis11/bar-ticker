@@ -3101,8 +3101,10 @@ class Feed:
         return [q for q in sports if not cats or q.get("cat") in cats] or sports
 
     def game_pool(self, kinds):
-        """Questions for a trivia game: SPORTS (every sports category), US HISTORY, WORLD HISTORY; none picked = all."""
-        kinds = set(kinds or []) or {"SPORTS", "US HISTORY", "WORLD HISTORY"}
+        """Questions for a trivia game: SPORTS (every sports category) or any game category by name; none picked = all."""
+        kinds = set(kinds or [])
+        if not kinds:                                    # none picked: a mix of everything
+            return list(self.trivia)
         return [q for q in self.trivia if (q.get("cat") in kinds) or ("SPORTS" in kinds and not q.get("game"))]
 
     def halftime_top(self):
