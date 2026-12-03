@@ -3922,27 +3922,20 @@ def karaoke_frame():
             t_cur = lines[i][0]
             span = max(1.0, min((nxt_t or t_cur + 4) - t_cur, 8.0))
             frac = max(0.0, min(1.0, (p - t_cur) / (span * 0.9)))   # how far through the line we are
-            f, ln = wrap_fit(cur, W - 12, 36, start=26, lo=12)
-            # draw in the "not sung yet" color, then paint the sung part over it, left to right, line by line
-            lh = f.size * 1.12
-            y0 = 30 - lh * (len(ln) - 1) / 2
-            total = sum(len(s) for s in ln) or 1
-            done = frac * total
-            for j, s in enumerate(ln):
-                y = y0 + j * lh
-                w = f.getlength(s)
-                x = (W - w) / 2
-                d.text((x, y), s, font=f, fill=KARAOKE_COLOR, anchor="lm")
-                part = max(0.0, min(1.0, done / max(1, len(s))))
-                done -= len(s)
-                if part > 0:
-                    layer = Image.new("RGB", (W, ROWS)); ld = ImageDraw.Draw(layer)
-                    ld.text((x, y), s, font=f, fill=KARAOKE_SUNG, anchor="lm")
-                    mask = Image.new("L", (W, ROWS)); ImageDraw.Draw(mask).rectangle([0, 0, int(x + w * part), ROWS], fill=255)
-                    img.paste(layer, (0, 0), mask_text(layer, mask))
             nxt = next((t for _, t in lines[i + 1:] if t), "")
+            # two lines, karaoke style: this one on top lighting up, the next one underneath in white
+            size = min(fit_size(cur, W - 12, 24, lo=11), fit_size(nxt, W - 12, 24, lo=11) if nxt else 24)
+            f = font(size)
+            y1, y2 = (27, 50) if nxt else (36, None)
+            w = f.getlength(cur)
+            x = (W - w) / 2
+            d.text((x, y1), cur, font=f, fill=KARAOKE_COLOR, anchor="lm")
+            if frac > 0:
+                layer = Image.new("RGB", (W, ROWS)); ImageDraw.Draw(layer).text((x, y1), cur, font=f, fill=KARAOKE_SUNG, anchor="lm")
+                mask = Image.new("L", (W, ROWS)); ImageDraw.Draw(mask).rectangle([0, 0, int(x + w * frac), ROWS], fill=255)
+                img.paste(layer, (0, 0), mask_text(layer, mask))
             if nxt:
-                d.text((W // 2, ROWS - 7), nxt, font=font(fit_size(nxt, W - 12, 12, lo=9)), fill=(110, 110, 110), anchor="mm")
+                d.text((W // 2, y2), nxt, font=f, fill=(200, 200, 200), anchor="mm")
         if k.paused is not None:
             d.text((W - 4, 7), "PAUSED", font=font(11), fill=RED, anchor="rm")
         return img
