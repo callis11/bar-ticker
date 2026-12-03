@@ -84,21 +84,19 @@ function draw(force) {
   if (me) $("#me").innerHTML = `${esc(me.name)} · <b>${me.score}</b>`;
   const key = [v.state, v.n, me && me.pick, v.answered, v.players, Math.ceil(v.left || 0), (v.board || []).length].join("|");
   if (!force && key === lastKey) return;
-  if (!me && v.state !== "off" && $("#nm")) {          // typing a name: never redraw the box out from under you
-    const sub = $("#joinSub"); if (sub) sub.textContent = v.state === "lobby" ? "The game starts soon." : "A game is going. Jump in now.";
+  if (!me && $("#nm")) {          // typing a name: never redraw the box out from under you
+    const sub = $("#joinSub"); if (sub) sub.textContent = v.state === "off" || v.state === "lobby" ? "Join now. The game starts when the host taps Start." : "A game is going. Jump in now.";
     lastKey = key; return;
   }
   lastKey = key;
   let h = "";
-  if (v.state === "off") {
-    h = `<div class="card center"><div class="big">No game right now</div><p class="dim">Whoever runs the ticker taps <b>Open game</b> on the Trivia tab. Then this page asks for your name. It checks again every second, so just leave it open.</p></div>`;
-  } else if (!me) {
+  if (!me) {
     h = `<div class="card"><div class="big">What's your name?</div>
-      <p class="dim center" style="margin-top:0" id="joinSub">${v.state === "lobby" ? "The game starts soon." : "A game is going. Jump in now."}</p>
+      <p class="dim center" style="margin-top:0" id="joinSub">${v.state === "off" || v.state === "lobby" ? "Join now. The game starts when the host taps Start." : "A game is going. Jump in now."}</p>
       <input id="nm" maxlength="14" autocomplete="nickname" value="${esc(name)}" placeholder="Name">
       <button class="go" id="joinBtn">Join</button></div>`;
-  } else if (v.state === "lobby") {
-    h = `<div class="card center"><div class="big">You're in!</div><p class="dim">Watch the ticker. The game starts when everyone's ready.</p>
+  } else if (v.state === "lobby" || v.state === "off") {
+    h = `<div class="card center"><div class="big">You're in!</div><p class="dim">Keep this page open. The questions pop up here when the game starts.</p>
       <div class="dim">${v.players} playing</div><div class="names">${v.names.map(n => `<span>${esc(n)}</span>`).join("")}</div>
       <p><a class="change" href="#" id="chg">Change name</a></p></div>`;
   } else if (v.state === "go") {
@@ -136,7 +134,7 @@ function draw(force) {
 async function poll() {
   try {
     const v = await api_get();
-    if (!v.me && pid && name && v.state !== "off") {        // the ticker restarted or a new game opened: rejoin by name
+    if (!v.me && pid && name) {        // the ticker restarted or a new game opened: rejoin by name
       const r = await api({action:"join", name, pid});
       if (r.pid) { pid = r.pid; try { localStorage.setItem("trivia_pid", pid); } catch (e) {} return; }
     }

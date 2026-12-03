@@ -414,7 +414,7 @@
   </div>
   <p class="hint" id="gameStatus" style="margin:10px 0"></p>
   <div style="display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px">
-    <button class="btn" id="gameMain">Open game</button><button class="btn ghost" id="gameEnd" hidden>End game</button>
+    <button class="btn" id="gameMain">Start game</button><button class="btn ghost" id="gameShow">Join screen on ticker</button><button class="btn ghost" id="gameEnd" hidden>End game</button>
   </div>
 </div>
 
@@ -3387,28 +3387,28 @@ $("#panelCheckBtn").onclick = async () => {
     const st = gv.state, on = st !== "off";
     $("#gameSetup").hidden = !(st === "off" || st === "lobby" || st === "final");
     $("#gameEnd").hidden = !on;
+    $("#gameShow").hidden = st !== "off";
     $("#gameMain").hidden = !(st === "off" || st === "lobby" || st === "final" || st === "break");
-    $("#gameMain").textContent = st === "lobby" ? "Start game" : st === "final" ? "Play again" : st === "break" ? "Start next round now" : "Open game";
+    $("#gameMain").textContent = st === "final" ? "Play again" : st === "break" ? "Start next round now" : "Start game";
     const who = (gv.names || []).join(", ");
     $("#gameStatus").textContent =
-      st === "off" ? "Open the game to put the join screen on the ticker." :
-      st === "lobby" ? (gv.players ? `${gv.players} joined: ${who}. Start when everyone's in.` : "Waiting for players to join at ticker.local/play…") :
+      st === "off" || st === "lobby" ? (gv.players ? `${gv.players} joined: ${who}. Tap Start when everyone's in.` : "Nobody's joined yet. Everyone goes to ticker.local/play and types a name.") :
       st === "go" ? "Starting…" :
       st === "break" ? `End of round ${gv.done_set} of ${gv.sets_total}. Next round starts in ${Math.ceil(gv.left)} s.` + (gv.board && gv.board[0] ? ` Leader: ${gv.board[0].name} (${gv.board[0].score}).` : "") :
       st === "question" ? (gv.sets_total > 1 ? `Round ${gv.set}, q` : "Q") + `uestion ${gv.n} of ${gv.total}: ${gv.answered} of ${gv.players} answered.` :
       st === "reveal" ? `Question ${gv.n} of ${gv.total}: ${gv.got} got it.` + (gv.board && gv.board[0] ? ` Leader: ${gv.board[0].name} (${gv.board[0].score}).` : "") :
       st === "final" ? (gv.board && gv.board[0] ? `${gv.board[0].name} wins with ${gv.board[0].score}!` : "Game over.") : "";
     clearTimeout(timer);
-    if (on) timer = setTimeout(() => call(), 1500);
+    timer = setTimeout(() => call(), on ? 1500 : 3000);              // keeps the "who's joined" list fresh
   }
   $("#gameKinds").onclick = e => { const b = e.target.closest("button"); if (!b) return;
     G.kinds = G.kinds.includes(b.dataset.k) ? G.kinds.filter(k => k !== b.dataset.k) : [...G.kinds, b.dataset.k]; keep(); paint(); };
   $("#gameRounds").onclick = e => { const b = e.target.closest("button"); if (b) { G.rounds = +b.dataset.r; keep(); paint(); } };
   $("#gameSets").onclick = e => { const b = e.target.closest("button"); if (b) { G.sets = +b.dataset.n; keep(); paint(); } };
   $("#gameSecs").onclick = e => { const b = e.target.closest("button"); if (b) { G.secs = +b.dataset.s; keep(); paint(); } };
-  $("#gameMain").onclick = () => gv.state === "lobby"
-    ? call({action: "start", kinds: G.kinds, rounds: G.rounds, secs: G.secs, sets: G.sets})
-    : gv.state === "break" ? call({action: "next"}) : call({action: "open"});
+  $("#gameMain").onclick = () => gv.state === "break" ? call({action: "next"})
+    : call({action: "start", kinds: G.kinds, rounds: G.rounds, secs: G.secs, sets: G.sets});
+  $("#gameShow").onclick = () => call({action: "open"});
   $("#gameEnd").onclick = () => { if (confirm("End the trivia game?")) call({action: "end"}); };
   call().catch(() => { $("#gameCard").hidden = true; });       // the shared demo page has no game
 })();

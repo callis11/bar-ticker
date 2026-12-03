@@ -3545,8 +3545,13 @@ class TriviaGame:
 
     # ---- host (the main phone page) ----
     def open(self):
+        """Put the join screen on the ticker (people can join any time, even before this)."""
         with self.lock:
-            self.state, self.players, self.answers, self.last, self.n = "lobby", {}, {}, {}, 0
+            self.state, self.answers, self.last, self.n = "lobby", {}, {}, 0
+
+    def clear_players(self):
+        with self.lock:
+            self.players = {}
 
     def start(self, pool, rounds=None, secs=None, sets=None):
         with self.lock:
@@ -3582,8 +3587,6 @@ class TriviaGame:
         if not name:
             raise ValueError("Type a name")
         with self.lock:
-            if self.state == "off":
-                raise ValueError("No game right now")
             if pid in self.players:
                 self.players[pid]["name"] = name
                 return pid
@@ -4453,6 +4456,8 @@ def make_handler(ctl, feed):
                         GAME.start(feed.game_pool(j.get("kinds")), j.get("rounds"), j.get("secs"), j.get("sets"))
                     elif act == "next":
                         GAME.next_round()
+                    elif act == "clear":
+                        GAME.clear_players()
                     elif act == "end":
                         GAME.end()
                     ctl.update({})
