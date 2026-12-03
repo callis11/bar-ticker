@@ -420,10 +420,12 @@
 
 <div class="card panel" data-panel="sing" id="karaCard">
   <h2>Karaoke</h2>
+  <p class="hint" style="margin:0 0 10px">Play any song on Spotify and the words light up on the ticker, in time with the music.</p>
   <div id="spBox">
     <div id="spOn" hidden>
       <button class="btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">Sing along with Spotify</button>
       <p class="hint" id="spNow" style="margin:6px 0 0"></p>
+      <div class="seg" id="spNudge" style="margin-top:10px"><span class="segLabel">Words are</span><button data-by="-0.5">Early (wait)</button><button data-by="0.5">Late (hurry)</button></div>
     </div>
     <details class="help" id="spSetup">
       <summary>Connect Spotify (one time, needs Premium)</summary>
@@ -438,6 +440,7 @@
       <button class="btn ghost" id="spOff" hidden style="margin-top:6px">Disconnect Spotify</button>
     </details>
   </div>
+  <div hidden>                                  <!-- the old type-a-song-and-tap-GO way: kept, not shown -->
   <p class="hint" style="margin:12px 0 10px" id="karaManual">Not on Spotify? Play the song on Amazon Music (or anything), find it here, then tap <b>GO</b> right when it starts.</p>
   <div id="karaFind">
     <div style="display:flex;gap:8px"><input id="karaQ" placeholder="Song and artist" style="flex:1;min-width:0" enterkeyhint="search"><button class="btn" id="karaSearch" style="width:auto;padding:0 18px">Find</button></div>
@@ -449,7 +452,8 @@
     <button class="btn" id="karaGo" style="width:100%;font-size:22px;padding:16px">GO</button>
     <div class="seg" id="karaNudge" style="margin-top:10px"><span class="segLabel">Words are</span><button data-by="-0.5">Early (wait)</button><button data-by="0.5">Late (hurry)</button></div>
     <div class="row3" style="grid-template-columns:1fr 1fr;margin-top:10px"><button class="btn ghost" id="karaPause">Pause</button><button class="btn ghost" id="karaStop">Done</button></div>
-  </div>
+  </div>  </div>
+
 </div>
 
 
@@ -3422,6 +3426,8 @@ $("#panelCheckBtn").onclick = async () => {
   const kpaint = () => {
     const sp = kv.spotify || {}, follow = !!sp.follow;
     $("#spOn").hidden = !sp.connected;
+    $("#spNudge").hidden = !follow;
+    if (!sp.connected && !$("#spSetup").dataset.opened) { $("#spSetup").open = true; $("#spSetup").dataset.opened = 1; }
     $("#spSetup").hidden = false; $("#spOff").hidden = !sp.connected;
     $("#spSetup").querySelector("summary").textContent = sp.connected ? "Spotify settings" : "Connect Spotify (one time, needs Premium)";
     $("#spRet").textContent = sp.return_url || "";
@@ -3463,6 +3469,8 @@ $("#panelCheckBtn").onclick = async () => {
   $("#karaPause").onclick = async () => { kv = await kcall({action: kv.paused ? "resume" : "pause"}); kpaint(); };
   $("#karaStop").onclick = async () => { kv = await kcall({action: "stop"}); $("#karaResults").innerHTML = ""; kpaint(); };
   $("#karaNudge").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
+    kv = await kcall({action: "nudge", by: +b.dataset.by}); kpaint(); toast(+b.dataset.by > 0 ? "Words 0.5 s sooner" : "Words 0.5 s later"); };
+  $("#spNudge").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     kv = await kcall({action: "nudge", by: +b.dataset.by}); kpaint(); toast(+b.dataset.by > 0 ? "Words 0.5 s sooner" : "Words 0.5 s later"); };
   $("#spFollow").onclick = async () => { kv = await kcall({action: "spotify_follow", on: !(kv.spotify || {}).follow}); kpaint(); };
   $("#spConnect").onclick = async () => {
