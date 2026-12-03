@@ -31,7 +31,10 @@
   .c0 { background:#7a1f1f; } .c1 { background:#1d3f7a; } .c2 { background:#7a5b00; } .c3 { background:#0d6638; }
   .choices.done button { opacity:.35; } .choices.done button.mine { opacity:1; border-color:#fff; }
   .choices.shown button.right { opacity:1; border-color:var(--ok); box-shadow:0 0 0 3px #18d46a55; }
-  .result { font-size:44px; font-weight:800; text-align:center; margin:8px 0 2px; }
+  .ans { border-radius:14px; padding:14px; text-align:center; margin:4px 0 6px; border:2px solid var(--ok); }
+  .ans small { display:block; font-size:12px; letter-spacing:1.5px; opacity:.8; }
+  .ans b { display:block; font-size:24px; margin-top:4px; }
+  .result { font-size:34px; font-weight:800; text-align:center; margin:8px 0 2px; }
   .ok { color:var(--ok); } .bad { color:var(--bad); }
   .board { margin-top:14px; }
   .row { display:flex; justify-content:space-between; padding:9px 4px; border-bottom:1px solid var(--line); font-size:18px; }
@@ -108,8 +111,9 @@ function draw(force) {
     h = `<div class="card"><div class="cat">${v.sets_total > 1 ? `Round ${v.set} · ` : ""}Question ${v.n} of ${v.total} · ${esc(v.cat)}</div>
       <div class="q">${esc(v.q)}</div>
       ${shown ? "" : `<div class="bar"><i style="width:${pct}%"></i></div>`}
-      ${shown ? (me.points ? `<div class="result ok">+${me.points}</div><p class="center dim" style="margin-top:0">Right!</p>`
-                           : `<div class="result bad">${locked ? "Nope" : "Too slow"}</div><p class="center dim" style="margin-top:0">It was ${L[v.right]}: ${esc(v.answer)}</p>`) : ""}
+      ${shown ? `<div class="ans c${v.right}"><small>THE ANSWER</small><b>${L[v.right]} · ${esc(v.answer)}</b></div>
+                 ${me.points ? `<div class="result ok">Right! +${me.points}</div>`
+                             : `<div class="result bad">${locked ? "Wrong" : "Time's up"}</div>`}` : ""}
       <div class="choices ${locked || shown ? "done" : ""} ${shown ? "shown" : ""}">
       ${v.choices.map((c, i) => `<button class="c${i} ${me.pick === i ? "mine" : ""} ${shown && i === v.right ? "right" : ""}" data-i="${i}"><span class="l">${L[i]}</span>${esc(c)}</button>`).join("")}
       </div>
