@@ -277,7 +277,7 @@
 </div>
 
 <div class="card panel" data-panel="scroll">
-  <h2>Screen</h2>
+  <h2>🖥️ Screen</h2>
   <div class="layPick" id="layPick">
     <button data-lay="full"><span class="mini"><i class="cr tall"></i></span><b>Ticker</b><small>Everything scrolls by</small></button>
     <button data-lay="split"><span class="mini"><i class="hd"></i><i class="cr"></i></span><b>Split</b><small>Games on top, ticker below</small></button>
@@ -353,7 +353,7 @@
 </div>
 
 <div class="card panel" data-panel="game" id="gameCard">
-  <h2>Trivia game</h2>
+  <h2>🧠 Trivia game</h2>
   <p class="hint" style="margin:0 0 10px">Everyone plays on their phone at <b>ticker.local/play</b>. Questions show on the ticker; fastest right answer scores most.</p>
   <div id="gameSetup">
     <div class="ptiles" id="gameType" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
@@ -368,7 +368,7 @@
     </div>
     <div hidden id="gameKidsRow"><input type="checkbox" id="gameKids"></div>
     <div id="gameGrown">
-    <div class="seg" id="gameLevel"><span class="segLabel">Difficulty</span><button data-lv="easy">Easy</button><button data-lv="medium">Medium</button><button data-lv="hard">Hard</button><button data-lv="mix">Mix</button></div>
+    <div class="seg" id="gameLevel"><span class="segLabel">Difficulty</span><button data-lv="easy">😀 Easy</button><button data-lv="medium">🤔 Medium</button><button data-lv="hard">🔥 Hard</button><button data-lv="mix">🎲 Mix</button></div>
     <div class="lbl">Questions about <small class="dim">(none picked = mix of all)</small></div>
     <div class="chips wrap" id="gameKinds"><button data-k="SPORTS"><span class="e">🏈</span>Sports</button><button data-k="US HISTORY"><span class="e">🇺🇸</span>US history</button><button data-k="WORLD HISTORY"><span class="e">🌍</span>World history</button><button data-k="POP CULTURE"><span class="e">⭐</span>Pop culture</button><button data-k="MOVIES"><span class="e">🎬</span>Movies</button><button data-k="MUSIC"><span class="e">🎸</span>Music</button><button data-k="TV"><span class="e">📺</span>TV</button><button data-k="GEOGRAPHY"><span class="e">🗺️</span>Geography</button><button data-k="SCIENCE"><span class="e">🔬</span>Science</button><button data-k="MICHIGAN"><span class="e">🖐️</span>Michigan</button><button data-k="FOOD & DRINK"><span class="e">🍔</span>Food &amp; drink</button></div>
     </div>
@@ -378,29 +378,29 @@
   </div>
   <p class="hint" id="gameStatus" style="margin:10px 0"></p>
   <div style="display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px">
-    <button class="btn" id="gameMain">Start game</button><button class="btn ghost" id="gameShow">Join screen on ticker</button><button class="btn ghost" id="gameEnd" hidden>End game</button>
+    <button class="btn" id="gameMain">Start game</button><button class="btn ghost" id="gameShow">📺 Join screen on ticker</button><button class="btn ghost" id="gameEnd" hidden>End game</button>
   </div>
 </div>
 
 <div class="card panel" data-panel="sing" id="karaCard">
-  <h2>Karaoke</h2>
+  <h2>🎤 Karaoke</h2>
   <p class="hint" style="margin:0 0 10px">Play any song on Spotify and the words light up on the ticker, in time with the music.</p>
   <div id="spBox">
     <div id="spOn" hidden>
-      <button class="btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">Sing along with Spotify</button>
+      <button class="btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">🎤 Sing along with Spotify</button>
       <p class="hint" id="spNow" style="margin:6px 0 0"></p>
-      <div class="switch" style="margin-top:10px"><span>Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto"></div>
-      <div class="switch"><span>Show what's playing in the crawl <small class="dim">(NOW PLAYING: song · artist)</small></span><input type="checkbox" id="spNowPlay"></div>
-      <div class="switch"><span>Clean words <small class="dim">(swear words and slurs show as f***)</small></span><input type="checkbox" id="spClean"></div>
+      <div class="switch" style="margin-top:10px"><span>✨ Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto"></div>
+      <div class="switch"><span>🎶 Show what's playing in the crawl <small class="dim">(NOW PLAYING: song · artist)</small></span><input type="checkbox" id="spNowPlay"></div>
+      <div class="switch"><span>🧼 Clean words <small class="dim">(swear words and slurs show as f***)</small></span><input type="checkbox" id="spClean"></div>
       <p class="hint" id="spReconnect" hidden style="color:#ffbe00;margin:8px 0 0">To let guests request songs, reconnect Spotify once (open Spotify settings below and tap Connect again).</p>
       <div id="spReqBox" style="margin-top:12px">
-        <div class="lbl" style="margin:0 0 4px">Song requests <small class="dim">(guests: ticker.local/play → Karaoke)</small></div>
+        <div class="lbl" style="margin:0 0 4px">🙋 Song requests <small class="dim">(guests: ticker.local/play → Karaoke)</small></div>
         <div id="spReq" class="hint"></div>
-        <button class="btn ghost" id="spSkip" style="margin-top:8px">Skip this song</button>
+        <button class="btn ghost" id="spSkip" style="margin-top:8px">⏭️ Skip this song</button>
       </div>
       <button class="btn" id="spTap" style="width:100%;margin-top:12px;padding:14px;background:#ff46c8;color:#000;font-weight:700;line-height:1.25">
-        Tap the moment this line starts<br><span id="spTapLine" style="font-weight:500;font-size:15px"></span></button>
-      <div class="seg" id="spNudge" style="margin-top:10px"><span class="segLabel">Words are</span><button data-by="-0.5">Early (wait)</button><button data-by="0.5">Late (hurry)</button></div>
+        👆 Tap the moment this line starts<br><span id="spTapLine" style="font-weight:500;font-size:15px"></span></button>
+      <div class="seg" id="spNudge" style="margin-top:10px"><span class="segLabel">Words are</span><button data-by="-0.5">🐢 Early (wait)</button><button data-by="0.5">🐇 Late (hurry)</button></div>
       <p class="hint center" id="spOffset" style="margin:6px 0 0;font-weight:600"></p>
       <div class="seg" id="spStart" style="margin-top:10px"><span class="segLabel">New song: words wait</span><button data-s="0">Off</button><button data-s="3">3 s</button><button data-s="5">5 s</button><button data-s="7">7 s</button></div>
       <p class="hint" style="margin:4px 0 0">Your TV starts the sound a few seconds after Spotify says the song started. The words hold back that long, then lock on when Spotify catches up.</p>
@@ -449,7 +449,7 @@
   
   
 
-  <details class="sec" data-sec="secSpeed"><summary>Speed &amp; timing</summary>
+  <details class="sec" data-sec="secSpeed"><summary>⏩ Speed &amp; timing</summary>
   <label class="row" for="speed"><span>Speed</span><span id="speedV"></span></label>
   <input type="range" id="speed" min="20" max="200" step="10">
   <div class="seg" id="holdPick"><span class="segLabel">Each item stays</span>
@@ -520,7 +520,7 @@
 <div class="card panel" data-panel="alerts" style="padding:10px 14px"><button class="btn ghost back" data-goto="setup">‹ Back to Setup</button></div>
 
 <div class="card panel" data-panel="alerts" id="hornCard">
-  <h2>Goal horn on Spotify</h2>
+  <h2>📯 Goal horn on Spotify</h2>
   <p class="hint" style="margin:0 0 8px">When your team scores (touchdown, goal, run, home run) or wins, the ticker plays a song you pick on the bar's Spotify, then goes back to what was playing. Not during karaoke or a trivia game.</p>
   <p class="hint" id="hornOff" hidden style="color:#ffbe00">Connect Spotify on the Karaoke tab first (and reconnect once if it asks).</p>
   <div id="hornBox">
@@ -531,7 +531,7 @@
 </div>
 
 <div class="card panel" data-panel="alerts">
-  <h2>Your teams</h2>
+  <h2>⭐ Your teams</h2>
   <div class="chips wrap" id="alTeams"></div>
   <div id="addTeam" hidden>
     <div class="chips wrap" id="atSport"></div>
@@ -567,14 +567,14 @@
 </div>
 
 <div class="card panel" data-panel="setup" id="teamsCard">
-  <h2>Your teams</h2>
+  <h2>⭐ Your teams</h2>
   <div class="chips wrap" id="favList"></div>
-  <div class="switch" style="margin:4px 0 0"><span>Team alerts <small class="dim">(touchdowns, goals, close games, wins)</small></span><input type="checkbox" id="alerts"></div>
-  <button class="btn ghost goto" data-goto="alerts"><span>Add or change teams, alert looks</span><span>›</span></button>
+  <div class="switch" style="margin:4px 0 0"><span>🚨 Team alerts <small class="dim">(touchdowns, goals, close games, wins)</small></span><input type="checkbox" id="alerts"></div>
+  <button class="btn ghost goto" data-goto="alerts"><span>➕ Add or change teams</span><span>›</span></button>
 </div>
 
 <div class="card panel" data-panel="setup" id="moreCard">
-  <h2>On the ticker</h2>
+  <h2>📺 On the ticker</h2>
   <p class="hint" style="margin:0 0 8px">Tap to turn on or off. Games are always on.</p>
   <div class="ptiles" id="onTiles" style="grid-template-columns:repeat(3,1fr)">
     <button data-t="wx"><span class="ico">⛅</span><b>Weather</b><i></i></button>
@@ -585,7 +585,7 @@
     <button data-t="cd"><span class="ico">⏱️</span><b>Countdowns</b><i></i></button>
   </div>
   <h2 class="sect" style="margin-top:14px">Settings</h2>
-<details class="sec item" id="secWx" data-sec="secWx"><summary><span>Weather</span><span class="sumR"><input type="checkbox" id="showWx"></span></summary>
+<details class="sec item" id="secWx" data-sec="secWx"><summary><span>⛅ Weather</span><span class="sumR"><input type="checkbox" id="showWx"></span></summary>
 
   <div style="display:none"><input type="checkbox" id="wxOn"></div>
   <div id="wxBox">
@@ -607,7 +607,7 @@
   </div>
   </div>
   
-      </details><details class="sec item" id="secStocks" data-sec="secStocks"><summary><span>Stocks</span><span class="sumR"><input type="checkbox" id="showStocks"></span></summary>
+      </details><details class="sec item" id="secStocks" data-sec="secStocks"><summary><span>📈 Stocks</span><span class="sumR"><input type="checkbox" id="showStocks"></span></summary>
 
   <div style="display:none"><input type="checkbox" id="stocksOn"></div>
   <div id="stocksBox">
@@ -642,7 +642,7 @@
   </div>
   </div>
   
-      </details><details class="sec item" id="secPl" data-sec="secPl"><summary><span>ParlayLabs</span><span class="sumR"><input type="checkbox" id="showPl"></span></summary>
+      </details><details class="sec item" id="secPl" data-sec="secPl"><summary><span>🎯 ParlayLabs</span><span class="sumR"><input type="checkbox" id="showPl"></span></summary>
 
   <div style="display:none"><input type="checkbox" id="plOn"></div>
   <div id="plBox">
@@ -657,7 +657,7 @@
   <p class="hint" style="margin:0 0 4px">From your ParlayLabs site, mixed in with the games: your record, this week's featured parlays with what $10 pays, and the best player overs with how often each player has hit it lately.</p>
   </div>
   
-      </details><details class="sec item" id="secExtras" data-sec="secExtras"><summary><span>Extras <small class="dim">(trivia, last night…)</small></span><span class="sumR"><input type="checkbox" id="showExtras"></span></summary>
+      </details><details class="sec item" id="secExtras" data-sec="secExtras"><summary><span>🏆 Extras <small class="dim">(trivia, last night…)</small></span><span class="sumR"><input type="checkbox" id="showExtras"></span></summary>
 
   <div style="display:none"><input type="checkbox" id="extraOn"></div>
   <div id="extraBox">
@@ -680,7 +680,7 @@
   <button class="btn" id="schedAdd">Add message</button>
   <p class="hint" style="margin:6px 0 10px">Shows at the front of the crawl on the days and times you pick, then goes away by itself.</p>
   
-      </details>      <details class="sec item" id="kegCard" data-sec="kegCard"><summary><span>Keg tracker</span><span class="sumR"></span></summary>
+      </details>      <details class="sec item" id="kegCard" data-sec="kegCard"><summary><span>🍺 Keg tracker</span><span class="sumR"></span></summary>
 <div id="kegCardIn">
   <div id="kegNone">
     <p class="hint" style="margin:0 0 8px">Tap a button each time you pour, and the ticker shows how much is left (and warns you when it's almost kicked).</p>
@@ -696,7 +696,7 @@
   </div>
 </div>
       </details>
-      <details class="sec item" id="cdCard" data-sec="cdCard"><summary><span>Countdowns</span><span class="sumR"></span></summary>
+      <details class="sec item" id="cdCard" data-sec="cdCard"><summary><span>⏱️ Countdowns</span><span class="sumR"></span></summary>
 <div id="cdCardIn">
   <p class="hint" style="margin:0 0 8px">Shows between the crawl. The last minute takes over the whole ticker, then it celebrates.</p>
   <div id="cdList"></div>
@@ -710,38 +710,38 @@
 
 
 <div class="card panel" data-panel="setup" id="displayCard">
-  <h2>Display</h2>
-  <label class="row" for="bright"><span>Brightness</span><span id="brightV"></span></label>
+  <h2>💡 Display</h2>
+  <label class="row" for="bright"><span>☀️ Brightness</span><span id="brightV"></span></label>
   <input type="range" id="bright" min="5" max="100" step="5">
-  <label class="row" for="delay"><span>TV delay</span><span id="delayV"></span></label>
+  <label class="row" for="delay"><span>📺 TV delay</span><span id="delayV"></span></label>
   <input type="range" id="delay" min="0" max="90" step="1">
   <p class="hint">Holds team alerts back so they flash when the play shows on your TV, not before.</p>
-  <label class="row" for="refresh"><span>Score updates</span><span id="refreshV"></span></label>
+  <label class="row" for="refresh"><span>🔁 Score updates</span><span id="refreshV"></span></label>
   <input type="range" id="refresh" min="5" max="60" step="5">
   <p class="hint">How often the whole board checks ESPN. Lions, Pistons, MSU and the games you picked always check every 5 seconds when they're live. If scores stop updating, slow this down.</p>
-  <div class="switch"><span>College rankings <small class="dim">(#12 MSU on college games)</small></span><input type="checkbox" id="ranks"></div>
+  <div class="switch"><span>🎓 College rankings <small class="dim">(#12 MSU on college games)</small></span><input type="checkbox" id="ranks"></div>
 
 </div>
 
 <div class="card panel" data-panel="setup" id="advCard">
-  <h2>Advanced</h2>
-  <button class="btn ghost goto" data-goto="shows"><span>Pictures, GIFs &amp; shows</span><span>›</span></button>
-  <button class="btn ghost goto" data-goto="alerts"><span>Team alert looks &amp; sounds</span><span>›</span></button>
-      <details class="sec item" id="secLookAdv" data-sec="secLookAdv"><summary><span>Look (colors, logos)</span><span class="sumR"></span></summary>
+  <h2>⚙️ Advanced</h2>
+  <button class="btn ghost goto" data-goto="shows"><span>🖼️ Pictures, GIFs &amp; shows</span><span>›</span></button>
+  <button class="btn ghost goto" data-goto="alerts"><span>🚨 Team alert looks &amp; sounds</span><span>›</span></button>
+      <details class="sec item" id="secLookAdv" data-sec="secLookAdv"><summary><span>🎨 Look (colors, logos)</span><span class="sumR"></span></summary>
   <div class="chips wrap" id="lookPick">
-    <button data-l="classic">Classic</button><button data-l="broadcast">Broadcast</button><button data-l="team">Team colors</button>
-    <button data-l="stadium">Stadium</button><button data-l="big">Big &amp; bold</button>
+    <button data-l="classic">📟 Classic</button><button data-l="broadcast">📡 Broadcast</button><button data-l="team">🎽 Team colors</button>
+    <button data-l="stadium">🏟️ Stadium</button><button data-l="big">🅱️ Big &amp; bold</button>
   </div>
   <p class="hint" style="margin-top:0" id="lookHint"></p>
-  <div class="switch"><span>Team logos <small class="dim">(next to the team names)</small></span><input type="checkbox" id="logosOn"></div>
+  <div class="switch"><span>🛡️ Team logos <small class="dim">(next to the team names)</small></span><input type="checkbox" id="logosOn"></div>
 
       </details>
-      <details class="sec item" id="secUpdate" data-sec="secUpdate"><summary><span>Update &amp; restart</span><span class="sumR"></span></summary>
+      <details class="sec item" id="secUpdate" data-sec="secUpdate"><summary><span>🔄 Update &amp; restart</span><span class="sumR"></span></summary>
   <div class="row3" style="grid-template-columns:1fr 1fr"><button class="btn" id="updateBtn">Update &amp; restart</button><button class="btn ghost" id="restartBtn">Restart</button></div>
   <p class="hint">Update gets the newest ticker code from GitHub, then restarts (about 10 seconds). It also does this by itself every couple of minutes. Restart just restarts, for when something looks stuck.</p>
 
       </details>
-      <details class="sec item" id="secScreens" data-sec="secScreens"><summary><span>Panels &amp; wiring</span><span class="sumR"></span></summary>
+      <details class="sec item" id="secScreens" data-sec="secScreens"><summary><span>🔌 Panels &amp; wiring</span><span class="sumR"></span></summary>
   <div class="seg" id="slowSeg"><span class="segLabel">Signal timing</span><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button><button data-v="8">8</button><button data-v="10">10</button></div>
   <p class="hint" style="margin:4px 0 10px">If the top and bottom halves of a panel look a pixel off, or you see sparkles, try another number. The ticker restarts to try it (a few seconds dark).</p>
   <div class="seg" id="scanSeg"><span class="segLabel">Scan</span><button data-v="progressive">Progressive</button><button data-v="interlaced">Interlaced</button></div>
@@ -3543,7 +3543,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#gameEnd").hidden = !on;
     $("#gameShow").hidden = st !== "off";
     $("#gameMain").hidden = !(st === "off" || st === "lobby" || st === "final" || st === "break");
-    $("#gameMain").textContent = st === "final" ? "Play again" : st === "break" ? "Start next round now" : "Start game";
+    $("#gameMain").textContent = st === "final" ? "🔁 Play again" : st === "break" ? "⏭️ Start next round now" : "▶️ Start game";
     const who = (gv.names || []).join(", ");
     $("#gameStatus").textContent =
       st === "off" || st === "lobby" ? (gv.players ? `${gv.players} joined: ${who}. Tap Start when everyone's in.` : "Nobody's joined yet. Everyone goes to ticker.local/play and types a name.") :
@@ -3613,7 +3613,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spRet").textContent = sp.return_url || "";
     if (!$("#spId").value && sp.client_id) $("#spId").value = sp.client_id;
     $("#spErr").textContent = sp.error || "";
-    $("#spFollow").textContent = follow ? "Stop Spotify sing-along" : "Sing along with Spotify";
+    $("#spFollow").textContent = follow ? "⏹️ Stop Spotify sing-along" : "🎤 Sing along with Spotify";
     $("#spFollow").style.background = follow ? "#444" : "#1db954";
     $("#spNow").textContent = !follow ? "The ticker follows whatever's playing on your Spotify, words in time, no GO needed."
       : sp.error ? "⚠️ " + sp.error
