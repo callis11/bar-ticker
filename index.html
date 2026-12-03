@@ -3450,7 +3450,8 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spFollow").textContent = follow ? "Stop Spotify sing-along" : "Sing along with Spotify";
     $("#spFollow").style.background = follow ? "#444" : "#1db954";
     $("#spNow").textContent = !follow ? "The ticker follows whatever's playing on your Spotify, words in time, no GO needed."
-      : sp.now ? `${sp.now.playing ? "Playing" : "Paused"}: ${sp.now.track} · ${sp.now.artist}` : "Nothing playing on Spotify right now.";
+      : sp.error ? "⚠️ " + sp.error
+      : sp.now ? `${sp.now.playing ? "Playing" : "Paused"}: ${sp.now.track} · ${sp.now.artist}` : (sp.seen || "Waiting for Spotify…");
     $("#karaManual").hidden = $("#karaFind").hidden = kv.on || follow;
     $("#karaNow").hidden = !kv.on || follow;
     $("#karaFind").hidden = kv.on || follow;

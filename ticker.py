@@ -3970,7 +3970,7 @@ class Spotify:
         except (OSError, ValueError):
             self.cfg = {}
         self.token, self.token_until, self.pending = None, 0, {}
-        self.follow, self.now, self.err = False, None, ""
+        self.follow, self.now, self.err, self.seen = False, None, "", ""
         self.requests, self.singer, self.sent = [], None, None   # waiting line (ours), who's singing, the one handed to Spotify
         self.peek_until = 0
         self.sung = {}                                   # songs each person has had tonight (for a fair order)                              # someone has the request page open: keep "now playing" fresh             # [{who, track, artist, uri, id, at}], who's singing now
@@ -3984,7 +3984,7 @@ class Spotify:
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
                 "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.line()], "singer": self.singer,
-                "follow": self.follow, "now": self.now, "error": self.err, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "now": self.now, "error": self.err, "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -4107,13 +4107,23 @@ class Spotify:
             self._token_call({"grant_type": "refresh_token", "refresh_token": self.cfg["refresh"], "client_id": self.cfg.get("client_id", "")})
         t0 = time.time()
         req = urllib.request.Request("https://api.spotify.com/v1/me/player/currently-playing", headers={"Authorization": "Bearer " + self.token})
-        with urllib.request.urlopen(req, timeout=8) as r:
-            if r.status == 204:
-                return None
-            j = json.loads(r.read() or b"{}")
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                body = r.read()
+                if r.status == 204 or not body.strip():
+                    self.seen = "Spotify says nothing is playing on this account"
+                    return None
+                j = json.loads(body)
+        except urllib.error.HTTPError as e:
+            msg = {401: "Spotify login expired. Tap Connect again.",
+                   403: "Spotify refused (the account needs Premium, and must be the one that made the app)",
+                   429: "Spotify says slow down. Trying again shortly."}.get(e.code, f"Spotify error {e.code}")
+            raise ValueError(msg)
         it = j.get("item") or {}
         if not it or it.get("type") != "track":
+            self.seen = "Spotify is playing something that isn't a song (ad, podcast or private session)"
             return None
+        self.seen = ""
         half = (time.time() - t0) / 2                      # the position was read about halfway through the call
         return {"id": it["id"], "track": it["name"], "artist": ", ".join(a["name"] for a in it.get("artists", [])),
                 "album": (it.get("album") or {}).get("name", ""), "secs": it.get("duration_ms", 0) / 1000,
@@ -4158,7 +4168,7 @@ def spotify_loop():
             p = SPOTIFY.playing()
             SPOTIFY.err = ""
         except Exception as e:
-            SPOTIFY.err, p = "Spotify: " + str(e)[:80], None
+            SPOTIFY.err, p = str(e)[:120], None
             time.sleep(5)
             continue
         SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
