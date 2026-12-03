@@ -109,8 +109,9 @@
   .ptiles button.on { border-color:#2ecc71; background:#2ecc7118; }
   .ptiles button.on .ico { filter:none; opacity:1; }
   .ptiles button.on i { color:#2ecc71; }
-  #moreCard details.item > summary input { display:none; }
-  #moreCard details.item > summary { margin-top:8px; }
+  #scrollCard details.item > summary input { display:none; }
+  #scrollCard details.item > summary { margin-top:8px; }
+  .setlbl { font-size:12px; letter-spacing:1px; text-transform:uppercase; color:var(--dim); margin:16px 0 0; padding-top:12px; border-top:1px solid var(--line, #2a2f3a); }
   .chips button .e { margin-right:4px; }
   .nowhead { display:flex; gap:12px; align-items:center; }
   .nowico { font-size:40px; line-height:1; }
@@ -372,7 +373,8 @@
   </div>
 
     <div id="bottomBox">
-      <details class="sec item" id="secGames" data-sec="secGames"><summary><span>🏈 Scores settings <small class="dim">(sports, odds, game list)</small></span><span class="sumR"><input type="checkbox" id="showSports"></span></summary>
+      <div class="setlbl">⚙️ Settings for each</div>
+      <details class="sec item" id="secGames" data-sec="secGames"><summary><span>🏈 Scores <small class="dim">(sports, odds, game list)</small></span><span class="sumR"><input type="checkbox" id="showSports"></span></summary>
 
   <div style="display:none"><input type="checkbox" id="gamesOn"></div>
   <div class="chips wrap" id="leagues"></div>
@@ -405,6 +407,131 @@
   <p class="hint" style="margin:0">For games that haven't started. Switch off for scores only.</p>
   </div>
       </details>
+      <details class="sec item" id="secWx" data-sec="secWx"><summary><span>⛅ Weather</span><span class="sumR"><input type="checkbox" id="showWx"></span></summary>
+
+  <div style="display:none"><input type="checkbox" id="wxOn"></div>
+  <div id="wxBox">
+  <p class="hint" style="margin:0 0 6px">Where (up to 4 places)</p>
+  <div class="chips wrap" id="wxPlaces"></div>
+  <div style="display:flex;gap:8px;margin-bottom:10px">
+    <input type="text" id="wxPlace" maxlength="60" placeholder="Add a town, State or ZIP code" autocomplete="off" spellcheck="false">
+    <button class="btn" id="wxSet" style="width:auto;margin:0;padding:0 20px">Add</button>
+  </div>
+  <div class="chips wrap" id="wxParts"><button data-p="now">Right now</button><button data-p="forecast">Forecast</button></div>
+  <div class="seg" id="wxDays"><span class="segLabel">Forecast</span><button data-v="3">3 days</button><button data-v="5">5 days</button></div>
+  <div class="styleBlock" data-kind="wx"></div>
+  <p class="hint" id="wxHint" style="margin:0 0 4px"></p>
+  <div class="switch" style="margin:12px 0 10px"><span style="font-weight:600">Severe weather alerts</span><input type="checkbox" id="wxAlOn"></div>
+  <div id="wxAlBox">
+    <div class="seg" id="wxAlLevel"><button data-v="warnings">Warnings only</button><button data-v="watches">Warnings + watches</button></div>
+    <button class="btn ghost" id="wxAlTest" style="margin:0 0 6px">Test it on the ticker</button>
+    <p class="hint" id="wxAlHint" style="margin:0 0 4px"></p>
+  </div>
+  </div>
+  
+      </details>
+      <details class="sec item" id="secStocks" data-sec="secStocks"><summary><span>📈 Stocks</span><span class="sumR"><input type="checkbox" id="showStocks"></span></summary>
+
+  <div style="display:none"><input type="checkbox" id="stocksOn"></div>
+  <div id="stocksBox">
+  <p class="hint" style="margin:0 0 6px">What to show (tap any mix)</p>
+  <div class="chips wrap" id="stockSets"><button data-s="big">The big ones</button><button data-s="mine">My stocks</button><button data-s="movers">Top movers</button><button data-s="penny">Penny stocks</button><button data-s="crypto">Crypto</button></div>
+  <p class="hint" id="stockSetHint" style="margin:0 0 10px"></p>
+  <div id="stockMineBox">
+  <p class="hint" style="margin:0 0 6px">My stocks</p>
+  <div class="chips wrap" id="stockChips"></div>
+  <div style="display:flex;gap:8px;margin-bottom:8px">
+    <input type="text" id="stockAdd" maxlength="12" placeholder="Add a symbol: AAPL, BRK-B, ^DJI" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+    <button class="btn" id="stockAddBtn" style="width:auto;margin:0;padding:0 20px">Add</button>
+  </div>
+  <div class="chips wrap" id="stockIdx" style="margin-bottom:4px"></div>
+  </div>
+  <div id="cryptoBox">
+  <p class="hint" style="margin:0 0 6px">Crypto</p>
+  <div class="chips wrap" id="cryptoChips"></div>
+  <div style="display:flex;gap:8px;margin-bottom:8px">
+    <input type="text" id="cryptoAdd" maxlength="10" placeholder="Add a coin: BTC, ETH, DOGE" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+    <button class="btn" id="cryptoAddBtn" style="width:auto;margin:0;padding:0 20px">Add</button>
+  </div>
+  <div class="chips wrap" id="cryptoQuick" style="margin-bottom:4px"></div>
+  </div>
+  <div class="styleBlock" data-kind="stock"></div>
+  <p class="hint" id="stockHint" style="margin:0 0 4px"></p>
+  <div class="switch" style="margin:12px 0 10px"><span style="font-weight:600">Big move alerts</span><input type="checkbox" id="stockAlOn"></div>
+  <div id="stockAlBox">
+    <div class="seg" id="stockAlPct"><span class="segLabel">Flash at</span><button data-v="2">±2%</button><button data-v="3">±3%</button><button data-v="5">±5%</button></div>
+    <button class="btn ghost" id="stockAlTest" style="margin:0 0 6px">Test it on the ticker</button>
+    <p class="hint" style="margin:0 0 4px">Takes over the ticker when one of your symbols is up or down that much on the day while the market is open. Once per symbol, per direction, per day.</p>
+  </div>
+  </div>
+  
+      </details>
+      <details class="sec item" id="secPl" data-sec="secPl"><summary><span>🎯 ParlayLabs</span><span class="sumR"><input type="checkbox" id="showPl"></span></summary>
+
+  <div style="display:none"><input type="checkbox" id="plOn"></div>
+  <div id="plBox">
+  <div class="chips wrap" id="plParts">
+    <button data-p="record">Record</button><button data-p="parlays">Top parlays</button><button data-p="props">Top overs</button>
+  </div>
+  <div class="seg" id="plCount"><span class="segLabel">How many</span>
+    <button data-n="3">Top 3</button><button data-n="5">Top 5</button><button data-n="8">Top 8</button></div>
+  <div class="chips wrap" id="plSports"></div>
+  <div class="chips wrap" id="propTypes"></div>
+  <div class="styleBlock" data-kind="pl"></div>
+  <p class="hint" style="margin:0 0 4px">From your ParlayLabs site, mixed in with the games: your record, this week's featured parlays with what $10 pays, and the best player overs with how often each player has hit it lately.</p>
+  </div>
+  
+      </details>
+      <details class="sec item" id="secExtras" data-sec="secExtras"><summary><span>🏆 Extras <small class="dim">(trivia, last night…)</small></span><span class="sumR"><input type="checkbox" id="showExtras"></span></summary>
+
+  <div style="display:none"><input type="checkbox" id="extraOn"></div>
+  <div id="extraBox">
+    <div class="chips wrap" id="extraPick"><button data-x="trivia">Trivia</button><button data-x="lastnight">Last night</button><button data-x="standings">Standings</button><button data-x="countdown">Countdown</button><button data-x="leaders">Stat leaders</button></div>
+    <div class="seg" id="extraStyle"><span class="segLabel">Style</span><button data-v="cut">Cut</button><button data-v="fade">Fade</button><button data-v="flash">Flash</button><button data-v="slide">Slide up</button><button data-v="push">Slide left</button></div>
+    <div class="seg" id="extraEvery"><span class="segLabel">Comes up</span><button data-v="-1">Each lap</button><button data-v="2">2 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
+    <div class="seg" id="triviaSecs"><span class="segLabel">Trivia</span><button data-v="8">8 s</button><button data-v="12">12 s</button><button data-v="20">20 s</button></div>
+    <p class="hint" style="margin:6px 0 4px">Trivia categories</p>
+    <div class="chips wrap" id="triviaCats"></div>
+    <button class="btn" id="triviaOnly" style="margin:8px 0 4px">Trivia only</button>
+    <p class="hint" id="extraHint" style="margin:4px 0 8px"></p>
+  </div>
+  <div class="switch" style="margin:6px 0 4px"><span>Line move alerts <small class="dim">(spread moves 1.5+ or total 2+)</small></span><input type="checkbox" id="lineAl"></div>
+  <div class="switch" style="margin:6px 0 10px"><span>Win probability bar <small class="dim">(under full-screen live games)</small></span><input type="checkbox" id="wpBar"></div>
+  <h2 class="sect">Scheduled messages</h2>
+  <div id="schedList"></div>
+  <input type="text" id="schedText" maxlength="80" placeholder="Happy hour 4-6!  ·  Happy birthday Mike!" autocomplete="off">
+  <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><span class="dim">From</span><input type="time" id="schedStart" value="16:00" style="width:auto"><span class="dim">to</span><input type="time" id="schedEnd" value="18:00" style="width:auto"><input type="color" id="schedColor" value="#ffbe00" style="width:44px;padding:0;height:36px"></div>
+  <div class="chips wrap" id="schedDays"></div>
+  <button class="btn" id="schedAdd">Add message</button>
+  <p class="hint" style="margin:6px 0 10px">Shows at the front of the crawl on the days and times you pick, then goes away by itself.</p>
+  
+      </details>
+      <details class="sec item" id="kegCard" data-sec="kegCard"><summary><span>🍺 Keg tracker</span><span class="sumR"></span></summary>
+<div id="kegCardIn">
+  <div id="kegNone">
+    <p class="hint" style="margin:0 0 8px">Tap a button each time you pour, and the ticker shows how much is left (and warns you when it's almost kicked).</p>
+    <div class="seg" id="kegSize"><span class="segLabel">Size</span><button data-k="half">Half</button><button data-k="quarter">Quarter</button><button data-k="sixth">Sixth</button></div>
+    <div style="display:flex;gap:8px;margin-top:8px"><input id="kegBeer" class="tin" placeholder="Beer (Coors Light)" style="flex:1;min-width:0"><button class="btn" id="kegNew" style="width:auto;padding:0 16px">Tap the keg</button></div>
+  </div>
+  <div id="kegOn" hidden>
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><b id="kegName"></b><span class="hint" id="kegPct" style="margin:0"></span></div>
+    <div class="kegbar"><i id="kegFill"></i></div>
+    <div class="row3" style="grid-template-columns:1fr 1fr 1fr;margin-top:8px"><button class="btn" data-oz="12">+ Beer<br><small>12 oz</small></button><button class="btn" data-oz="16">+ Pint<br><small>16 oz</small></button><button class="btn ghost" data-oz="-12">Undo</button></div>
+    <div class="switch" style="margin-top:8px"><span>Show on the ticker <small class="dim">(between the crawl, with Extras)</small></span><input type="checkbox" id="kegShow"></div>
+    <button class="btn ghost" id="kegKicked" style="margin-top:6px">Keg's kicked (start over)</button>
+  </div>
+</div>
+      </details>
+      <details class="sec item" id="cdCard" data-sec="cdCard"><summary><span>⏱️ Countdowns</span><span class="sumR"></span></summary>
+<div id="cdCardIn">
+  <p class="hint" style="margin:0 0 8px">Shows between the crawl. The last minute takes over the whole ticker, then it celebrates.</p>
+  <div id="cdList"></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><input id="cdName" class="tin" placeholder="What (Kickoff, Mike's birthday)" style="flex:1;min-width:0"></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><input id="cdAt" class="tin" type="datetime-local" style="flex:1;min-width:0"><button class="btn" id="cdAdd" style="width:auto;padding:0 16px">Add</button></div>
+  <button class="btn ghost" id="cdNY" style="margin-top:8px">+ New Year's countdown</button>
+</div>
+      </details>
+
       
       
       
@@ -633,142 +760,6 @@
   <div class="switch" style="margin:4px 0 0"><span>🚨 Team alerts <small class="dim">(touchdowns, goals, close games, wins)</small></span><input type="checkbox" id="alerts"></div>
   <button class="btn ghost goto" data-goto="alerts"><span>➕ Add or change teams</span><span>›</span></button>
 </div>
-
-<div class="card panel" data-panel="setup" id="moreCard">
-  <h2>📺 On the ticker</h2>
-  <p class="hint" style="margin:0 0 8px">Tap to turn on or off. Games are always on.</p>
-  <div class="ptiles" id="onTiles" style="grid-template-columns:repeat(3,1fr)">
-    <button data-t="wx"><span class="ico">⛅</span><b>Weather</b><i></i></button>
-    <button data-t="stocks"><span class="ico">📈</span><b>Stocks</b><i></i></button>
-    <button data-t="pl"><span class="ico">🎯</span><b>ParlayLabs</b><i></i></button>
-    <button data-t="extras"><span class="ico">🏆</span><b>Extras</b><i></i></button>
-    <button data-t="keg"><span class="ico">🍺</span><b>Keg</b><i></i></button>
-    <button data-t="cd"><span class="ico">⏱️</span><b>Countdowns</b><i></i></button>
-  </div>
-  <h2 class="sect" style="margin-top:14px">Settings</h2>
-<details class="sec item" id="secWx" data-sec="secWx"><summary><span>⛅ Weather</span><span class="sumR"><input type="checkbox" id="showWx"></span></summary>
-
-  <div style="display:none"><input type="checkbox" id="wxOn"></div>
-  <div id="wxBox">
-  <p class="hint" style="margin:0 0 6px">Where (up to 4 places)</p>
-  <div class="chips wrap" id="wxPlaces"></div>
-  <div style="display:flex;gap:8px;margin-bottom:10px">
-    <input type="text" id="wxPlace" maxlength="60" placeholder="Add a town, State or ZIP code" autocomplete="off" spellcheck="false">
-    <button class="btn" id="wxSet" style="width:auto;margin:0;padding:0 20px">Add</button>
-  </div>
-  <div class="chips wrap" id="wxParts"><button data-p="now">Right now</button><button data-p="forecast">Forecast</button></div>
-  <div class="seg" id="wxDays"><span class="segLabel">Forecast</span><button data-v="3">3 days</button><button data-v="5">5 days</button></div>
-  <div class="styleBlock" data-kind="wx"></div>
-  <p class="hint" id="wxHint" style="margin:0 0 4px"></p>
-  <div class="switch" style="margin:12px 0 10px"><span style="font-weight:600">Severe weather alerts</span><input type="checkbox" id="wxAlOn"></div>
-  <div id="wxAlBox">
-    <div class="seg" id="wxAlLevel"><button data-v="warnings">Warnings only</button><button data-v="watches">Warnings + watches</button></div>
-    <button class="btn ghost" id="wxAlTest" style="margin:0 0 6px">Test it on the ticker</button>
-    <p class="hint" id="wxAlHint" style="margin:0 0 4px"></p>
-  </div>
-  </div>
-  
-      </details><details class="sec item" id="secStocks" data-sec="secStocks"><summary><span>📈 Stocks</span><span class="sumR"><input type="checkbox" id="showStocks"></span></summary>
-
-  <div style="display:none"><input type="checkbox" id="stocksOn"></div>
-  <div id="stocksBox">
-  <p class="hint" style="margin:0 0 6px">What to show (tap any mix)</p>
-  <div class="chips wrap" id="stockSets"><button data-s="big">The big ones</button><button data-s="mine">My stocks</button><button data-s="movers">Top movers</button><button data-s="penny">Penny stocks</button><button data-s="crypto">Crypto</button></div>
-  <p class="hint" id="stockSetHint" style="margin:0 0 10px"></p>
-  <div id="stockMineBox">
-  <p class="hint" style="margin:0 0 6px">My stocks</p>
-  <div class="chips wrap" id="stockChips"></div>
-  <div style="display:flex;gap:8px;margin-bottom:8px">
-    <input type="text" id="stockAdd" maxlength="12" placeholder="Add a symbol: AAPL, BRK-B, ^DJI" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
-    <button class="btn" id="stockAddBtn" style="width:auto;margin:0;padding:0 20px">Add</button>
-  </div>
-  <div class="chips wrap" id="stockIdx" style="margin-bottom:4px"></div>
-  </div>
-  <div id="cryptoBox">
-  <p class="hint" style="margin:0 0 6px">Crypto</p>
-  <div class="chips wrap" id="cryptoChips"></div>
-  <div style="display:flex;gap:8px;margin-bottom:8px">
-    <input type="text" id="cryptoAdd" maxlength="10" placeholder="Add a coin: BTC, ETH, DOGE" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
-    <button class="btn" id="cryptoAddBtn" style="width:auto;margin:0;padding:0 20px">Add</button>
-  </div>
-  <div class="chips wrap" id="cryptoQuick" style="margin-bottom:4px"></div>
-  </div>
-  <div class="styleBlock" data-kind="stock"></div>
-  <p class="hint" id="stockHint" style="margin:0 0 4px"></p>
-  <div class="switch" style="margin:12px 0 10px"><span style="font-weight:600">Big move alerts</span><input type="checkbox" id="stockAlOn"></div>
-  <div id="stockAlBox">
-    <div class="seg" id="stockAlPct"><span class="segLabel">Flash at</span><button data-v="2">±2%</button><button data-v="3">±3%</button><button data-v="5">±5%</button></div>
-    <button class="btn ghost" id="stockAlTest" style="margin:0 0 6px">Test it on the ticker</button>
-    <p class="hint" style="margin:0 0 4px">Takes over the ticker when one of your symbols is up or down that much on the day while the market is open. Once per symbol, per direction, per day.</p>
-  </div>
-  </div>
-  
-      </details><details class="sec item" id="secPl" data-sec="secPl"><summary><span>🎯 ParlayLabs</span><span class="sumR"><input type="checkbox" id="showPl"></span></summary>
-
-  <div style="display:none"><input type="checkbox" id="plOn"></div>
-  <div id="plBox">
-  <div class="chips wrap" id="plParts">
-    <button data-p="record">Record</button><button data-p="parlays">Top parlays</button><button data-p="props">Top overs</button>
-  </div>
-  <div class="seg" id="plCount"><span class="segLabel">How many</span>
-    <button data-n="3">Top 3</button><button data-n="5">Top 5</button><button data-n="8">Top 8</button></div>
-  <div class="chips wrap" id="plSports"></div>
-  <div class="chips wrap" id="propTypes"></div>
-  <div class="styleBlock" data-kind="pl"></div>
-  <p class="hint" style="margin:0 0 4px">From your ParlayLabs site, mixed in with the games: your record, this week's featured parlays with what $10 pays, and the best player overs with how often each player has hit it lately.</p>
-  </div>
-  
-      </details><details class="sec item" id="secExtras" data-sec="secExtras"><summary><span>🏆 Extras <small class="dim">(trivia, last night…)</small></span><span class="sumR"><input type="checkbox" id="showExtras"></span></summary>
-
-  <div style="display:none"><input type="checkbox" id="extraOn"></div>
-  <div id="extraBox">
-    <div class="chips wrap" id="extraPick"><button data-x="trivia">Trivia</button><button data-x="lastnight">Last night</button><button data-x="standings">Standings</button><button data-x="countdown">Countdown</button><button data-x="leaders">Stat leaders</button></div>
-    <div class="seg" id="extraStyle"><span class="segLabel">Style</span><button data-v="cut">Cut</button><button data-v="fade">Fade</button><button data-v="flash">Flash</button><button data-v="slide">Slide up</button><button data-v="push">Slide left</button></div>
-    <div class="seg" id="extraEvery"><span class="segLabel">Comes up</span><button data-v="-1">Each lap</button><button data-v="2">2 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
-    <div class="seg" id="triviaSecs"><span class="segLabel">Trivia</span><button data-v="8">8 s</button><button data-v="12">12 s</button><button data-v="20">20 s</button></div>
-    <p class="hint" style="margin:6px 0 4px">Trivia categories</p>
-    <div class="chips wrap" id="triviaCats"></div>
-    <button class="btn" id="triviaOnly" style="margin:8px 0 4px">Trivia only</button>
-    <p class="hint" id="extraHint" style="margin:4px 0 8px"></p>
-  </div>
-  <div class="switch" style="margin:6px 0 4px"><span>Line move alerts <small class="dim">(spread moves 1.5+ or total 2+)</small></span><input type="checkbox" id="lineAl"></div>
-  <div class="switch" style="margin:6px 0 10px"><span>Win probability bar <small class="dim">(under full-screen live games)</small></span><input type="checkbox" id="wpBar"></div>
-  <h2 class="sect">Scheduled messages</h2>
-  <div id="schedList"></div>
-  <input type="text" id="schedText" maxlength="80" placeholder="Happy hour 4-6!  ·  Happy birthday Mike!" autocomplete="off">
-  <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><span class="dim">From</span><input type="time" id="schedStart" value="16:00" style="width:auto"><span class="dim">to</span><input type="time" id="schedEnd" value="18:00" style="width:auto"><input type="color" id="schedColor" value="#ffbe00" style="width:44px;padding:0;height:36px"></div>
-  <div class="chips wrap" id="schedDays"></div>
-  <button class="btn" id="schedAdd">Add message</button>
-  <p class="hint" style="margin:6px 0 10px">Shows at the front of the crawl on the days and times you pick, then goes away by itself.</p>
-  
-      </details>      <details class="sec item" id="kegCard" data-sec="kegCard"><summary><span>🍺 Keg tracker</span><span class="sumR"></span></summary>
-<div id="kegCardIn">
-  <div id="kegNone">
-    <p class="hint" style="margin:0 0 8px">Tap a button each time you pour, and the ticker shows how much is left (and warns you when it's almost kicked).</p>
-    <div class="seg" id="kegSize"><span class="segLabel">Size</span><button data-k="half">Half</button><button data-k="quarter">Quarter</button><button data-k="sixth">Sixth</button></div>
-    <div style="display:flex;gap:8px;margin-top:8px"><input id="kegBeer" class="tin" placeholder="Beer (Coors Light)" style="flex:1;min-width:0"><button class="btn" id="kegNew" style="width:auto;padding:0 16px">Tap the keg</button></div>
-  </div>
-  <div id="kegOn" hidden>
-    <div style="display:flex;justify-content:space-between;align-items:baseline"><b id="kegName"></b><span class="hint" id="kegPct" style="margin:0"></span></div>
-    <div class="kegbar"><i id="kegFill"></i></div>
-    <div class="row3" style="grid-template-columns:1fr 1fr 1fr;margin-top:8px"><button class="btn" data-oz="12">+ Beer<br><small>12 oz</small></button><button class="btn" data-oz="16">+ Pint<br><small>16 oz</small></button><button class="btn ghost" data-oz="-12">Undo</button></div>
-    <div class="switch" style="margin-top:8px"><span>Show on the ticker <small class="dim">(between the crawl, with Extras)</small></span><input type="checkbox" id="kegShow"></div>
-    <button class="btn ghost" id="kegKicked" style="margin-top:6px">Keg's kicked (start over)</button>
-  </div>
-</div>
-      </details>
-      <details class="sec item" id="cdCard" data-sec="cdCard"><summary><span>⏱️ Countdowns</span><span class="sumR"></span></summary>
-<div id="cdCardIn">
-  <p class="hint" style="margin:0 0 8px">Shows between the crawl. The last minute takes over the whole ticker, then it celebrates.</p>
-  <div id="cdList"></div>
-  <div style="display:flex;gap:8px;margin-top:8px"><input id="cdName" class="tin" placeholder="What (Kickoff, Mike's birthday)" style="flex:1;min-width:0"></div>
-  <div style="display:flex;gap:8px;margin-top:8px"><input id="cdAt" class="tin" type="datetime-local" style="flex:1;min-width:0"><button class="btn" id="cdAdd" style="width:auto;padding:0 16px">Add</button></div>
-  <button class="btn ghost" id="cdNY" style="margin-top:8px">+ New Year's countdown</button>
-</div>
-      </details>
-</div>
-
-
 
 <div class="card panel" data-panel="setup" id="displayCard">
   <h2>💡 Display</h2>
@@ -3883,7 +3874,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   });
   function paintTiles() {
     const st = state();
-    document.querySelectorAll("#onTiles button, #botTiles button").forEach(b => {
+    document.querySelectorAll("#botTiles button").forEach(b => {
       const on = st[b.dataset.t];
       b.classList.toggle("on", on);
       b.querySelector("i").textContent = b.dataset.t === "cd" ? (window.__cds ? `${window.__cds} SET` : "ADD ONE")
@@ -3891,13 +3882,11 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     });
   }
   const sw = {scores: "#showSports", wx: "#showWx", stocks: "#showStocks", pl: "#showPl", extras: "#showExtras", np: "#spNowPlay"};
-  $("#botTiles").onclick = e => $("#onTiles").onclick(e);
-  $("#onTiles").onclick = e => {
+  $("#botTiles").onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
     const t = b.dataset.t;
     if (sw[t]) { const c = box(sw[t]); c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles: true})); return; }
     if (t === "keg" && window.__keg) { const c = $("#kegShow"); c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles: true})); return; }
-    goPanel("setup");
     const d = $(t === "keg" ? "#kegCard" : "#cdCard"); d.open = true; setTimeout(() => d.scrollIntoView({behavior: "smooth", block: "start"}), 50);
   };
   setInterval(paintTiles, 700);
