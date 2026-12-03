@@ -39,9 +39,10 @@
   .demoOnly { display:none; }
   .row3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
   .row3 .btn { margin:0; padding:11px 4px; font-size:14px; }
-  .tabs { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:14px 0; }
+  .tabs { display:grid; grid-template-columns:repeat(6,1fr); gap:4px; margin:14px 0; }
   .tabs button { background:var(--card); color:var(--dim); border:1px solid var(--line);
                  border-radius:10px; padding:11px 2px; font-size:14px; font-weight:600; }
+  .tabs button { padding-left:2px; padding-right:2px; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:clip; }
   .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
   .tabs button.live::after { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#2ecc71;
                              margin-left:6px; vertical-align:middle; box-shadow:0 0 6px #2ecc71; }
@@ -239,7 +240,8 @@
 <div class="tabs" id="tabs">
   <button data-mode="scroll">Ticker</button>
   <button data-mode="shows">Shows</button>
-  <button data-mode="play">Play</button>
+  <button data-mode="game">Trivia</button>
+  <button data-mode="sing">Karaoke</button>
   <button data-mode="alerts">Alerts</button>
   <button data-mode="setup">Setup</button>
 </div>
@@ -400,7 +402,7 @@
   <div class="hint" id="showHint" hidden></div>
 </div>
 
-<div class="card panel" data-panel="play" id="gameCard">
+<div class="card panel" data-panel="game" id="gameCard">
   <h2>Trivia game</h2>
   <p class="hint" style="margin:0 0 10px">Everyone plays on their phone at <b>ticker.local/play</b>. Questions show on the ticker; fastest right answer scores most.</p>
   <div id="gameSetup">
@@ -415,7 +417,7 @@
   </div>
 </div>
 
-<div class="card panel" data-panel="play" id="karaCard">
+<div class="card panel" data-panel="sing" id="karaCard">
   <h2>Karaoke</h2>
   <div id="spBox">
     <div id="spOn" hidden>
@@ -3469,7 +3471,7 @@ $("#panelCheckBtn").onclick = async () => {
   const sq = new URLSearchParams(location.search).get("spotify");
   if (sq) {
     history.replaceState(null, "", location.pathname);
-    document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("picked", x.dataset.mode === "play")); render();
+    document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("picked", x.dataset.mode === "sing")); render();
     toast(sq === "ok" ? "Spotify connected" : "Spotify didn't connect");
   }
   kcall().then(v => { kv = v; kpaint(); }).catch(() => { $("#karaCard").hidden = true; });
