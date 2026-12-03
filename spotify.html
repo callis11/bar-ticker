@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spotify → Bar Ticker</title>
+<body style="background:#0b0d12;color:#fff;font:18px system-ui;padding:24px">
+<p id="m">Sending you back to the ticker…</p>
+<script>
+// Spotify only allows https return addresses, so it sends you here first; this page hands the code to the ticker.
+const p = new URLSearchParams(location.search), state = p.get("state") || "";
+const home = state.split("|")[1] || "http://ticker.local";
+const ok = /^https?:\/\/(ticker\.local|localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[a-z0-9-]+\.local)(:\d+)?$/i.test(home);
+if (ok) location.replace(home + "/spotify/callback" + location.search);
+else document.getElementById("m").textContent = "That return address doesn't look like the ticker: " + home;
+</script>

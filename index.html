@@ -79,7 +79,7 @@
   .lbl { font-weight:600; margin:14px 0 6px; }
   details.sec[data-sec="secSpeed"] { border-top:none; padding:0; }
   #scrollCard.isOff #bottomBox { opacity:.4; }
-  #karaQ { font:inherit; font-size:17px; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
+  #karaQ, #spId { font:inherit; font-size:17px; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
   #karaSearch { border-radius:10px; }
   .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
@@ -417,7 +417,25 @@
 
 <div class="card panel" data-panel="play" id="karaCard">
   <h2>Karaoke</h2>
-  <p class="hint" style="margin:0 0 10px">Play the song on Amazon Music (or anything). Find it here, then tap <b>Go</b> right when the song starts. The words light up on the ticker.</p>
+  <div id="spBox">
+    <div id="spOn" hidden>
+      <button class="btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">Sing along with Spotify</button>
+      <p class="hint" id="spNow" style="margin:6px 0 0"></p>
+    </div>
+    <details class="help" id="spSetup">
+      <summary>Connect Spotify (one time, needs Premium)</summary>
+      <ol class="hint" style="padding-left:20px;margin:8px 0">
+        <li>On a computer or phone, go to <b>developer.spotify.com/dashboard</b>, log in, and tap <b>Create app</b>.</li>
+        <li>Name: <b>Bar Ticker</b>. Description: anything. Redirect URI, exactly:<br><code id="spRet" style="user-select:all;word-break:break-all"></code> <button class="btn ghost" id="spCopy" style="width:auto;padding:4px 10px;font-size:13px">Copy</button></li>
+        <li>Check <b>Web API</b>, agree, and <b>Save</b>. Open the app's <b>Settings</b> and copy the <b>Client ID</b>.</li>
+        <li>Paste it here and tap Connect. Spotify asks you to agree, then sends you back here.</li>
+      </ol>
+      <div style="display:flex;gap:8px"><input id="spId" placeholder="Client ID" style="flex:1;min-width:0" autocomplete="off"><button class="btn" id="spConnect" style="width:auto;padding:0 16px">Connect</button></div>
+      <p class="hint" id="spErr" style="color:#ff6b6b"></p>
+      <button class="btn ghost" id="spOff" hidden style="margin-top:6px">Disconnect Spotify</button>
+    </details>
+  </div>
+  <p class="hint" style="margin:12px 0 10px" id="karaManual">Not on Spotify? Play the song on Amazon Music (or anything), find it here, then tap <b>GO</b> right when it starts.</p>
   <div id="karaFind">
     <div style="display:flex;gap:8px"><input id="karaQ" placeholder="Song and artist" style="flex:1;min-width:0" enterkeyhint="search"><button class="btn" id="karaSearch" style="width:auto;padding:0 18px">Find</button></div>
     <div id="karaResults" style="margin-top:8px"></div>
@@ -3396,7 +3414,20 @@ $("#panelCheckBtn").onclick = async () => {
     return j;
   };
   const kpaint = () => {
-    $("#karaFind").hidden = kv.on; $("#karaNow").hidden = !kv.on;
+    const sp = kv.spotify || {}, follow = !!sp.follow;
+    $("#spOn").hidden = !sp.connected;
+    $("#spSetup").hidden = false; $("#spOff").hidden = !sp.connected;
+    $("#spSetup").querySelector("summary").textContent = sp.connected ? "Spotify settings" : "Connect Spotify (one time, needs Premium)";
+    $("#spRet").textContent = sp.return_url || "";
+    if (!$("#spId").value && sp.client_id) $("#spId").value = sp.client_id;
+    $("#spErr").textContent = sp.error || "";
+    $("#spFollow").textContent = follow ? "Stop Spotify sing-along" : "Sing along with Spotify";
+    $("#spFollow").style.background = follow ? "#444" : "#1db954";
+    $("#spNow").textContent = !follow ? "The ticker follows whatever's playing on your Spotify, words in time, no GO needed."
+      : sp.now ? `${sp.now.playing ? "Playing" : "Paused"}: ${sp.now.track} · ${sp.now.artist}` : "Nothing playing on Spotify right now.";
+    $("#karaManual").hidden = $("#karaFind").hidden = kv.on || follow;
+    $("#karaNow").hidden = !kv.on || follow;
+    $("#karaFind").hidden = kv.on || follow;
     if (kv.on) {
       $("#karaTitle").textContent = `${kv.title} · ${kv.artist}`;
       $("#karaGo").textContent = kv.started ? "Start over (GO again)" : "GO";
@@ -3405,7 +3436,7 @@ $("#panelCheckBtn").onclick = async () => {
       $("#karaLine").textContent = !kv.started ? "Waiting for GO…" : kv.line || "♪";
     }
     clearTimeout(kt);
-    if (kv.on) kt = setTimeout(() => kcall().then(v => { kv = v; kpaint(); }).catch(() => {}), 1000);
+    if (kv.on || follow) kt = setTimeout(() => kcall().then(v => { kv = v; kpaint(); }).catch(() => {}), 1000);
   };
   const find = async () => {
     const q = $("#karaQ").value.trim(); if (!q) return;
@@ -3427,6 +3458,20 @@ $("#panelCheckBtn").onclick = async () => {
   $("#karaStop").onclick = async () => { kv = await kcall({action: "stop"}); $("#karaResults").innerHTML = ""; kpaint(); };
   $("#karaNudge").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     kv = await kcall({action: "nudge", by: +b.dataset.by}); kpaint(); toast(+b.dataset.by > 0 ? "Words 0.5 s sooner" : "Words 0.5 s later"); };
+  $("#spFollow").onclick = async () => { kv = await kcall({action: "spotify_follow", on: !(kv.spotify || {}).follow}); kpaint(); };
+  $("#spConnect").onclick = async () => {
+    const id = $("#spId").value.trim(); if (!id) return toast("Paste the Client ID first");
+    const r = await kcall({action: "spotify_login", client_id: id, home: location.origin});
+    location.href = r.url;
+  };
+  $("#spOff").onclick = async () => { if (confirm("Disconnect Spotify?")) { kv = await kcall({action: "spotify_disconnect"}); kpaint(); } };
+  $("#spCopy").onclick = () => { navigator.clipboard && navigator.clipboard.writeText($("#spRet").textContent); toast("Copied"); };
+  const sq = new URLSearchParams(location.search).get("spotify");
+  if (sq) {
+    history.replaceState(null, "", location.pathname);
+    document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("picked", x.dataset.mode === "play")); render();
+    toast(sq === "ok" ? "Spotify connected" : "Spotify didn't connect");
+  }
   kcall().then(v => { kv = v; kpaint(); }).catch(() => { $("#karaCard").hidden = true; });
 })();
 

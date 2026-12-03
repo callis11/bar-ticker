@@ -3769,9 +3769,14 @@ class Karaoke:
     def clear(self):
         self.on, self.lines, self.title, self.artist, self.secs = False, [], "", "", 0
         self.t0, self.paused, self.err = None, None, ""
+        self.offset = getattr(self, "offset", 0.0)
 
     def load(self, song_id):
-        r = lrclib_get(f"/get/{int(song_id)}")
+        self.load_record(lrclib_get(f"/get/{int(song_id)}"))
+
+    def load_record(self, r, track="", artist="", secs=0):
+        """Words from an LRCLIB record (None = no words found for this song)."""
+        r = r or {}
         lines = parse_lrc(r.get("syncedLyrics"))
         if not lines:                                    # no timing: spread the plain words evenly over the song
             plain = [ln.strip() for ln in (r.get("plainLyrics") or "").splitlines() if ln.strip()]
@@ -3780,7 +3785,21 @@ class Karaoke:
         with self.lock:
             self.clear()
             self.on, self.lines = True, lines
-            self.title, self.artist, self.secs = r.get("trackName") or "", r.get("artistName") or "", int(r.get("duration") or 0)
+            self.title = r.get("trackName") or track
+            self.artist = r.get("artistName") or artist
+            self.secs = int(r.get("duration") or secs or 0)
+
+    def sync(self, pos, playing):
+        """Spotify says we're `pos` seconds in: line the words up (small drift is left alone so they don't jitter)."""
+        with self.lock:
+            now = time.time()
+            if pos is None:
+                self.paused = self.paused or now
+                return
+            want = now - pos - self.offset
+            if self.t0 is None or abs(want - self.t0) > 0.35 or self.paused:
+                self.t0 = want
+            self.paused = None if playing else (self.paused or now)
 
     def act(self, action, val=0):
         with self.lock:
@@ -3794,6 +3813,7 @@ class Karaoke:
                 self.paused = None
             elif action == "nudge" and self.t0 is not None:
                 self.t0 -= float(val)                     # +0.5 = words come sooner
+                self.offset -= float(val)                 # (remembered while following Spotify)
             elif action == "stop":
                 self.clear()
 
@@ -3808,7 +3828,8 @@ class Karaoke:
             i = self.index(p)
             return {"on": self.on, "title": self.title, "artist": self.artist, "secs": self.secs,
                     "started": self.t0 is not None, "paused": self.paused is not None, "pos": p,
-                    "line": self.lines[i][1] if i is not None and i >= 0 else "", "lines": len(self.lines)}
+                    "line": self.lines[i][1] if i is not None and i >= 0 else "", "lines": len(self.lines),
+                    "spotify": SPOTIFY.status()}
 
     def index(self, p):
         if p is None:
@@ -3834,6 +3855,14 @@ def karaoke_frame():
         d = ImageDraw.Draw(img)
         head = f"♪  {k.title.upper()}  ·  {k.artist.upper()}"
         d.text((W // 2, 7), head, font=font(fit_size(head, W - 10, 12, lo=9)), fill=(150, 150, 150), anchor="mm")
+        if not lines and k.title:
+            f, ln = wrap_fit("No words found for this one", W - 16, 30, start=24)
+            draw_lines(d, ln, f, GRAY, W // 2, 34)
+            return img
+        if not k.title:
+            f, ln = wrap_fit("Play a song on Spotify", W - 16, 30, start=24)
+            draw_lines(d, ln, f, WHITE, W // 2, 34)
+            return img
         if p is None:
             f, ln = wrap_fit("Tap GO when the song starts", W - 16, 30, start=24)
             draw_lines(d, ln, f, WHITE, W // 2, 34)
@@ -3883,6 +3912,137 @@ def mask_text(layer, mask):
     """Only the lit pixels of the sung layer, inside the mask."""
     lit = layer.convert("L").point(lambda v: 255 if v > 30 else 0)
     return Image.composite(lit, Image.new("L", lit.size, 0), mask)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Spotify: follow what's playing (song + how far in) so karaoke words stay in time by themselves
+
+SPOTIFY_FILE = os.path.join(HERE, "spotify.json")          # client id + refresh token (kept out of git)
+SPOTIFY_RETURN = "https://callis11.github.io/bar-ticker/spotify.html"
+SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state"
+
+
+class Spotify:
+    def __init__(self):
+        try:
+            self.cfg = json.load(open(SPOTIFY_FILE))
+        except (OSError, ValueError):
+            self.cfg = {}
+        self.token, self.token_until, self.pending = None, 0, {}
+        self.follow, self.now, self.err = False, None, ""
+
+    def save(self):
+        tmp = SPOTIFY_FILE + ".tmp"
+        json.dump(self.cfg, open(tmp, "w"))
+        os.replace(tmp, SPOTIFY_FILE)
+
+    def status(self):
+        return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
+                "follow": self.follow, "now": self.now, "error": self.err, "return_url": SPOTIFY_RETURN}
+
+    def login_url(self, client_id, home):
+        import base64, hashlib
+        self.cfg["client_id"] = client_id.strip()
+        self.save()
+        verifier = base64.urlsafe_b64encode(os.urandom(48)).rstrip(b"=").decode()
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        key = os.urandom(8).hex()
+        self.pending[key] = verifier
+        q = urllib.parse.urlencode({"client_id": self.cfg["client_id"], "response_type": "code", "redirect_uri": SPOTIFY_RETURN,
+                                    "scope": SPOTIFY_SCOPE, "code_challenge_method": "S256", "code_challenge": challenge,
+                                    "state": key + "|" + home})
+        return "https://accounts.spotify.com/authorize?" + q
+
+    def _token_call(self, form):
+        req = urllib.request.Request("https://accounts.spotify.com/api/token", data=urllib.parse.urlencode(form).encode(),
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+        with urllib.request.urlopen(req, timeout=12) as r:
+            j = json.loads(r.read())
+        self.token, self.token_until = j["access_token"], time.time() + int(j.get("expires_in", 3600)) - 60
+        if j.get("refresh_token"):
+            self.cfg["refresh"] = j["refresh_token"]
+            self.save()
+
+    def callback(self, code, state):
+        key = (state or "").split("|")[0]
+        verifier = self.pending.pop(key, None)
+        if not verifier:
+            raise ValueError("That login link is old. Tap Connect Spotify again.")
+        self._token_call({"grant_type": "authorization_code", "code": code, "redirect_uri": SPOTIFY_RETURN,
+                          "client_id": self.cfg.get("client_id", ""), "code_verifier": verifier})
+        self.err = ""
+
+    def disconnect(self):
+        self.cfg.pop("refresh", None); self.save()
+        self.token, self.follow, self.now = None, False, None
+
+    def playing(self):
+        """(track, artist, album, secs, position, is_playing) for what's on Spotify now, or None."""
+        if not self.cfg.get("refresh"):
+            return None
+        if not self.token or time.time() > self.token_until:
+            self._token_call({"grant_type": "refresh_token", "refresh_token": self.cfg["refresh"], "client_id": self.cfg.get("client_id", "")})
+        t0 = time.time()
+        req = urllib.request.Request("https://api.spotify.com/v1/me/player/currently-playing", headers={"Authorization": "Bearer " + self.token})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            if r.status == 204:
+                return None
+            j = json.loads(r.read() or b"{}")
+        it = j.get("item") or {}
+        if not it or it.get("type") != "track":
+            return None
+        half = (time.time() - t0) / 2                      # the position was read about halfway through the call
+        return {"id": it["id"], "track": it["name"], "artist": ", ".join(a["name"] for a in it.get("artists", [])),
+                "album": (it.get("album") or {}).get("name", ""), "secs": it.get("duration_ms", 0) / 1000,
+                "pos": (j.get("progress_ms") or 0) / 1000 + half, "playing": bool(j.get("is_playing")), "at": time.time()}
+
+
+SPOTIFY = Spotify()
+
+
+def lrclib_match(track, artist, album, secs):
+    """The timed words for a song Spotify is playing."""
+    q = urllib.parse.urlencode({"track_name": track, "artist_name": artist, "album_name": album, "duration": int(round(secs))})
+    try:
+        r = lrclib_get("/get?" + q)
+        if r.get("syncedLyrics"):
+            return r
+    except Exception:
+        pass
+    rows = lrclib_get("/search?" + urllib.parse.urlencode({"track_name": track, "artist_name": artist}))
+    rows = [r for r in rows if r.get("syncedLyrics")] or rows
+    rows.sort(key=lambda r: abs((r.get("duration") or 0) - secs))
+    return rows[0] if rows else None
+
+
+def spotify_loop():
+    """While 'Sing along with Spotify' is on: keep the karaoke words on whatever's playing, in time."""
+    last_id = None
+    while True:
+        if not SPOTIFY.follow:
+            last_id = None
+            time.sleep(1)
+            continue
+        try:
+            p = SPOTIFY.playing()
+            SPOTIFY.err = ""
+        except Exception as e:
+            SPOTIFY.err, p = "Spotify: " + str(e)[:80], None
+            time.sleep(5)
+            continue
+        SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
+        if p and p["id"] != last_id:
+            last_id = p["id"]
+            try:
+                r = lrclib_match(p["track"], p["artist"], p["album"], p["secs"])
+            except Exception:
+                r = None
+            KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
+        if p:
+            KARAOKE.sync(p["pos"] + (time.time() - p["at"]), p["playing"])
+        elif KARAOKE.on and KARAOKE.title:
+            KARAOKE.sync(None, False)
+        time.sleep(2)
 
 
 def standings_frame(data):
@@ -4088,6 +4248,16 @@ def make_handler(ctl, feed):
                 self.send(200, body, STATIC_FILES[name])
             elif path == "/play":                         # the trivia game page for everyone's phones
                 self.send(200, open(os.path.join(HERE, "play.html"), "rb").read(), "text/html; charset=utf-8")
+            elif path == "/spotify/callback":            # back from Spotify's login (via the GitHub Pages hop)
+                q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
+                try:
+                    if q.get("error"):
+                        raise ValueError(urllib.parse.unquote(q["error"]))
+                    SPOTIFY.callback(urllib.parse.unquote(q.get("code", "")), urllib.parse.unquote(q.get("state", "")))
+                    msg = "spotify=ok"
+                except Exception as e:
+                    SPOTIFY.err, msg = "Spotify login: " + str(e)[:80], "spotify=fail"
+                self.send_response(302); self.send_header("Location", "/?" + msg); self.end_headers()
             elif path == "/api/karaoke":
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
                 if q.get("q"):
@@ -4213,6 +4383,21 @@ def make_handler(ctl, feed):
                     ctl.update(json.loads(body or b"{}"))
                 elif path == "/api/karaoke":                 # load a song / go / pause / resume / nudge / stop
                     j = json.loads(body or b"{}")
+                    if j.get("action") == "spotify_login":
+                        return self.send(200, {"url": SPOTIFY.login_url(j.get("client_id", ""), j.get("home", "http://ticker.local"))})
+                    if j.get("action") == "spotify_follow":
+                        SPOTIFY.follow = bool(j.get("on"))
+                        if SPOTIFY.follow:
+                            KARAOKE.load_record(None); KARAOKE.title = ""
+                        else:
+                            KARAOKE.act("stop")
+                        ctl.update({})
+                        return self.send(200, KARAOKE.view())
+                    if j.get("action") == "spotify_disconnect":
+                        SPOTIFY.disconnect(); KARAOKE.act("stop")
+                        return self.send(200, KARAOKE.view())
+                    if j.get("action") == "stop":
+                        SPOTIFY.follow = False
                     if j.get("action") == "load":
                         try:
                             KARAOKE.load(j.get("id"))
@@ -4870,5 +5055,6 @@ if __name__ == "__main__":
             run_preview(feed)
         else:
             threading.Thread(target=watch_alerts_file, args=(ctl,), daemon=True).start()
+            threading.Thread(target=spotify_loop, daemon=True).start()
             start_web(ctl, feed, args.port or (8080 if args.sim else WEB_PORT))
             run_display(ctl, feed, SimMatrix() if args.sim else open_matrix(ctl))
