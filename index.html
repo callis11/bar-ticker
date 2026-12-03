@@ -83,7 +83,12 @@
   #karaQ, #spId { font:inherit; font-size:17px; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
   #karaSearch { border-radius:10px; }
   @keyframes flash { 0% { background:#2ecc71; color:#000; transform:scale(.94); } 100% { background:transparent; transform:scale(1); } }
-  #spNudge button.flash, #spTap.flash { animation:flash .6s ease-out; }
+  #spNudge button.flash, #spTap.flash, #kegOn button.flash { animation:flash .6s ease-out; }
+  .tin { font:inherit; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
+  .kegbar { height:22px; border-radius:8px; border:2px solid #444; margin-top:6px; overflow:hidden; }
+  .kegbar i { display:block; height:100%; background:#2ecc71; transition:width .3s; }
+  .hornrow { border-top:1px solid var(--line); padding:8px 0; }
+  .hornrow .res button { display:block; width:100%; text-align:left; margin-top:6px; }
   .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
@@ -408,7 +413,12 @@
   <h2>Trivia game</h2>
   <p class="hint" style="margin:0 0 10px">Everyone plays on their phone at <b>ticker.local/play</b>. Questions show on the ticker; fastest right answer scores most.</p>
   <div id="gameSetup">
-    <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Kids game <small class="dim">(easy, kid-friendly questions only)</small></span><input type="checkbox" id="gameKids"></div>
+    <div class="switch" style="margin:0 0 6px"><span style="font-weight:600">Name that tune <small class="dim">(Spotify plays a song, pick the title)</small></span><input type="checkbox" id="gameTune"></div>
+    <div id="gameTuneBox" hidden>
+      <div class="chips wrap" id="gameDecades"><button data-d="60s">60s</button><button data-d="70s">70s</button><button data-d="80s">80s</button><button data-d="90s">90s</button><button data-d="2000s">2000s</button><button data-d="2010s">2010s</button><button data-d="now">Now</button></div>
+      <p class="hint" style="margin:0 0 8px">None picked = all of them. The songs play on whatever your Spotify is playing on.</p>
+    </div>
+    <div class="switch" style="margin:0 0 10px" id="gameKidsRow"><span style="font-weight:600">Kids game <small class="dim">(easy, kid-friendly questions only)</small></span><input type="checkbox" id="gameKids"></div>
     <div id="gameGrown">
     <div class="seg" id="gameLevel"><span class="segLabel">Difficulty</span><button data-lv="easy">Easy</button><button data-lv="medium">Medium</button><button data-lv="hard">Hard</button><button data-lv="mix">Mix</button></div>
     <div class="lbl">Questions about <small class="dim">(none picked = mix of all)</small></div>
@@ -432,6 +442,7 @@
       <button class="btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">Sing along with Spotify</button>
       <p class="hint" id="spNow" style="margin:6px 0 0"></p>
       <div class="switch" style="margin-top:10px"><span>Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto"></div>
+      <div class="switch"><span>Show what's playing in the crawl <small class="dim">(NOW PLAYING: song · artist)</small></span><input type="checkbox" id="spNowPlay"></div>
       <div class="switch"><span>Clean words <small class="dim">(swear words and slurs show as f***)</small></span><input type="checkbox" id="spClean"></div>
       <p class="hint" id="spReconnect" hidden style="color:#ffbe00;margin:8px 0 0">To let guests request songs, reconnect Spotify once (open Spotify settings below and tap Connect again).</p>
       <div id="spReqBox" style="margin-top:12px">
@@ -475,6 +486,31 @@
 
 </div>
 
+
+<div class="card panel" data-panel="scroll" id="kegCard">
+  <h2>Keg</h2>
+  <div id="kegNone">
+    <p class="hint" style="margin:0 0 8px">Tap a button each time you pour, and the ticker shows how much is left (and warns you when it's almost kicked).</p>
+    <div class="seg" id="kegSize"><span class="segLabel">Size</span><button data-k="half">Half</button><button data-k="quarter">Quarter</button><button data-k="sixth">Sixth</button></div>
+    <div style="display:flex;gap:8px;margin-top:8px"><input id="kegBeer" class="tin" placeholder="Beer (Coors Light)" style="flex:1;min-width:0"><button class="btn" id="kegNew" style="width:auto;padding:0 16px">Tap the keg</button></div>
+  </div>
+  <div id="kegOn" hidden>
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><b id="kegName"></b><span class="hint" id="kegPct" style="margin:0"></span></div>
+    <div class="kegbar"><i id="kegFill"></i></div>
+    <div class="row3" style="grid-template-columns:1fr 1fr 1fr;margin-top:8px"><button class="btn" data-oz="12">+ Beer<br><small>12 oz</small></button><button class="btn" data-oz="16">+ Pint<br><small>16 oz</small></button><button class="btn ghost" data-oz="-12">Undo</button></div>
+    <div class="switch" style="margin-top:8px"><span>Show on the ticker <small class="dim">(between the crawl, with Extras)</small></span><input type="checkbox" id="kegShow"></div>
+    <button class="btn ghost" id="kegKicked" style="margin-top:6px">Keg's kicked (start over)</button>
+  </div>
+</div>
+
+<div class="card panel" data-panel="scroll" id="cdCard">
+  <h2>Countdowns</h2>
+  <p class="hint" style="margin:0 0 8px">Shows between the crawl. The last minute takes over the whole ticker, then it celebrates.</p>
+  <div id="cdList"></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><input id="cdName" class="tin" placeholder="What (Kickoff, Mike's birthday)" style="flex:1;min-width:0"></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><input id="cdAt" class="tin" type="datetime-local" style="flex:1;min-width:0"><button class="btn" id="cdAdd" style="width:auto;padding:0 16px">Add</button></div>
+  <button class="btn ghost" id="cdNY" style="margin-top:8px">+ New Year's countdown</button>
+</div>
 
 <div class="card panel" data-panel="scroll">
   
@@ -554,6 +590,17 @@
   <div class="switch"><span>With the ticker <small class="dim">(comes around between leagues)</small></span><input type="checkbox" id="mixMsg"></div>
   <div class="switch"><span>Over the picture <small class="dim">(on top of your photo or GIF)</small></span><input type="checkbox" id="imgMsg"></div>
   <p class="hint">Pick any mix. <b>On its own</b> clears the ticker for just your message. <b>With the ticker</b> keeps games and ParlayLabs going and brings your message around. <b>Over the picture</b> puts it on top of the photo or GIF you sent. The style works everywhere; long messages scroll at the Ticker tab's speed.</p>
+</div>
+
+<div class="card panel" data-panel="alerts" id="hornCard">
+  <h2>Goal horn on Spotify</h2>
+  <p class="hint" style="margin:0 0 8px">When your team scores (touchdown, goal, run, home run) or wins, the ticker plays a song you pick on the bar's Spotify, then goes back to what was playing. Not during karaoke or a trivia game.</p>
+  <p class="hint" id="hornOff" hidden style="color:#ffbe00">Connect Spotify on the Karaoke tab first (and reconnect once if it asks).</p>
+  <div id="hornBox">
+    <div class="switch"><span style="font-weight:600">Goal horn</span><input type="checkbox" id="hornOn"></div>
+    <div class="seg" id="hornSecs"><span class="segLabel">Plays for</span><button data-s="10">10 s</button><button data-s="15">15 s</button><button data-s="20">20 s</button><button data-s="30">30 s</button></div>
+    <div id="hornTeams"></div>
+  </div>
 </div>
 
 <div class="card panel" data-panel="alerts">
@@ -3395,14 +3442,19 @@ $("#panelCheckBtn").onclick = async () => {
   let gv = {state: "off"}, timer = null;
   const keep = () => { try { localStorage.setItem("game_opts", JSON.stringify(G)); } catch (e) {} };
   const call = async body => {
+    if (body && body.tune && body.action === "start") toast("Getting songs from Spotify…");
     const r = await fetch("/api/game", body ? {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)} : {});
-    gv = await r.json(); paint();
+    const j = await r.json();
+    if (j.error) { toast(j.error); return; }
+    gv = j; paint();
   };
   function paint() {
     document.querySelectorAll("#gameKinds button").forEach(b => b.classList.toggle("on", G.kinds.includes(b.dataset.k)));
     document.querySelectorAll("#gameRounds button").forEach(b => b.classList.toggle("on", +b.dataset.r === G.rounds));
     document.querySelectorAll("#gameLevel button").forEach(b => b.classList.toggle("on", b.dataset.lv === G.level));
-    $("#gameKids").checked = !!G.kids; $("#gameGrown").hidden = !!G.kids;
+    $("#gameKids").checked = !!G.kids; $("#gameGrown").hidden = !!G.kids || !!G.tune;
+    $("#gameTune").checked = !!G.tune; $("#gameTuneBox").hidden = !G.tune; $("#gameKidsRow").hidden = !!G.tune;
+    document.querySelectorAll("#gameDecades button").forEach(b => b.classList.toggle("on", (G.decades || []).includes(b.dataset.d)));
     document.querySelectorAll("#gameSets button").forEach(b => b.classList.toggle("on", +b.dataset.n === G.sets));
     document.querySelectorAll("#gameSecs button").forEach(b => b.classList.toggle("on", +b.dataset.s === G.secs));
     const st = gv.state, on = st !== "off";
@@ -3427,10 +3479,14 @@ $("#panelCheckBtn").onclick = async () => {
   $("#gameRounds").onclick = e => { const b = e.target.closest("button"); if (b) { G.rounds = +b.dataset.r; keep(); paint(); } };
   $("#gameLevel").onclick = e => { const b = e.target.closest("button"); if (b) { G.level = b.dataset.lv; keep(); paint(); } };
   $("#gameKids").onchange = e => { G.kids = e.target.checked; keep(); paint(); };
+  $("#gameTune").onchange = e => { G.tune = e.target.checked; keep(); paint(); };
+  $("#gameDecades").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+    const d = G.decades || []; G.decades = d.includes(b.dataset.d) ? d.filter(x => x !== b.dataset.d) : [...d, b.dataset.d]; keep(); paint(); };
   $("#gameSets").onclick = e => { const b = e.target.closest("button"); if (b) { G.sets = +b.dataset.n; keep(); paint(); } };
   $("#gameSecs").onclick = e => { const b = e.target.closest("button"); if (b) { G.secs = +b.dataset.s; keep(); paint(); } };
   $("#gameMain").onclick = () => gv.state === "break" ? call({action: "next"})
-    : call({action: "start", kinds: G.kinds, rounds: G.rounds, secs: G.secs, sets: G.sets, level: G.level, kids: G.kids});
+    : call({action: "start", kinds: G.kinds, rounds: G.rounds, secs: G.secs, sets: G.sets, level: G.level, kids: G.kids,
+            tune: G.tune, decades: G.decades || []});
   $("#gameShow").onclick = () => call({action: "open"});
   $("#gameEnd").onclick = () => { if (confirm("End the trivia game?")) call({action: "end"}); };
   call().catch(() => {
@@ -3547,6 +3603,91 @@ $("#panelCheckBtn").onclick = async () => {
     if (location.hostname.endsWith("github.io")) { $("#karaCard").hidden = true; return; }   // the demo copy has no karaoke
     $("#karaCard").innerHTML = '<h2>Karaoke</h2><p class="hint">The ticker is running older code that doesn\'t have karaoke yet. Tap <b>Update &amp; restart</b> on the Setup tab, wait about 20 seconds, then reload this page.</p>';
   });
+})();
+
+// ---- Keg, countdowns, goal horn, now playing ----
+(() => {
+  let P = null, kegSize = "quarter";
+  const papi = async (body) => {
+    const r = await fetch("/api/party", body ? {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)} : {});
+    const j = await r.json(); if (j.error) { toast(j.error); throw new Error(j.error); } return j;
+  };
+  const load = async () => { try { P = await papi(); ppaint(); } catch (e) { ["#kegCard", "#cdCard", "#hornCard"].forEach(s => $(s).hidden = true); } };
+  const fmtWhen = t => new Date(t * 1000).toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  function ppaint() {
+    const k = P.keg;
+    $("#kegNone").hidden = !!k; $("#kegOn").hidden = !k;
+    document.querySelectorAll("#kegSize button").forEach(b => b.classList.toggle("on", b.dataset.k === kegSize));
+    if (k) {
+      $("#kegName").textContent = `${k.beer} · ${k.label}`;
+      $("#kegPct").textContent = `${k.pct}% left · about ${k.beers} beers`;
+      $("#kegFill").style.width = k.pct + "%";
+      $("#kegFill").style.background = k.pct > 40 ? "#2ecc71" : k.pct > 15 ? "#ffbe00" : "#ff3b3b";
+      $("#kegShow").checked = !!k.show;
+    }
+    $("#cdList").innerHTML = P.countdowns.length ? P.countdowns.map(c =>
+      `<div class="row" style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)">
+        <span><b>${esc(c.name)}</b><br><small class="dim">${fmtWhen(c.at)}</small></span>
+        <button class="btn ghost" data-del="${c.id}" style="width:auto;padding:6px 12px">Remove</button></div>`).join("")
+      : '<p class="hint" style="margin:0">No countdowns yet.</p>';
+    $("#spNowPlay").checked = !!P.nowplaying;
+    const hz = P.horn;
+    $("#hornOff").hidden = P.spotify; $("#hornBox").style.opacity = P.spotify ? 1 : .4;
+    $("#hornOn").checked = !!hz.on;
+    document.querySelectorAll("#hornSecs button").forEach(b => b.classList.toggle("on", +b.dataset.s === hz.secs));
+    if (!$("#hornTeams").dataset.busy) $("#hornTeams").innerHTML = hz.teams.map(t => {
+      const s = hz.songs[t.key];
+      return `<div class="hornrow" data-key="${t.key}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <span><b>${esc(t.name)}</b> <small class="dim">${t.league}</small><br><small class="dim">${s ? esc(s.track) + " · " + esc(s.artist) : "No song yet"}</small></span>
+          <span style="display:flex;gap:6px">${s ? `<button class="btn ghost" data-test style="width:auto;padding:6px 10px">Test</button>` : ""}<button class="btn ghost" data-pick style="width:auto;padding:6px 10px">${s ? "Change" : "Pick song"}</button></span>
+        </div><div class="res"></div></div>`; }).join("");
+  }
+  $("#kegSize").onclick = e => { const b = e.target.closest("button"); if (b) { kegSize = b.dataset.k; ppaint(); } };
+  $("#kegNew").onclick = async () => { await papi({action: "keg_new", size: kegSize, beer: $("#kegBeer").value}); toast("New keg tapped"); load(); };
+  $("#kegOn").onclick = async e => { const b = e.target.closest("button[data-oz]"); if (!b) return;
+    b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
+    await papi({action: "keg_pour", oz: +b.dataset.oz}); load(); };
+  $("#kegShow").onchange = async e => { await papi({action: "keg_show", on: e.target.checked}); load(); };
+  $("#kegKicked").onclick = async () => { if (confirm("Keg's kicked? This clears it so you can tap a new one.")) { await papi({action: "keg_clear"}); load(); } };
+  $("#cdAdd").onclick = async () => {
+    const name = $("#cdName").value.trim(), at = $("#cdAt").value;
+    if (!name || !at) return toast("Give it a name and a date/time");
+    await papi({action: "cd_add", name, at: new Date(at).getTime() / 1000}); $("#cdName").value = ""; toast("Countdown added"); load(); };
+  $("#cdNY").onclick = async () => {
+    const y = new Date().getMonth() === 0 && new Date().getDate() === 1 ? new Date().getFullYear() : new Date().getFullYear() + 1;
+    await papi({action: "cd_add", name: "New Year's " + y, at: new Date(y, 0, 1, 0, 0, 0).getTime() / 1000, color: "#ffbe00"}); toast("New Year's countdown added"); load(); };
+  $("#cdList").onclick = async e => { const b = e.target.closest("button[data-del]"); if (b) { await papi({action: "cd_del", id: b.dataset.del}); load(); } };
+  $("#spNowPlay").onchange = async e => { await papi({action: "nowplaying", on: e.target.checked}); toast(e.target.checked ? "Now playing shows in the crawl" : "Now playing off"); load(); };
+  $("#hornOn").onchange = async e => { await papi({action: "horn_set", on: e.target.checked}); load(); };
+  $("#hornSecs").onclick = async e => { const b = e.target.closest("button"); if (b) { await papi({action: "horn_set", secs: +b.dataset.s}); load(); } };
+  $("#hornTeams").onclick = async e => {
+    const row = e.target.closest(".hornrow"); if (!row) return;
+    const key = row.dataset.key;
+    if (e.target.closest("[data-test]")) { try { await papi({action: "horn_test", key}); toast("Playing the horn song"); } catch (x) {} return; }
+    if (e.target.closest("[data-pick]")) {
+      $("#hornTeams").dataset.busy = 1;
+      row.querySelector(".res").innerHTML = `<div style="display:flex;gap:8px;margin-top:6px"><input class="tin hq" placeholder="Song or artist" style="flex:1;min-width:0"><button class="btn hf" style="width:auto;padding:0 14px">Find</button><button class="btn ghost hx" style="width:auto;padding:0 12px">✕</button></div><div class="hr"></div>`;
+      row.querySelector(".hq").focus();
+      return;
+    }
+    if (e.target.closest(".hx")) { delete $("#hornTeams").dataset.busy; ppaint(); return; }
+    if (e.target.closest(".hf")) {
+      const q = row.querySelector(".hq").value.trim(); if (!q) return;
+      const r = await (await fetch("/api/songs?q=" + encodeURIComponent(q))).json();
+      if (r.error) return toast(r.error);
+      row._res = r.results;
+      row.querySelector(".hr").innerHTML = r.results.map((s, i) => `<button class="btn ghost" data-i="${i}" style="text-align:left">${esc(s.track)} · <small>${esc(s.artist)}</small></button>`).join("");
+      return;
+    }
+    const pick = e.target.closest("[data-i]");
+    if (pick && row._res) {
+      const s = row._res[+pick.dataset.i];
+      await papi({action: "horn_song", key, uri: s.uri, track: s.track, artist: s.artist});
+      delete $("#hornTeams").dataset.busy; toast("Horn song set"); load();
+    }
+  };
+  load(); setInterval(() => { if (!document.hidden) load(); }, 15000);
 })();
 
 // GitHub Pages lets phones keep an old copy of this page for a while (longer as a home-screen app).

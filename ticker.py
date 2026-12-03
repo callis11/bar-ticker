@@ -3083,6 +3083,13 @@ class Feed:
                     shown += 1
         if "standings" in ctl.extras:
             out += [("standings", st) for st in self.standings]
+        kg = keg_view()
+        if kg and kg.get("show"):
+            out.append(("keg", kg))
+        out += [("cd", c) for c in countdowns() if 0 < c["at"] - time.time() < 30 * 86400][:2]
+        _, board = pickem_score(self)
+        if board:
+            out.append(("pickem", board))
         if "trivia" in ctl.extras and self.trivia:
             pool = self.trivia_pool()
             ht = self.halftime()
@@ -3199,7 +3206,7 @@ class Feed:
         pl = (pl_core if ctl.pl_style == "scroll" else []) + extra_segments(self, ctl)      # ParlayLabs, then stocks, then weather
         build = time_segments if ctl.group == "time" else score_segments
         game_segs = build(games, None, ctl.show_odds(), "week", raw) if ctl.sports_style == "scroll" else []
-        segs = self.warn + sched_segments(ctl) + game_segs + pl   # warnings, your scheduled messages, games, ParlayLabs, stocks, weather
+        segs = self.warn + sched_segments(ctl) + nowplaying_segments() + game_segs + pl   # warnings, your scheduled messages, games, ParlayLabs, stocks, weather
         self.sports_cards = self.game_cards(games)
         self.pl_cards = make_cards(pl_core)[1:]                          # the clock card isn't one of them
         # nothing in the scroll but there are held items: they just keep cycling (no going back to a blank ticker)
@@ -3269,7 +3276,7 @@ class Feed:
         rest = [g for g in games if g["id"] not in ids]
         if not rest:                                     # you picked only the held games: the rest of your sports crawls underneath
             rest, raw = [g for g in visible_games(self.games, ctl.leagues, ctl.days) if g["id"] not in ids], False
-        segs = self.warn + sched_segments(ctl) + (build(rest, None, ctl.show_odds(), "week", raw) if ctl.sports_style == "scroll" else []) + pl
+        segs = self.warn + sched_segments(ctl) + nowplaying_segments() + (build(rest, None, ctl.show_odds(), "week", raw) if ctl.sports_style == "scroll" else []) + pl
         # sports set to Cut / Fade / Slide...: the other games take turns on the bottom row, one at a time, in that style
         self.bottom_cards = [] if ctl.sports_style == "scroll" else pair_cards(rest[:40], tuple(ctl.show_odds()))
         self.bottom_extra = bool(segs) or bool(ctl.msg_in_scroll and ctl.message.strip())   # something besides games to crawl
@@ -3580,7 +3587,8 @@ class TriviaGame:
             self.qs = []
             for q in qs[:self.rounds * self.sets]:
                 ch = list(q["choices"]); right = ch[0]; random.shuffle(ch)
-                self.qs.append({"cat": q.get("cat", ""), "q": q["q"], "choices": ch, "right": ch.index(right), "a": q.get("a", right)})
+                self.qs.append({"cat": q.get("cat", ""), "q": q["q"], "choices": ch, "right": ch.index(right), "a": q.get("a", right),
+                                "tune": q.get("tune"), "tune_ms": q.get("tune_ms", 30000)})
             for p in self.players.values():
                 p.update(score=0, right=0)
             self.n, self.answers, self.last = 0, {}, {}
@@ -4115,15 +4123,18 @@ class Spotify:
         self.cfg.pop("refresh", None); self.save()
         self.token, self.follow, self.now = None, False, None
 
-    def api(self, method, path, params=None):
+    def api(self, method, path, params=None, body=None):
         """Call Spotify's Web API as you. Returns the JSON (or {}), raises ValueError with a plain-English reason."""
         if not self.cfg.get("refresh"):
             raise ValueError("Spotify isn't connected")
         if not self.token or time.time() > self.token_until:
             self._token_call({"grant_type": "refresh_token", "refresh_token": self.cfg["refresh"], "client_id": self.cfg.get("client_id", "")})
         url = "https://api.spotify.com/v1" + path + ("?" + urllib.parse.urlencode(params) if params else "")
-        req = urllib.request.Request(url, method=method, data=b"" if method in ("POST", "PUT") else None,
-                                     headers={"Authorization": "Bearer " + self.token})
+        data = json.dumps(body).encode() if body is not None else (b"" if method in ("POST", "PUT") else None)
+        hdr = {"Authorization": "Bearer " + self.token}
+        if body is not None:
+            hdr["Content-Type"] = "application/json"
+        req = urllib.request.Request(url, method=method, data=data, headers=hdr)
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 body = r.read()
@@ -4259,13 +4270,16 @@ def spotify_loop():
             continue
         if not SPOTIFY.follow:
             last_id = None
-            if time.time() < SPOTIFY.peek_until:          # just for the request page's "Now playing"
+            if time.time() < SPOTIFY.peek_until or PARTY.get("nowplaying"):   # request page / crawl's "Now playing"
                 try:
                     p = SPOTIFY.playing()
                     SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
+                    key = (SPOTIFY.now or {}).get("track"), (SPOTIFY.now or {}).get("playing")
+                    if key != NOWPLAY["last"]:
+                        NOWPLAY["last"], NOWPLAY["dirty"] = key, True
                 except Exception:
                     pass
-                time.sleep(3)
+                time.sleep(5 if PARTY.get("nowplaying") and time.time() >= SPOTIFY.peek_until else 3)
             else:
                 time.sleep(1)
             continue
@@ -4315,6 +4329,324 @@ def spotify_loop():
             time.sleep(1)
             continue
         time.sleep(2)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Bar night extras: keg tracker, countdowns, pick'em, goal horn, name that tune, now playing
+
+PARTY_FILE = os.path.join(HERE, "party.json")
+KEG_SIZES = {"half": ("Half barrel", 1984), "quarter": ("Quarter barrel", 992), "sixth": ("Sixth barrel", 661)}
+
+
+class Party:
+    """Small saved settings for the bar-night features (kept out of git)."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        try:
+            self.d = json.load(open(PARTY_FILE))
+        except (OSError, ValueError):
+            self.d = {}
+
+    def get(self, k, default=None):
+        with self.lock:
+            v = self.d.get(k, default)
+            return json.loads(json.dumps(v))             # a copy
+
+    def set(self, k, v):
+        with self.lock:
+            self.d[k] = v
+            tmp = PARTY_FILE + ".tmp"
+            json.dump(self.d, open(tmp, "w"))
+            os.replace(tmp, PARTY_FILE)
+
+
+PARTY = Party()
+
+
+# ---- keg ----
+def keg_view():
+    k = PARTY.get("keg")
+    if not k:
+        return None
+    left = max(0, k["oz"] - k["poured"])
+    return dict(k, left_oz=left, pct=round(100 * left / max(1, k["oz"])), beers=int(left // 12), pints=int(left // 16))
+
+
+def keg_new(size, beer):
+    label, oz = KEG_SIZES.get(size, KEG_SIZES["quarter"])
+    PARTY.set("keg", {"size": size, "label": label, "beer": (beer or "").strip()[:30] or "Beer", "oz": oz, "poured": 0,
+                      "low": False, "show": True, "started": time.time()})
+
+
+def keg_pour(oz, feed=None):
+    k = PARTY.get("keg")
+    if not k:
+        return
+    k["poured"] = max(0, min(k["oz"], k["poured"] + float(oz)))
+    left = k["oz"] - k["poured"]
+    if feed is not None and left <= k["oz"] * 0.1 and not k.get("low"):
+        k["low"] = True                                   # one heads-up when it's nearly gone
+        feed.notices.append(Notice("keg", "KEG ALMOST EMPTY", f"{k['beer']}: about {int(left // 12)} beers left", (180, 110, 0)))
+    if left > k["oz"] * 0.1:
+        k["low"] = False
+    PARTY.set("keg", k)
+
+
+def keg_frame(k):
+    img = Image.new("RGB", (W, ROWS))
+    d = ImageDraw.Draw(img)
+    pct = k["pct"]
+    col = (0, 200, 90) if pct > 40 else (255, 190, 0) if pct > 15 else (255, 50, 50)
+    d.text((W // 2, 8), f"KEG  ·  {k['beer'].upper()}", font=font(fit_size(f"KEG  ·  {k['beer'].upper()}", W - 10, 13)), fill=GOLD, anchor="mm")
+    x0, x1, y0, y1 = 10, W - 10, 18, 40
+    d.rounded_rectangle([x0, y0, x1, y1], radius=5, outline=(90, 90, 90), width=2)
+    fill_to = x0 + 3 + int((x1 - x0 - 6) * pct / 100)
+    if pct > 0:
+        d.rounded_rectangle([x0 + 3, y0 + 3, max(x0 + 6, fill_to), y1 - 3], radius=3, fill=col)
+    txt = f"{pct}% LEFT  ·  ABOUT {k['beers']} BEERS ({k['pints']} PINTS)"
+    d.text((W // 2, 52), txt, font=font(fit_size(txt, W - 12, 17)), fill=WHITE, anchor="mm")
+    return img
+
+
+# ---- countdowns (New Year's, birthdays, game time...) ----
+def countdowns():
+    now, keep = time.time(), []
+    for c in PARTY.get("countdowns", []):
+        if c["at"] > now - 3600:                          # gone an hour after it hits zero
+            keep.append(c)
+    return sorted(keep, key=lambda c: c["at"])
+
+
+def countdown_custom_frame(c):
+    img = Image.new("RGB", (W, ROWS))
+    d = ImageDraw.Draw(img)
+    secs = max(0, int(c["at"] - time.time()))
+    dd, rem = divmod(secs, 86400)
+    hh, rem = divmod(rem, 3600)
+    mm, ss = divmod(rem, 60)
+    clock = f"{dd}d {hh}h {mm:02d}m" if dd else f"{hh}:{mm:02d}:{ss:02d}"
+    col = hex_rgb(c.get("color") or "#ffbe00")
+    d.text((W // 2, 10), c["name"].upper(), font=font(fit_size(c["name"].upper(), W - 10, 17)), fill=col, anchor="mm")
+    f = font(fit_size("IN  " + clock, W - 20, 34))
+    centered(d, "IN  " + clock, f, WHITE, cy=42)
+    return img
+
+
+def countdown_takeover():
+    """The last 60 seconds of a countdown, then 30 seconds of celebrating: whole screen, nothing else."""
+    now = time.time()
+    for c in countdowns():
+        if -30 <= now - c["at"] <= 0 or 0 < now - c["at"] <= 30:
+            if c["at"] - now <= 60:
+                return c
+    return None
+
+
+def big_countdown_frame(c):
+    img = Image.new("RGB", (W, ROWS))
+    d = ImageDraw.Draw(img)
+    left = c["at"] - time.time()
+    col = hex_rgb(c.get("color") or "#ffbe00")
+    if left > 0:
+        n = int(math.ceil(left))
+        d.text((W // 2, 8), c["name"].upper(), font=font(13), fill=col, anchor="mm")
+        pulse = 1 - (n - left)                            # each number pops in, then shrinks a little
+        size = int(36 + 10 * max(0, pulse - 0.6))
+        centered(d, str(n), font(size), RED if n <= 10 else WHITE, cy=38)
+    else:
+        t = -left
+        msg = c.get("done") or ("HAPPY NEW YEAR!" if "new year" in c["name"].lower() else f"{c['name'].upper()}!")
+        hue = (t * 0.4) % 1
+        r, g, b = colorsys.hsv_to_rgb(hue, 1, 1)
+        rnd = random.Random(int(t * 8))
+        for _ in range(40):                               # confetti
+            x, y = rnd.randrange(W), rnd.randrange(ROWS)
+            cr, cg, cb = colorsys.hsv_to_rgb(rnd.random(), 1, 1)
+            d.rectangle([x, y, x + 2, y + 2], fill=(int(cr * 255), int(cg * 255), int(cb * 255)))
+        centered(d, msg, fit_font(msg, W - 20, 36), (int(r * 255), int(g * 255), int(b * 255)))
+    return img
+
+
+# ---- pick'em: everyone picks tonight's winners on their phone, scored as games end ----
+def pickem_day():
+    return (datetime.now() - timedelta(hours=5)).strftime("%Y%m%d")   # a "night" runs until 5am
+
+
+def pickem_data():
+    p = PARTY.get("pickem") or {}
+    if p.get("day") != pickem_day():
+        p = {"day": pickem_day(), "players": {}, "games": {}}
+    return p
+
+
+def pickem_games(feed):
+    """Tonight's games to pick: your sports (my teams first), started today, up to 40."""
+    ctl, day = feed.ctl, pickem_day()
+    out = []
+    for g in feed.games:
+        st = g.get("start")
+        if not st or datetime.fromtimestamp(st - 5 * 3600).strftime("%Y%m%d") != day:
+            continue
+        if ctl.leagues and g["league"] not in ctl.leagues and not mine(g)[0]:
+            continue
+        out.append(g)
+    out.sort(key=lambda g: (g["state"] != "pre", not mine(g)[0], g["start"], g["league"]))   # still pickable first
+    return out[:40]
+
+
+def pickem_score(feed):
+    """Record finals, then everyone's points."""
+    p = pickem_data()
+    changed = False
+    for g in feed.games:
+        gid = str(g["id"])
+        if gid in p["games"] and g["state"] == "post" and not p["games"][gid].get("winner"):
+            try:
+                a, h = int(g["ascore"]), int(g["hscore"])
+            except (TypeError, ValueError):
+                continue
+            p["games"][gid]["winner"] = g["away"] if a > h else g["home"] if h > a else "TIE"
+            changed = True
+    if changed:
+        PARTY.set("pickem", p)
+    board = []
+    for key, pl in p["players"].items():
+        pts = sum(1 for gid, pick in pl["picks"].items() if p["games"].get(gid, {}).get("winner") == pick)
+        done = sum(1 for gid in pl["picks"] if p["games"].get(gid, {}).get("winner"))
+        board.append({"name": pl["name"], "points": pts, "done": done, "picked": len(pl["picks"])})
+    board.sort(key=lambda r: (-r["points"], -r["picked"], r["name"].lower()))
+    return p, board
+
+
+def pickem_pick(feed, name, gid, abbr):
+    name = " ".join(str(name or "").split())[:14]
+    if not name:
+        raise ValueError("Put your name in first")
+    g = next((g for g in feed.games if str(g["id"]) == str(gid)), None)
+    if not g:
+        raise ValueError("That game isn't on tonight's list")
+    if g["state"] != "pre":
+        raise ValueError("Too late, that game already started")
+    if abbr not in (g["away"], g["home"]):
+        raise ValueError("Pick one of the two teams")
+    p = pickem_data()
+    p["games"].setdefault(str(gid), {"away": g["away"], "home": g["home"], "league": g["league"]})
+    pl = p["players"].setdefault(name.lower(), {"name": name, "picks": {}})
+    pl["name"] = name
+    pl["picks"][str(gid)] = abbr
+    PARTY.set("pickem", p)
+
+
+def pickem_frame(board):
+    img = Image.new("RGB", (W, ROWS))
+    d = ImageDraw.Draw(img)
+    d.text((W // 2, 8), "PICK'EM  ·  TONIGHT'S LEADERS", font=font(13), fill=GOLD, anchor="mm")
+    top = board[:max(2, min(5, W // 130))]
+    cw = W / max(1, len(top))
+    for i, r in enumerate(top):
+        cx = int(i * cw + cw / 2)
+        d.text((cx, 30), f"{i + 1}. {r['name']}", font=font(fit_size(f"{i + 1}. {r['name']}", cw - 8, 19)),
+               fill=GOLD if i == 0 else WHITE, anchor="mm")
+        d.text((cx, 51), f"{r['points']} right", font=font(15), fill=(0, 200, 255), anchor="mm")
+    return img
+
+
+# ---- goal horn: your team scores, a song you picked plays on Spotify, then the music picks back up ----
+HORN_KINDS = ("td", "goal", "run", "hr", "win")
+_horn_busy = {"until": 0}
+
+
+def horn_fire(al):
+    h = PARTY.get("horn") or {}
+    key = f"{al.game['league']}|{al.abbr}"
+    song = (h.get("songs") or {}).get(key)
+    if not (h.get("on") and song and al.kind in HORN_KINDS and (al.game["league"], al.abbr) in MY_TEAMS):
+        return
+    if KARAOKE.on or SPOTIFY.requests or SPOTIFY.sent or GAME.state != "off" or time.time() < _horn_busy["until"]:
+        return                                            # don't cut into karaoke, a game, or a horn already playing
+    secs = max(8, min(45, int(h.get("secs", 20))))
+    _horn_busy["until"] = time.time() + secs + 5
+
+    def run():
+        try:
+            cur = SPOTIFY.playing()
+            SPOTIFY.api("PUT", "/me/player/play", body={"uris": [song["uri"]], "position_ms": int(song.get("start", 0)) * 1000})
+            time.sleep(secs)
+            if cur and cur["playing"]:                    # back to what was on, where it was
+                SPOTIFY.api("PUT", "/me/player/play", body={"uris": ["spotify:track:" + cur["id"]], "position_ms": int(cur["pos"] * 1000)})
+            else:
+                SPOTIFY.api("PUT", "/me/player/pause")
+        except Exception as e:
+            SPOTIFY.err = "Goal horn: " + str(e)[:80]
+    threading.Thread(target=run, daemon=True).start()
+
+
+# ---- name that tune: Spotify plays a song, everyone picks the title on their phone ----
+TUNE_DECADES = {"60s": (1960, 1969), "70s": (1970, 1979), "80s": (1980, 1989), "90s": (1990, 1999),
+                "2000s": (2000, 2009), "2010s": (2010, 2019), "now": (2020, datetime.now().year)}
+
+
+def tune_questions(n, decades):
+    """n questions from Spotify's catalog: one song to play + 3 wrong titles from the same years."""
+    decades = [x for x in (decades or []) if x in TUNE_DECADES] or list(TUNE_DECADES)
+    out, seen = [], set()
+    tries = 0
+    while len(out) < n and tries < n * 4:
+        tries += 1
+        dec = random.choice(decades)
+        y0, y1 = TUNE_DECADES[dec]
+        j = SPOTIFY.api("GET", "/search", {"q": f"year:{y0}-{y1}", "type": "track", "limit": 10, "offset": random.randrange(0, 150)})
+        items = [t for t in (j.get("tracks") or {}).get("items", []) if t.get("uri")]
+        byname = {}
+        for t in items:
+            title = re.sub(r"\s*[\(\-].*(remaster|version|edit|mix|live|mono|stereo).*$", "", t["name"], flags=re.I).strip()
+            if title.lower() not in byname and t["id"] not in seen:
+                byname[title.lower()] = (title, t)
+        if len(byname) < 4:
+            continue
+        picks = random.sample(list(byname.values()), 4)
+        title, right = picks[0]
+        seen.add(right["id"])
+        artist = ", ".join(a["name"] for a in right.get("artists", [])[:2])
+        label = lambda tt: (tt[0] + " · " + (tt[1].get("artists") or [{"name": ""}])[0]["name"])[:42]
+        out.append({"cat": f"NAME THAT TUNE · {dec.upper()}", "q": "Name that tune! What song is playing?",
+                    "choices": [label(p) for p in picks], "a": f"{title} · {artist}", "game": True,
+                    "tune": right["uri"], "tune_ms": int(min(60000, max(0, (right.get("duration_ms", 180000)) * 0.3)))})
+    return out
+
+
+def tune_loop():
+    """Plays each Name That Tune song when its question comes up; pauses Spotify when the game ends."""
+    played, active = None, False
+    while True:
+        time.sleep(0.3)
+        try:
+            GAME.tick()
+            st = GAME.state
+            if st == "question" and GAME.qs and GAME.n < len(GAME.qs):
+                q = GAME.qs[GAME.n]
+                if q.get("tune") and played != (id(GAME.qs), GAME.n):
+                    played, active = (id(GAME.qs), GAME.n), True
+                    SPOTIFY.api("PUT", "/me/player/play", body={"uris": [q["tune"]], "position_ms": q.get("tune_ms", 30000)})
+            elif active and st in ("final", "off", "break"):
+                active = False
+                SPOTIFY.api("PUT", "/me/player/pause")
+        except Exception as e:
+            SPOTIFY.err = "Name that tune: " + str(e)[:80]
+            time.sleep(3)
+
+
+# ---- now playing in the crawl ----
+NOWPLAY = {"last": None}
+
+
+def nowplaying_segments():
+    if not PARTY.get("nowplaying") or KARAOKE.on:
+        return []
+    n = SPOTIFY.now
+    if not n or not n.get("playing"):
+        return []
+    return [(f"   NOW PLAYING:  {n['track']}  ·  {n['artist']}   ", (30, 215, 96)), DOT]
 
 
 def standings_frame(data):
@@ -4532,6 +4864,24 @@ def make_handler(ctl, feed):
                 except Exception as e:
                     SPOTIFY.err, msg = "Spotify login: " + str(e)[:80], "spotify=fail"
                 self.send_response(302); self.send_header("Location", "/?" + msg); self.end_headers()
+            elif path == "/api/party":                   # keg, countdowns, goal horn, now playing
+                h = PARTY.get("horn") or {}
+                self.send(200, {"keg": keg_view(), "sizes": {k: v[0] for k, v in KEG_SIZES.items()},
+                                "countdowns": countdowns(), "nowplaying": bool(PARTY.get("nowplaying")),
+                                "horn": {"on": bool(h.get("on")), "secs": h.get("secs", 20), "songs": h.get("songs") or {},
+                                         "teams": [{"key": f"{lg}|{ab}", "name": v[0].title(), "league": lg} for (lg, ab), v in MY_TEAMS.items()]},
+                                "spotify": SPOTIFY.status()["connected"] and SPOTIFY.status()["can_queue"]})
+            elif path == "/api/pickem":
+                q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
+                me = urllib.parse.unquote_plus(q.get("name", "")).strip().lower()
+                p, board = pickem_score(feed)
+                mine_ = (p["players"].get(me) or {}).get("picks", {})
+                games = [{"id": str(g["id"]), "league": g["league"], "away": g["away"], "home": g["home"],
+                          "alogo": g.get("alogo"), "hlogo": g.get("hlogo"), "state": g["state"], "when": when(g),
+                          "ascore": g.get("ascore"), "hscore": g.get("hscore"), "detail": g.get("detail"),
+                          "pick": mine_.get(str(g["id"])), "winner": p["games"].get(str(g["id"]), {}).get("winner")}
+                         for g in pickem_games(feed)]
+                self.send(200, {"games": games, "board": board})
             elif path == "/api/songs":                   # song requests: search Spotify / see the line
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
                 if q.get("q"):
@@ -4666,6 +5016,55 @@ def make_handler(ctl, feed):
             try:
                 if path == "/api/state":
                     ctl.update(json.loads(body or b"{}"))
+                elif path == "/api/party":
+                    j = json.loads(body or b"{}")
+                    a = j.get("action")
+                    if a == "keg_new":
+                        keg_new(j.get("size"), j.get("beer"))
+                    elif a == "keg_pour":
+                        keg_pour(float(j.get("oz", 12)), feed)
+                    elif a == "keg_show":
+                        k = PARTY.get("keg")
+                        if k:
+                            k["show"] = bool(j.get("on")); PARTY.set("keg", k)
+                    elif a == "keg_clear":
+                        PARTY.set("keg", None)
+                    elif a == "cd_add":
+                        cds = PARTY.get("countdowns", [])
+                        cds.append({"id": os.urandom(4).hex(), "name": str(j.get("name") or "Countdown")[:40],
+                                    "at": float(j["at"]), "color": j.get("color") or "#ffbe00"})
+                        PARTY.set("countdowns", cds)
+                    elif a == "cd_del":
+                        PARTY.set("countdowns", [c for c in PARTY.get("countdowns", []) if c["id"] != j.get("id")])
+                    elif a in ("horn_set", "horn_song", "horn_clear"):
+                        h = PARTY.get("horn") or {"on": False, "secs": 20, "songs": {}}
+                        if a == "horn_set":
+                            if "on" in j: h["on"] = bool(j["on"])
+                            if "secs" in j: h["secs"] = max(8, min(45, int(j["secs"])))
+                        elif a == "horn_song":
+                            h.setdefault("songs", {})[j["key"]] = {"uri": j["uri"], "track": j.get("track", "")[:60],
+                                                                     "artist": j.get("artist", "")[:60], "start": int(j.get("start", 0))}
+                        else:
+                            h.get("songs", {}).pop(j.get("key"), None)
+                        PARTY.set("horn", h)
+                    elif a == "horn_test":
+                        lg, ab = j["key"].split("|")
+                        al = Alert("td", fake(lg, ab, "OPP", 7, 0, "in", "1st 10:00"), ab, MY_TEAMS.get((lg, ab), (ab, GOLD, WHITE)))
+                        h = PARTY.get("horn") or {}
+                        if not h.get("on"):
+                            return self.send(400, {"error": "Turn the goal horn on first"})
+                        _horn_busy["until"] = 0
+                        horn_fire(al)
+                    elif a == "nowplaying":
+                        PARTY.set("nowplaying", bool(j.get("on"))); NOWPLAY["dirty"] = True
+                    return self.send(200, {"ok": True})              # (no restart of the scroll for these)
+                elif path == "/api/pickem":
+                    j = json.loads(body or b"{}")
+                    try:
+                        pickem_pick(feed, j.get("name"), j.get("id"), j.get("pick"))
+                    except ValueError as e:
+                        return self.send(400, {"error": str(e)})
+                    return self.send(200, {"ok": True})
                 elif path == "/api/songs":                   # add a request to the bar's Spotify queue / skip
                     j = json.loads(body or b"{}")
                     try:
@@ -4731,6 +5130,15 @@ def make_handler(ctl, feed):
                         return self.send(200, {"ok": GAME.answer(j.get("pid"), j.get("choice", -1))})
                     if act == "open":
                         GAME.open()
+                    elif act == "start" and j.get("tune"):    # Name That Tune: songs from Spotify
+                        need = max(3, min(30, int(j.get("rounds") or 10))) * max(1, min(5, int(j.get("sets") or 1)))
+                        try:
+                            pool = tune_questions(need, j.get("decades"))
+                        except ValueError as e:
+                            return self.send(400, {"error": str(e)})
+                        if len(pool) < 3:
+                            return self.send(400, {"error": "Couldn't get songs from Spotify. Is it connected on the Karaoke tab?"})
+                        GAME.start(pool, j.get("rounds"), j.get("secs"), j.get("sets"))
                     elif act == "start":
                         need = max(3, min(30, int(j.get("rounds") or 10))) * max(1, min(5, int(j.get("sets") or 1)))
                         GAME.start(feed.game_pool(j.get("kinds"), j.get("level", "mix"), bool(j.get("kids")), need),
@@ -5004,6 +5412,9 @@ def run_display(ctl, feed, matrix):
             if sub == "countdown": return countdown_frame(x, t)
             if sub == "lastnight": return results_frame(x)
             if sub == "leaders": return leaders_frame(x)
+            if sub == "keg": return keg_frame(x)
+            if sub == "cd": return countdown_custom_frame(x)
+            if sub == "pickem": return pickem_frame(x)
         return card_frame(data, t, ctl)
 
     def mark_lap():
@@ -5028,6 +5439,8 @@ def run_display(ctl, feed, matrix):
         al = feed.next_alert()
         if al and locked and not mine(al.game)[0]:
             al = None                             # not one of my teams' games: skip it
+        if al:
+            horn_fire(al)                         # your goal horn song on Spotify (if you set one)
         th = ctl.theme(al.key) if al and (al.key == ANY_CLOSE or (al.game["league"], al.abbr) in MY_TEAMS) else None
         if al and (th is None or th["on"]):       # takeover, then go back to whatever was showing
             start, secs = time.time(), alert_len(th) if th else ALERT_SECONDS
@@ -5045,6 +5458,14 @@ def run_display(ctl, feed, matrix):
             inter, lap, last_pic = None, False, time.time()
             show_t0, show_inter, scr_inter = time.time(), None, None
             feed.build_strip()                    # league picks may have changed
+
+        cdt = countdown_takeover()
+        if cdt:                                   # the last minute of a countdown, then the celebration: whole screen
+            show(big_countdown_frame(cdt)); time.sleep(1 / 30)
+            continue
+        if NOWPLAY.get("dirty"):                  # a new song on Spotify: refresh "now playing" in the crawl
+            NOWPLAY["dirty"] = False
+            feed.build_strip()
 
         mode = ctl.mode
         if GAME.state != "off":
@@ -5381,5 +5802,6 @@ if __name__ == "__main__":
         else:
             threading.Thread(target=watch_alerts_file, args=(ctl,), daemon=True).start()
             threading.Thread(target=spotify_loop, daemon=True).start()
+            threading.Thread(target=tune_loop, daemon=True).start()
             start_web(ctl, feed, args.port or (8080 if args.sim else WEB_PORT))
             run_display(ctl, feed, SimMatrix() if args.sim else open_matrix(ctl))

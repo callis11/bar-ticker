@@ -55,21 +55,44 @@
   .row.me { color:var(--gold); font-weight:700; }
   .names { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:12px; }
   .names span { background:#0b0d12; border:1px solid var(--line); border-radius:14px; padding:4px 10px; font-size:15px; }
-  .sw { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:-4px 0 14px; }
+  .sw { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin:-4px 0 14px; }
   .sw button { font:inherit; font-weight:700; padding:10px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--dim); }
   .sw button.on { background:var(--gold); color:#000; border-color:var(--gold); }
   .song { display:flex; gap:10px; align-items:center; width:100%; text-align:left; font:inherit; color:#fff; background:#0b0d12;
           border:1px solid var(--line); border-radius:12px; padding:8px; margin-top:8px; }
   .song img { width:44px; height:44px; border-radius:6px; flex:none; background:#222; }
   .song b { display:block; font-size:16px; } .song small { color:var(--dim); font-size:14px; }
+  .pg { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px; margin-bottom:10px; }
+  .pg .meta { display:flex; justify-content:space-between; font-size:13px; color:var(--dim); margin-bottom:8px; }
+  .pg .tm { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .pg .tm button { font:inherit; font-size:18px; font-weight:700; color:#fff; background:#0b0d12; border:2px solid var(--line);
+                   border-radius:12px; padding:10px 6px; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .pg .tm button img { width:28px; height:28px; object-fit:contain; }
+  .pg .tm button.mine { border-color:var(--gold); background:#2a2200; }
+  .pg .tm button.won { border-color:var(--ok); } .pg .tm button.lost { border-color:var(--bad); opacity:.7; }
+  .pg .tm button:disabled { cursor:default; }
   .crown { font-size:54px; text-align:center; }
   a.change { color:var(--dim); font-size:14px; }
 </style>
 </head>
 <body>
 <div class="top"><h1>BAR <b id="ttl">TRIVIA</b></h1><div class="pill" id="me" hidden></div></div>
-<div class="sw" id="sw"><button data-v="trivia">Trivia</button><button data-v="sing">Karaoke</button></div>
+<div class="sw" id="sw"><button data-v="trivia">Trivia</button><button data-v="sing">Karaoke</button><button data-v="pick">Pick'em</button></div>
 <div id="app"><div class="card center dim">Loading…</div></div>
+<div id="pick" hidden>
+  <div class="card" id="pkName" hidden>
+    <div class="big">What's your name?</div>
+    <p class="dim center" style="margin-top:0">Pick tonight's winners. A point for every one you get right.</p>
+    <input id="pkNm" maxlength="14" autocomplete="nickname" placeholder="Name">
+    <button class="go" id="pkSave">Next</button>
+  </div>
+  <div id="pkMain" hidden>
+    <div class="card" style="margin-bottom:12px"><div class="cat">Pick'em leaders</div><div id="pkBoard"></div></div>
+    <div class="cat" style="margin:4px 2px 8px">Tonight's games · tap who wins</div>
+    <div id="pkGames"></div>
+    <p style="margin:10px 0 0" class="center"><a class="change" href="#" id="pkChg">Change name</a></p>
+  </div>
+</div>
 <div id="sing" hidden>
   <div class="card" id="sgName" hidden>
     <div class="big">What's your name?</div>
@@ -209,9 +232,10 @@ try { view = localStorage.getItem("play_view") || "trivia"; } catch (e) {}
 function setView(v) {
   view = v; try { localStorage.setItem("play_view", v); } catch (e) {}
   document.querySelectorAll("#sw button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
-  $("#app").hidden = v !== "trivia"; $("#sing").hidden = v !== "sing";
-  $("#ttl").textContent = v === "sing" ? "KARAOKE" : "TRIVIA";
+  $("#app").hidden = v !== "trivia"; $("#sing").hidden = v !== "sing"; $("#pick").hidden = v !== "pick";
+  $("#ttl").textContent = v === "sing" ? "KARAOKE" : v === "pick" ? "PICK'EM" : "TRIVIA";
   if (v === "sing") { singPaint(); singPoll(); }
+  if (v === "pick") { pickPaint(); pickPoll(); }
 }
 $("#sw").onclick = e => { const b = e.target.closest("button"); if (b) setView(b.dataset.v); };
 const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -258,6 +282,41 @@ async function singFind() {
 }
 $("#sgFind").onclick = singFind;
 $("#sgQ").onkeydown = e => { if (e.key === "Enter") singFind(); };
+// ---- Pick'em: pick tonight's winners, a point for each one you get right ----
+let PK = null;
+function pickPaint() {
+  $("#pkName").hidden = !!name; $("#pkMain").hidden = !name;
+  if (!name || !PK) return;
+  $("#pkBoard").innerHTML = PK.board.length ? PK.board.slice(0, 10).map((r, i) =>
+    `<div class="row ${r.name.toLowerCase() === name.toLowerCase() ? "me" : ""}"><span>${i + 1}. ${esc(r.name)}</span><span>${r.points} right <small class="dim">of ${r.done}</small></span></div>`).join("")
+    : '<p class="dim" style="margin:8px 0 0">No picks yet. Be the first!</p>';
+  $("#pkGames").innerHTML = PK.games.length ? PK.games.map(g => {
+    const open = g.state === "pre";
+    const side = (ab, logo) => {
+      const cls = [g.pick === ab ? "mine" : "", g.winner ? (g.winner === ab ? (g.pick === ab ? "won" : "") : (g.pick === ab ? "lost" : "")) : ""].join(" ");
+      return `<button class="${cls}" data-g="${g.id}" data-t="${ab}" ${open ? "" : "disabled"}>${logo ? `<img src="${esc(logo)}" alt="">` : ""}${esc(ab)}${g.state !== "pre" ? ` <span style="font-weight:500">${ab === g.away ? (g.ascore ?? "") : (g.hscore ?? "")}</span>` : ""}</button>`;
+    };
+    return `<div class="pg"><div class="meta"><span>${esc(g.league)}</span><span>${open ? esc(g.when) : esc(g.detail || "")}</span></div>
+      <div class="tm">${side(g.away, g.alogo)}${side(g.home, g.hlogo)}</div></div>`;
+  }).join("") : '<div class="card center dim">No games left to pick tonight.</div>';
+}
+async function pickPoll() {
+  if (view !== "pick") return;
+  try { PK = await (await fetch("/api/pickem?name=" + encodeURIComponent(name || ""))).json(); pickPaint(); } catch (e) {}
+}
+setInterval(pickPoll, 10000);
+$("#pkSave").onclick = () => { const n = $("#pkNm").value.trim(); if (!n) return;
+  name = n; try { localStorage.setItem("trivia_name", n); } catch (e) {} pickPaint(); pickPoll(); };
+$("#pkNm").onkeydown = e => { if (e.key === "Enter") $("#pkSave").onclick(); };
+$("#pkChg").onclick = e => { e.preventDefault(); name = ""; $("#pkNm").value = ""; pickPaint(); };
+$("#pkGames").onclick = async e => {
+  const b = e.target.closest("button[data-g]"); if (!b || b.disabled) return;
+  const r = await (await fetch("/api/pickem", {method: "POST", headers: {"content-type": "application/json"},
+    body: JSON.stringify({name, id: b.dataset.g, pick: b.dataset.t})})).json();
+  if (r.error) { alert(r.error); return; }
+  if (navigator.vibrate) navigator.vibrate(20);
+  pickPoll();
+};
 setView(view);
 </script>
 </body>
