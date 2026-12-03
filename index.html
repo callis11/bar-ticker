@@ -432,6 +432,7 @@
       <button class="btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">Sing along with Spotify</button>
       <p class="hint" id="spNow" style="margin:6px 0 0"></p>
       <div class="switch" style="margin-top:10px"><span>Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto"></div>
+      <div class="switch"><span>Clean words <small class="dim">(swear words and slurs show as f***)</small></span><input type="checkbox" id="spClean"></div>
       <p class="hint" id="spReconnect" hidden style="color:#ffbe00;margin:8px 0 0">To let guests request songs, reconnect Spotify once (open Spotify settings below and tap Connect again).</p>
       <div id="spReqBox" style="margin-top:12px">
         <div class="lbl" style="margin:0 0 4px">Song requests <small class="dim">(guests: ticker.local/play → Karaoke)</small></div>
@@ -3449,6 +3450,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spOn").hidden = !sp.connected;
     $("#spNudge").hidden = !follow;
     $("#spAuto").checked = !!sp.auto;
+    $("#spClean").checked = !!sp.clean;
     const off = kv.offset || 0;
     $("#spOffset").hidden = !follow;
     $("#spOffset").textContent = Math.abs(off) < 0.01 ? "Timing: right on Spotify's clock"
@@ -3502,6 +3504,8 @@ $("#panelCheckBtn").onclick = async () => {
   $("#karaStop").onclick = async () => { kv = await kcall({action: "stop"}); $("#karaResults").innerHTML = ""; kpaint(); };
   $("#karaNudge").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     kv = await kcall({action: "nudge", by: +b.dataset.by}); kpaint(); toast(+b.dataset.by > 0 ? "Words 0.5 s sooner" : "Words 0.5 s later"); };
+  $("#spClean").onchange = async e => { kv = await kcall({action: "clean", on: e.target.checked}); kpaint();
+    toast(e.target.checked ? "Clean words on" : "Clean words off"); };
   $("#spAuto").onchange = async e => { kv = await kcall({action: "spotify_auto", on: e.target.checked}); kpaint();
     toast(e.target.checked ? "Words will come up when Spotify plays" : "Words only when you tap Sing along"); };
   $("#spSkip").onclick = async () => {

@@ -3821,6 +3821,20 @@ def parse_lrc(text):
     return sorted(lines)
 
 
+# "Clean words": these get stars on the ticker.
+CLEAN_ANYWHERE = ["fuck", "shit", "bitch", "nigga", "nigger", "asshole", "jackass", "dumbass", "badass", "damn", "bullshit"]
+CLEAN_START = ["cunt", "pussy", "bastard", "whore", "slut", "fag", "retard", "piss", "twat", "wank", "jizz", "skank", "dyke", "kike", "wetback"]
+CLEAN_EXACT = ["ass", "asses", "hoe", "hoes", "dick", "dicks", "cock", "cocks", "cum", "cums", "cumming", "tits", "titties",
+               "spic", "spics", "chink", "chinks"]
+_CLEAN_RE = re.compile(r"\b(?:\w*(?:" + "|".join(CLEAN_ANYWHERE) + r")\w*|(?:" + "|".join(CLEAN_START) + r")\w*|(?:"
+                       + "|".join(CLEAN_EXACT) + r"))\b", re.I)
+
+
+def clean_words(text):
+    """'what the fuck' -> 'what the f***' (keeps the first letter so you can still sing along)."""
+    return _CLEAN_RE.sub(lambda m: m.group(0)[0] + "*" * (len(m.group(0)) - 1), text or "")
+
+
 class Karaoke:
     def __init__(self):
         self.lock = threading.Lock()
@@ -3888,7 +3902,8 @@ class Karaoke:
             i = self.index(p)
             return {"on": self.on, "title": self.title, "artist": self.artist, "secs": self.secs,
                     "started": self.t0 is not None, "paused": self.paused is not None, "pos": p,
-                    "line": self.lines[i][1] if i is not None and i >= 0 else "", "lines": len(self.lines),
+                    "line": (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[i][1] if i is not None and i >= 0 else ""),
+                    "lines": len(self.lines),
                     "offset": round(self.offset, 2),
                     "spotify": SPOTIFY.status()}
 
@@ -3958,6 +3973,8 @@ def karaoke_frame():
         i = k.index(p)
         nxt_t = lines[i + 1][0] if i + 1 < len(lines) else None
         cur = lines[i][1] if i >= 0 else ""
+        if SPOTIFY.cfg.get("clean"):
+            cur = clean_words(cur)
         if i < 0 or not cur:                                   # before the first words, or an instrumental break
             wait = (nxt_t - p) if nxt_t is not None else 0
             if nxt_t is None:
@@ -3971,6 +3988,8 @@ def karaoke_frame():
             span = max(1.0, min((nxt_t or t_cur + 4) - t_cur, 8.0))
             frac = max(0.0, min(1.0, (p - t_cur) / (span * 0.9)))   # how far through the line we are
             nxt = next((t for _, t in lines[i + 1:] if t), "")
+            if SPOTIFY.cfg.get("clean"):
+                nxt = clean_words(nxt)
             # two lines, karaoke style: this one on top lighting up, the next one underneath in white
             size = min(fit_size(cur, W - 12, 24, lo=11), fit_size(nxt, W - 12, 24, lo=11) if nxt else 24)
             f = font(size)
@@ -4026,7 +4045,7 @@ class Spotify:
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
                 "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.line()], "singer": self.singer,
-                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "now": self.now, "error": self.err, "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err, "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -4626,6 +4645,9 @@ def make_handler(ctl, feed):
                     j = json.loads(body or b"{}")
                     if j.get("action") == "spotify_login":
                         return self.send(200, {"url": SPOTIFY.login_url(j.get("client_id", ""), j.get("home", "http://ticker.local"))})
+                    if j.get("action") == "clean":
+                        SPOTIFY.cfg["clean"] = bool(j.get("on")); SPOTIFY.save()
+                        return self.send(200, KARAOKE.view())
                     if j.get("action") == "spotify_auto":
                         SPOTIFY.cfg["auto"] = bool(j.get("on")); SPOTIFY.save()
                         if not SPOTIFY.cfg["auto"] and SPOTIFY.auto_on:
