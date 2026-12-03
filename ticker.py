@@ -3557,7 +3557,7 @@ class TriviaGame:
         with self.lock:
             if rounds: self.rounds = max(3, min(30, int(rounds)))
             if sets: self.sets = max(1, min(5, int(sets)))
-            if secs: self.secs = max(8, min(45, int(secs)))
+            if secs: self.secs = max(8, min(60, int(secs)))
             qs = [q for q in pool if q.get("choices")]
             random.shuffle(qs)
             self.qs = []
@@ -3615,8 +3615,7 @@ class TriviaGame:
             for _ in range(3):
                 if self.state == "go" and now - self.t0 >= GAME_GO:
                     self.state, self.t0 = "question", self.t0 + GAME_GO
-                elif self.state == "question" and (now - self.t0 >= self.secs or
-                                                   (self.players and len(self.answers) >= len(self.players))):
+                elif self.state == "question" and now - self.t0 >= self.secs:   # always the full time: no early answers
                     self._score(min(now, self.t0 + self.secs))
                 elif self.state == "reveal" and now - self.t0 >= GAME_REVEAL:
                     self.n += 1

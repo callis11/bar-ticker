@@ -121,7 +121,7 @@ function draw(force) {
       <div class="choices ${locked || shown ? "done" : ""} ${shown ? "shown" : ""}">
       ${v.choices.map((c, i) => `<button class="c${i} ${me.pick === i ? "mine" : ""} ${shown && i === v.right ? "right" : ""}" data-i="${i}"><span class="l">${L[i]}</span>${esc(c)}</button>`).join("")}
       </div>
-      ${locked && !shown ? `<p class="center dim">Locked in. ${v.answered} of ${v.players} answered.</p>` : ""}
+      ${locked && !shown ? `<p class="center dim">Locked in. The answer shows when time's up. ${v.answered} of ${v.players} answered.</p>` : ""}
       ${shown ? `<p class="center dim">You're #${me.rank} with ${me.score}</p>` : ""}</div>`;
   } else if (v.state === "break") {
     h = `<div class="card"><div class="cat center">End of round ${v.done_set} of ${v.sets_total}</div>
