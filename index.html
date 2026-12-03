@@ -357,7 +357,9 @@
       <button data-pin="picked"><span class="ico">👆</span><b>I'll pick</b></button>
     </div>
     <p class="hint" id="pinHint" style="margin:6px 0 0"></p>
-    <div id="topPick" hidden><div id="topGames"></div><button class="btn ghost" id="topClear" style="margin-top:6px" hidden>Clear picks</button></div>
+    <div id="topPick" hidden><div id="topGames"></div>
+      <button class="btn ghost" id="topMore" style="margin-top:6px">Show more games</button>
+      <button class="btn ghost" id="topClear" style="margin-top:6px" hidden>Clear picks</button></div>
   </div>
 </div>
 
@@ -3817,14 +3819,23 @@ function renderSimple() {
   const games = S.games || [];
   if (pickMode) {
     const ids = new Set(S.game_ids || []);
-    const order = {in: 0, pre: 1, post: 2};
-    const list = games.filter(inSports).sort((a, b) => (order[a.state] - order[b.state]) || (b.mine - a.mine) || ((a.start || 0) - (b.start || 0))).slice(0, 30);
+    const ranked = bigGames(games.filter(inSports));
+    const list = ranked.slice(0, window.__topMore ? 30 : 10);
+    let lastGroup = "";
     $("#topGames").innerHTML = list.length ? list.map(g => {
       const on = ids.has(g.id);
+      const grp = g.mine ? "⭐ Your teams" : "🔥 Top games";
+      const head = grp !== lastGroup ? `<div class="setlbl" style="margin:10px 0 2px;border:0;padding:0">${grp}</div>` : "";
+      lastGroup = grp;
       const score = g.state === "pre" ? `${g.away} @ ${g.home}` : `${g.away} ${g.ascore} – ${g.home} ${g.hscore}`;
-      return `<div class="game ${on ? "on" : ""}" data-id="${g.id}"><span class="check">${on ? "✓" : ""}</span><span class="lg">${g.league}</span>
-        <span class="teams ${g.mine ? "mine" : ""}">${score}</span><span class="st ${g.state === "in" ? "live" : ""}">${g.state === "in" ? "● " : ""}${(g.detail || "").replace(/ - .*/, "")}</span></div>`;
-    }).join("") : '<div class="empty">No games on right now.</div>';
+      const rk = (r) => r && r <= 25 ? `<small class="dim">#${r} </small>` : "";
+      const when = g.state === "in" ? "● " + (g.detail || "").replace(/ - .*/, "") : whenText(g);
+      return head + `<div class="game ${on ? "on" : ""}" data-id="${g.id}"><span class="check">${on ? "✓" : ""}</span><span class="lg">${g.league}</span>
+        <span class="teams ${g.mine ? "mine" : ""}">${g.state === "pre" ? `${rk(g.arank)}${g.away} @ ${rk(g.hrank)}${g.home}` : score}</span>
+        <span class="st ${g.state === "in" ? "live" : ""}">${when}${g.tv ? `<br><small class="dim">${esc(g.tv)}</small>` : ""}</span></div>`;
+    }).join("") : '<div class="empty">No games coming up.</div>';
+    $("#topMore").hidden = ranked.length <= 10;
+    $("#topMore").textContent = window.__topMore ? "Show fewer" : `Show more games (${Math.min(30, ranked.length) - 10} more)`;
     $("#topClear").hidden = ![...ids].some(i => !i.startsWith("@"));
   }
 }
@@ -3834,6 +3845,34 @@ $("#topGames").onclick = e => {
   ids.has(g.dataset.id) ? ids.delete(g.dataset.id) : ids.add(g.dataset.id);
   setGames([...ids], ids.has(g.dataset.id) ? "Added to the top row" : "Removed from the top row");
 };
+$("#topMore").onclick = () => { window.__topMore = !window.__topMore; renderSimple(); };
+// "top games": your teams first (soonest first), then the biggest games: live, ranked matchups, national TV,
+// close lines, prime time, the NFL, and sooner beats later. Finished games are left out.
+function bigGames(list) {
+  const now = Date.now() / 1000, BIG_TV = /ESPN|ABC|FOX|CBS|NBC|TNT|PRIME|NETFLIX|PEACOCK|TRUTV|TBS/i;
+  const LG = {NFL: 12, CFB: 7, NBA: 5, CBB: 2, NHL: 2, MLB: 2};
+  const score = g => {
+    let s = g.state === "in" ? 45 : 0;
+    const ra = g.arank && g.arank <= 25, rh = g.hrank && g.hrank <= 25;
+    if (ra && rh) s += 28; else if (ra || rh) s += 10;
+    for (const r of [g.arank, g.hrank]) if (r && r <= 10) s += 6;
+    if (g.tv && BIG_TV.test(g.tv)) s += 14;
+    const m = String(g.spread || "").match(/-?\d+(\.\d+)?/); if (m) { const v = Math.abs(+m[0]); s += v <= 3 ? 10 : v <= 7 ? 5 : 0; }
+    if (g.start) { const hr = new Date(g.start * 1000).getHours(); if (hr >= 19) s += 6; s -= Math.max(0, (g.start - now) / 86400 - 1) * 14; }
+    return s + (LG[g.league] || 0);
+  };
+  const open = list.filter(g => g.state !== "post");
+  const mine = open.filter(g => g.mine).sort((a, b) => (a.state === "in" ? -1 : 0) - (b.state === "in" ? -1 : 0) || (a.start || 0) - (b.start || 0));
+  const rest = open.filter(g => !g.mine).sort((a, b) => score(b) - score(a));
+  return [...mine, ...rest];
+}
+function whenText(g) {
+  if (!g.start) return (g.detail || "").replace(/ - .*/, "");
+  const d = new Date(g.start * 1000), now = new Date();
+  const days = Math.round((new Date(d.toDateString()) - new Date(now.toDateString())) / 86400000);
+  const t = d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}).replace(":00", "");
+  return (days === 0 ? "Today " : days === 1 ? "Tomorrow " : d.toLocaleDateString([], {weekday: "short"}) + " ") + t;
+}
 $("#topClear").onclick = () => setGames((S.game_ids || []).filter(i => i.startsWith("@")), "Top row picks cleared");
 setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
 
