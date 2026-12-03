@@ -82,6 +82,8 @@
   #scrollCard.isOff #bottomBox { opacity:.4; }
   #karaQ, #spId { font:inherit; font-size:17px; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
   #karaSearch { border-radius:10px; }
+  @keyframes flash { 0% { background:#2ecc71; color:#000; transform:scale(.94); } 100% { background:transparent; transform:scale(1); } }
+  #spNudge button.flash { animation:flash .6s ease-out; }
   .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
@@ -433,6 +435,7 @@
         <button class="btn ghost" id="spSkip" style="margin-top:8px">Skip this song</button>
       </div>
       <div class="seg" id="spNudge" style="margin-top:10px"><span class="segLabel">Words are</span><button data-by="-0.5">Early (wait)</button><button data-by="0.5">Late (hurry)</button></div>
+      <p class="hint center" id="spOffset" style="margin:6px 0 0;font-weight:600"></p>
     </div>
     <details class="help" id="spSetup">
       <summary>Connect Spotify (one time, needs Premium)</summary>
@@ -3438,6 +3441,10 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spOn").hidden = !sp.connected;
     $("#spNudge").hidden = !follow;
     $("#spAuto").checked = !!sp.auto;
+    const off = kv.offset || 0;
+    $("#spOffset").hidden = !follow;
+    $("#spOffset").textContent = Math.abs(off) < 0.01 ? "Timing: right on Spotify's clock"
+      : `Timing: words ${Math.abs(off).toFixed(1)} s ${off > 0 ? "sooner" : "later"}`;
     $("#spReconnect").hidden = !sp.connected || sp.can_queue;
     $("#spReqBox").hidden = !sp.can_queue;
     const rq = sp.requests || [];
@@ -3493,6 +3500,8 @@ $("#panelCheckBtn").onclick = async () => {
     const r = await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({action: "skip"})}).then(r => r.json());
     toast(r.error || "Skipped"); };
   $("#spNudge").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
+    b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
+    if (navigator.vibrate) navigator.vibrate(25);
     kv = await kcall({action: "nudge", by: +b.dataset.by}); kpaint(); toast(+b.dataset.by > 0 ? "Words 0.5 s sooner" : "Words 0.5 s later"); };
   $("#spFollow").onclick = async () => { kv = await kcall({action: "spotify_follow", on: !(kv.spotify || {}).follow}); kpaint(); };
   $("#spConnect").onclick = async () => {

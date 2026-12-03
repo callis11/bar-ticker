@@ -3867,6 +3867,7 @@ class Karaoke:
             return {"on": self.on, "title": self.title, "artist": self.artist, "secs": self.secs,
                     "started": self.t0 is not None, "paused": self.paused is not None, "pos": p,
                     "line": self.lines[i][1] if i is not None and i >= 0 else "", "lines": len(self.lines),
+                    "offset": round(self.offset, 2),
                     "spotify": SPOTIFY.status()}
 
     def index(self, p):
