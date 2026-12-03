@@ -4451,7 +4451,9 @@ def fetch_last_night():
 
 # ------------------------------------------------------------------ control page / API
 STATIC_FILES = {"fonts/BarlowCondensed-Bold.ttf": "font/ttf", "fonts/Oswald-SemiBold.ttf": "font/ttf", "icon-32.png": "image/png", "icon-180.png": "image/png", "icon-192.png": "image/png",
-                "icon-512.png": "image/png", "manifest.json": "application/manifest+json"}
+                "icon-512.png": "image/png", "manifest.json": "application/manifest+json",
+                "play-32.png": "image/png", "play-180.png": "image/png", "play-192.png": "image/png", "play-512.png": "image/png",
+                "play-manifest.json": "application/manifest+json"}
 
 def make_handler(ctl, feed):
     class H(BaseHTTPRequestHandler):
