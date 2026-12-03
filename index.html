@@ -94,15 +94,15 @@
   .back { width:auto !important; padding:8px 14px !important; }
   .goto { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; margin-top:8px; }
   #topGames .game { padding:8px 10px; }
-  .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .tiles button { background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:14px; color:inherit; font:inherit;
+  .ptiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .ptiles button { background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:14px; color:inherit; font:inherit;
                   padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center; gap:3px; }
-  .tiles .ico { font-size:30px; line-height:1.1; filter:grayscale(1); opacity:.55; }
-  .tiles b { font-size:14px; }
-  .tiles i { font-style:normal; font-size:11px; font-weight:700; letter-spacing:.5px; color:var(--dim); }
-  .tiles button.on { border-color:#2ecc71; background:#2ecc7118; }
-  .tiles button.on .ico { filter:none; opacity:1; }
-  .tiles button.on i { color:#2ecc71; }
+  .ptiles .ico { font-size:30px; line-height:1.1; filter:grayscale(1); opacity:.55; }
+  .ptiles b { font-size:14px; }
+  .ptiles i { font-style:normal; font-size:11px; font-weight:700; letter-spacing:.5px; color:var(--dim); }
+  .ptiles button.on { border-color:#2ecc71; background:#2ecc7118; }
+  .ptiles button.on .ico { filter:none; opacity:1; }
+  .ptiles button.on i { color:#2ecc71; }
   #moreCard details.item > summary input { display:none; }
   #moreCard details.item > summary { margin-top:8px; }
   .chips button .e { margin-right:4px; }
@@ -337,7 +337,7 @@
   <h2>Trivia game</h2>
   <p class="hint" style="margin:0 0 10px">Everyone plays on their phone at <b>ticker.local/play</b>. Questions show on the ticker; fastest right answer scores most.</p>
   <div id="gameSetup">
-    <div class="tiles" id="gameType" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
+    <div class="ptiles" id="gameType" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
       <button data-gt="reg"><span class="ico">🧠</span><b>Trivia</b><i>Grown-ups</i></button>
       <button data-gt="kids"><span class="ico">🧒</span><b>Kids</b><i>Easy &amp; clean</i></button>
       <button data-gt="tune"><span class="ico">🎵</span><b>Name that tune</b><i>Spotify</i></button>
@@ -557,7 +557,7 @@
 <div class="card panel" data-panel="setup" id="moreCard">
   <h2>On the ticker</h2>
   <p class="hint" style="margin:0 0 8px">Tap to turn on or off. Games are always on.</p>
-  <div class="tiles" id="onTiles" style="grid-template-columns:repeat(3,1fr)">
+  <div class="ptiles" id="onTiles" style="grid-template-columns:repeat(3,1fr)">
     <button data-t="wx"><span class="ico">⛅</span><b>Weather</b><i></i></button>
     <button data-t="stocks"><span class="ico">📈</span><b>Stocks</b><i></i></button>
     <button data-t="pl"><span class="ico">🎯</span><b>ParlayLabs</b><i></i></button>
