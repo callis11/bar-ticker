@@ -3908,16 +3908,41 @@ KARAOKE = Karaoke()
 KARAOKE_COLOR, KARAOKE_SUNG = (120, 210, 255), (255, 70, 200)
 
 
+def draw_note(d, x, cy, h, color):
+    """A little music note drawn with shapes (the LED fonts don't have a ♪ character)."""
+    r = max(2, h // 4)
+    stem_x = x + 2 * r - 1
+    d.ellipse([x, cy + h / 2 - 2 * r, x + 2 * r, cy + h / 2], fill=color)            # the note head
+    d.line([(stem_x, cy - h / 2), (stem_x, cy + h / 2 - r)], fill=color, width=max(1, h // 8))
+    d.line([(stem_x, cy - h / 2), (stem_x + r + 1, cy - h / 2 + r + 1)], fill=color, width=max(1, h // 8))   # the flag
+    return 2 * r + r + 2                                                              # width it took
+
+
+def note_text(d, text, f, color, cx, cy, notes=(True, True)):
+    """Centered text with a drawn note before and/or after it."""
+    h = int(f.size * 0.8)
+    tw = f.getlength(text)
+    nw = h // 4 * 3 + 2
+    gap = f.size // 2
+    total = tw + (nw + gap) * sum(notes)
+    x = cx - total / 2
+    if notes[0]:
+        draw_note(d, x, cy, h, color); x += nw + gap
+    d.text((x, cy), text, font=f, fill=color, anchor="lm"); x += tw + gap
+    if notes[1]:
+        draw_note(d, x, cy, h, color)
+
+
 def karaoke_frame():
     with KARAOKE.lock:
         k = KARAOKE
         p, lines = k.pos(), k.lines
         img = Image.new("RGB", (W, ROWS))
         d = ImageDraw.Draw(img)
-        head = f"♪  {k.title.upper()}  ·  {k.artist.upper()}"
+        head = f"{k.title.upper()}  ·  {k.artist.upper()}"
         if SPOTIFY.follow and SPOTIFY.singer:
-            head = f"♪  {SPOTIFY.singer.upper()} IS SINGING  ·  {k.title.upper()}  ·  {k.artist.upper()}"
-        d.text((W // 2, 7), head, font=font(fit_size(head, W - 10, 12, lo=9)), fill=(150, 150, 150), anchor="mm")
+            head = f"{SPOTIFY.singer.upper()} IS SINGING  ·  {k.title.upper()}  ·  {k.artist.upper()}"
+        note_text(d, head, font(fit_size(head, W - 30, 12, lo=9)), (150, 150, 150), W // 2, 7, (True, False))
         if not lines and k.title:
             f, ln = wrap_fit("No words found for this one", W - 16, 30, start=24)
             draw_lines(d, ln, f, GRAY, W // 2, 34)
@@ -3936,9 +3961,9 @@ def karaoke_frame():
         if i < 0 or not cur:                                   # before the first words, or an instrumental break
             wait = (nxt_t - p) if nxt_t is not None else 0
             if nxt_t is None:
-                centered(d, "♪  THE END  ♪", font(26), KARAOKE_SUNG, cy=36)
+                note_text(d, "THE END", font(26), KARAOKE_SUNG, W // 2, 36)
             elif wait > 3:
-                centered(d, f"♪   {int(math.ceil(wait))}   ♪", font(26), KARAOKE_COLOR, cy=34)
+                note_text(d, str(int(math.ceil(wait))), font(26), KARAOKE_COLOR, W // 2, 34)
             else:
                 centered(d, "GET READY…", font(22), KARAOKE_SUNG, cy=34)
         else:
