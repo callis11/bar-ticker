@@ -812,6 +812,95 @@
 <div class="toast" id="toast"></div>
 
 <script>
+// ---- The shared demo copy (GitHub Pages) has no ticker behind it: answer the trivia / karaoke / party calls here,
+//      so people can try those tabs too. On a real ticker (ticker.local) none of this runs.
+(() => {
+  if (!(location.hostname.endsWith("github.io") || location.hash === "#demo" || location.protocol === "file:")) return;
+  const real = window.fetch.bind(window);
+  const json = (o) => Promise.resolve(new Response(JSON.stringify(o), {headers: {"content-type": "application/json"}}));
+  const Q = [
+    {cat: "NFL", q: "Who holds the NFL single-season rushing record?", choices: ["Eric Dickerson", "Barry Sanders", "Adrian Peterson", "Jamal Lewis"], right: 0},
+    {cat: "MICHIGAN", q: "What bridge connects Michigan's two peninsulas?", choices: ["Ambassador Bridge", "Mackinac Bridge", "Blue Water Bridge", "Zilwaukee Bridge"], right: 1},
+    {cat: "MOVIES", q: "Which actor played Forrest Gump?", choices: ["Tom Cruise", "Kevin Costner", "Tom Hanks", "Robin Williams"], right: 2},
+  ];
+  const G = {state: "off", t0: 0, n: 0, secs: 15, players: ["Mike", "Sue", "Bob"], score: {Mike: 0, Sue: 0, Bob: 0}};
+  function tick() {
+    const now = Date.now() / 1000;
+    for (let k = 0; k < 4; k++) {
+      if (G.state === "go" && now - G.t0 >= 4) { G.state = "question"; G.t0 += 4; }
+      else if (G.state === "question" && now - G.t0 >= G.secs) {
+        for (const p of G.players) if (Math.random() < .6) G.score[p] += 100 + Math.floor(Math.random() * 90);
+        G.state = "reveal"; G.t0 += G.secs;
+      } else if (G.state === "reveal" && now - G.t0 >= 9) { G.n++; if (G.n >= Q.length) { G.state = "final"; G.t0 = now; } else { G.state = "question"; G.t0 += 9; } }
+      else break;
+    }
+  }
+  function gview() {
+    tick();
+    const now = Date.now() / 1000, q = Q[Math.min(G.n, Q.length - 1)];
+    const board = G.players.map(n => ({name: n, score: G.score[n]})).sort((a, b) => b.score - a.score);
+    const v = {state: G.state, players: G.state === "off" ? 0 : G.players.length, names: G.state === "off" ? [] : G.players, secs: G.secs,
+               rounds: Q.length, sets: 1, set: 1, sets_total: 1, board};
+    if (["go", "question", "reveal"].includes(G.state))
+      Object.assign(v, {n: G.n + 1, total: Q.length, cat: q.cat, q: q.q, choices: q.choices, answered: G.state === "question" ? Math.min(3, Math.floor((now - G.t0) / 3)) : 3,
+                        left: G.state === "go" ? 4 - (now - G.t0) : G.secs - (now - G.t0), right: q.right, answer: q.choices[q.right], got: 2});
+    return v;
+  }
+  const K = {on: false, follow: false, auto: false, clean: false, offset: 0, start_delay: 0, requests: [{who: "Sue", track: "Don't Stop Believin'", artist: "Journey"}], singer: null};
+  function kview() {
+    return {on: K.on, title: K.on ? "Sweet Caroline" : "", artist: K.on ? "Neil Diamond" : "", started: K.on, paused: false,
+            line: K.on ? "(the words light up here)" : "", next_line: K.on ? "(the next line)" : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
+            spotify: {connected: true, can_queue: true, follow: K.follow, auto: K.auto, clean: K.clean, error: "", seen: "",
+                      now: {track: "Sweet Caroline", artist: "Neil Diamond", playing: true}, requests: K.requests, singer: K.singer,
+                      client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"}};
+  }
+  const P = {countdowns: [], nowplaying: false, horn: {on: false, secs: 20, songs: {}}};
+  window.fetch = (url, opt = {}) => {
+    const u = String(url), body = opt.body ? JSON.parse(opt.body) : null;
+    if (u.startsWith("/api/game")) {
+      if (body) {
+        if (body.action === "open") { G.state = "lobby"; }
+        else if (body.action === "start") { G.state = "go"; G.t0 = Date.now() / 1000; G.n = 0; G.secs = body.secs || 15; for (const p of G.players) G.score[p] = 0; }
+        else if (body.action === "end") G.state = "off";
+        else if (body.action === "next") G.state = "question";
+      }
+      return json(gview());
+    }
+    if (u.startsWith("/api/karaoke")) {
+      if (u.includes("?q=")) return json({results: []});
+      if (body) {
+        if (body.action === "spotify_follow") { K.follow = !!body.on; K.on = K.follow; }
+        else if (body.action === "spotify_auto") K.auto = !!body.on;
+        else if (body.action === "clean") K.clean = !!body.on;
+        else if (body.action === "nudge") K.offset += +body.by || 0;
+        else if (body.action === "start_delay") K.start_delay = +body.secs || 0;
+        else if (body.action === "stop") { K.on = K.follow = false; }
+      }
+      return json(kview());
+    }
+    if (u.startsWith("/api/songs")) {
+      if (u.includes("?q=")) return json({results: ["Sweet Caroline · Neil Diamond", "Livin' on a Prayer · Bon Jovi", "Friends in Low Places · Garth Brooks"].map((s, i) => {
+        const [track, artist] = s.split(" · "); return {uri: "spotify:track:demo" + i, id: "demo" + i, track, artist, secs: 200, art: ""}; })});
+      if (body && body.uri) { K.requests.push({who: body.who, track: body.track, artist: body.artist}); return json({ok: true, requests: K.requests}); }
+      if (body && body.action === "skip") return json({ok: true});
+      return json({ok: true, requests: K.requests, now: {track: "Sweet Caroline", artist: "Neil Diamond", playing: true}, singer: K.singer, each: 2});
+    }
+    if (u.startsWith("/api/party")) {
+      if (body) {
+        if (body.action === "cd_add") P.countdowns.push({id: String(Math.random()), name: body.name, at: body.at, color: body.color || "#ffbe00"});
+        else if (body.action === "cd_del") P.countdowns = P.countdowns.filter(c => c.id !== body.id);
+        else if (body.action === "nowplaying") P.nowplaying = !!body.on;
+        else if (body.action === "horn_set") Object.assign(P.horn, "on" in body ? {on: !!body.on} : {}, "secs" in body ? {secs: body.secs} : {});
+        return json({ok: true});
+      }
+      return json({countdowns: P.countdowns, nowplaying: P.nowplaying, spotify: true,
+                   horn: Object.assign({teams: [{key: "NFL|DET", name: "Lions", league: "NFL"}, {key: "NBA|DET", name: "Pistons", league: "NBA"}]}, P.horn)});
+    }
+    return real(url, opt);
+  };
+})();
+</script>
+<script>
 const $ = s => document.querySelector(s);
 const COLORS = ["#ffbe00","#ffffff","#ff2828","#00e050","#0076b6","#009646","#c8102e","#ff7a00","#b050ff"];
 let S = {}, online = false;
