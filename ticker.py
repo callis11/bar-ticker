@@ -3973,7 +3973,8 @@ class Spotify:
         self.follow, self.now, self.err, self.seen = False, None, "", ""
         self.requests, self.singer, self.sent = [], None, None   # waiting line (ours), who's singing, the one handed to Spotify
         self.peek_until = 0
-        self.sung = {}                                   # songs each person has had tonight (for a fair order)                              # someone has the request page open: keep "now playing" fresh             # [{who, track, artist, uri, id, at}], who's singing now
+        self.sung = {}                                   # songs each person has had tonight (for a fair order)
+        self.auto_on, self.quiet_since = False, None       # sing-along started by itself / when the music stopped                              # someone has the request page open: keep "now playing" fresh             # [{who, track, artist, uri, id, at}], who's singing now
 
     def save(self):
         tmp = SPOTIFY_FILE + ".tmp"
@@ -3984,7 +3985,7 @@ class Spotify:
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
                 "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.line()], "singer": self.singer,
-                "follow": self.follow, "now": self.now, "error": self.err, "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "now": self.now, "error": self.err, "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -4152,6 +4153,19 @@ def spotify_loop():
     """While 'Sing along with Spotify' is on: keep the karaoke words on whatever's playing, in time."""
     last_id = None
     while True:
+        if not SPOTIFY.follow and SPOTIFY.cfg.get("auto") and SPOTIFY.cfg.get("refresh"):
+            try:                                           # auto: start the words when Spotify starts playing
+                p = SPOTIFY.playing()
+                SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
+                SPOTIFY.err = ""
+                if p and p["playing"]:
+                    SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.quiet_since = True, True, None
+                    KARAOKE.load_record(None); KARAOKE.title = ""
+                    continue
+            except Exception as e:
+                SPOTIFY.err = str(e)[:120]
+            time.sleep(4)
+            continue
         if not SPOTIFY.follow:
             last_id = None
             if time.time() < SPOTIFY.peek_until:          # just for the request page's "Now playing"
@@ -4172,6 +4186,16 @@ def spotify_loop():
             time.sleep(5)
             continue
         SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
+        if SPOTIFY.auto_on:                                 # started by itself: back to the ticker 30 s after the music stops
+            if p and p["playing"]:
+                SPOTIFY.quiet_since = None
+            elif SPOTIFY.quiet_since is None:
+                SPOTIFY.quiet_since = time.time()
+            elif time.time() - SPOTIFY.quiet_since > 30 and not SPOTIFY.requests and not SPOTIFY.sent:
+                SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.quiet_since, SPOTIFY.singer = False, False, None, None
+                KARAOKE.act("stop")
+                last_id = None
+                continue
         if p and p["id"] != last_id:
             last_id = p["id"]
             hit = SPOTIFY.sent if SPOTIFY.sent and SPOTIFY.sent["id"] == p["id"] else None
@@ -4180,6 +4204,11 @@ def spotify_loop():
                 SPOTIFY.sent = None
                 k = hit["who"].lower(); SPOTIFY.sung[k] = SPOTIFY.sung.get(k, 0) + 1
             SPOTIFY.requests = [r for r in SPOTIFY.requests if time.time() - r["at"] < 3 * 3600]
+            try:                                           # a new song: get its words
+                r = lrclib_match(p["track"], p["artist"], p["album"], p["secs"])
+            except Exception:
+                r = None
+            KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
         if SPOTIFY.sent and time.time() - SPOTIFY.sent["sent_at"] > 20 * 60:
             SPOTIFY.sent = None                            # never came up (skipped past it?): move on
         if not SPOTIFY.sent and SPOTIFY.requests:
@@ -4187,11 +4216,6 @@ def spotify_loop():
                 SPOTIFY.pump()
             except Exception as e:
                 SPOTIFY.err = str(e)[:80]
-            try:
-                r = lrclib_match(p["track"], p["artist"], p["album"], p["secs"])
-            except Exception:
-                r = None
-            KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
         if p:
             KARAOKE.sync(p["pos"] + (time.time() - p["at"]), p["playing"])
         elif KARAOKE.on and KARAOKE.title:
@@ -4561,8 +4585,16 @@ def make_handler(ctl, feed):
                     j = json.loads(body or b"{}")
                     if j.get("action") == "spotify_login":
                         return self.send(200, {"url": SPOTIFY.login_url(j.get("client_id", ""), j.get("home", "http://ticker.local"))})
+                    if j.get("action") == "spotify_auto":
+                        SPOTIFY.cfg["auto"] = bool(j.get("on")); SPOTIFY.save()
+                        if not SPOTIFY.cfg["auto"] and SPOTIFY.auto_on:
+                            SPOTIFY.follow, SPOTIFY.auto_on = False, False
+                            KARAOKE.act("stop")
+                        ctl.update({})
+                        return self.send(200, KARAOKE.view())
                     if j.get("action") == "spotify_follow":
                         SPOTIFY.follow = bool(j.get("on"))
+                        SPOTIFY.auto_on = False                  # a tap on the button: stays until tapped again
                         if SPOTIFY.follow:
                             KARAOKE.load_record(None); KARAOKE.title = ""
                         else:
