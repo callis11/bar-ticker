@@ -1054,7 +1054,7 @@ function setGames(ids, msg) {
   save({mode:"scroll", game_ids:ids}, msg || (ids.length === 1 ? "Showing that game" : `Showing ${ids.length} games`));
 }
 
-const TOP_GAMES = 5;
+const TOP_GAMES = 10;
 let gamesOpen = false;
 try { gamesOpen = localStorage.getItem("gamesOpen") === "1"; } catch {}
 
@@ -1077,17 +1077,15 @@ function renderGames() {
   const picks = (S.game_ids || []).length;
   $("#gamesHint").innerHTML = picks ? `Showing <b>only what you picked</b>${S.pl_on && S.pl_parts && S.pl_parts.length ? " plus ParlayLabs" : ""}. Tap <b>Clear</b> to go back to every game.`
                                     : `Showing <b>every game</b> in ${sp.size ? sportsName().split("+").join(", ") : "all sports"}${S.pl_on && S.pl_parts && S.pl_parts.length ? " plus ParlayLabs" : ""}. Tap games or a button to narrow it.`;
-  const order = {in:0, pre:1, post:2};
-  // top of the list: my teams, then close, live, starting soonest, finals
-  const all = games.filter(inSports)
-                   .sort((a, b) => (b.mine - a.mine) || (!!b.close - !!a.close) || (order[a.state] - order[b.state]) ||
-                                   ((a.start || 0) - (b.start || 0)));
+  // top of the list: my teams, then the biggest games (same order as the top-row picker), finals last
+  const inSp = games.filter(inSports);
+  const all = [...bigGames(inSp), ...inSp.filter(g => g.state === "post").sort((a, b) => (b.mine - a.mine) || ((b.start || 0) - (a.start || 0)))];
   const picked = id => (S.game_ids || []).includes(id);
   // collapsed: top 5, plus anything you've checked further down so it never disappears
   const list = gamesOpen ? all : all.filter((g, i) => i < TOP_GAMES || picked(g.id));
   const hidden = all.length - list.length;
   $("#moreGames").hidden = all.length <= TOP_GAMES;
-  $("#moreGames").textContent = gamesOpen ? "Show top 5 ▴" : `Show all ${all.length} games ▾ (${hidden} more)`;
+  $("#moreGames").textContent = gamesOpen ? "Show top 10 ▴" : `Show all ${all.length} games ▾ (${hidden} more)`;
   $("#games").innerHTML = list.length ? list.map(g => {
     const nm = side => { const r = side === "away" ? g.arank : g.hrank; return (r && S.ranks !== false ? `<span class="rk">#${r}</span> ` : "") + g[side]; };
     const score = g.state === "pre" ? `${nm("away")} @ ${nm("home")}` : `${nm("away")} ${g.ascore} – ${nm("home")} ${g.hscore}`;
@@ -3827,7 +3825,7 @@ function renderSimple() {
   if (pickMode) {
     const ids = new Set(S.game_ids || []);
     const ranked = bigGames(games.filter(inSports));
-    const list = ranked.slice(0, window.__topMore ? 30 : 10);
+    const list = window.__topMore ? ranked : ranked.filter((g, i) => i < 10 || ids.has(g.id));
     let lastGroup = "";
     $("#topGames").innerHTML = list.length ? list.map(g => {
       const on = ids.has(g.id);
@@ -3842,7 +3840,7 @@ function renderSimple() {
         <span class="st ${g.state === "in" ? "live" : ""}">${when}${g.tv ? `<br><small class="dim">${esc(g.tv)}</small>` : ""}</span></div>`;
     }).join("") : '<div class="empty">No games coming up.</div>';
     $("#topMore").hidden = ranked.length <= 10;
-    $("#topMore").textContent = window.__topMore ? "Show fewer" : `Show more games (${Math.min(30, ranked.length) - 10} more)`;
+    $("#topMore").textContent = window.__topMore ? "Show top 10 ▴" : `Show all ${ranked.length} games ▾ (${ranked.length - list.length} more)`;
     $("#topClear").hidden = ![...ids].some(i => !i.startsWith("@"));
   }
 }
