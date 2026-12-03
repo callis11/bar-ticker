@@ -83,10 +83,8 @@
   #karaQ, #spId { font:inherit; font-size:17px; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
   #karaSearch { border-radius:10px; }
   @keyframes flash { 0% { background:#2ecc71; color:#000; transform:scale(.94); } 100% { background:transparent; transform:scale(1); } }
-  #spNudge button.flash, #spTap.flash, #kegOn button.flash, #scenes button.flash { animation:flash .6s ease-out; }
+  #spNudge button.flash, #spTap.flash, #scenes button.flash { animation:flash .6s ease-out; }
   .tin { font:inherit; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
-  .kegbar { height:22px; border-radius:8px; border:2px solid #444; margin-top:6px; overflow:hidden; }
-  .kegbar i { display:block; height:100%; background:#2ecc71; transition:width .3s; }
   .hornrow { border-top:1px solid var(--line); padding:8px 0; }
   .hornrow .res button { display:block; width:100%; text-align:left; margin-top:6px; }
   .tabs button[hidden] { display:none; }
@@ -367,7 +365,6 @@
     <button data-t="stocks"><span class="ico">📈</span><b>Stocks</b><i></i></button>
     <button data-t="pl"><span class="ico">🎯</span><b>Parlays</b><i></i></button>
     <button data-t="extras"><span class="ico">🏆</span><b>Extras</b><i></i></button>
-    <button data-t="keg"><span class="ico">🍺</span><b>Keg</b><i></i></button>
     <button data-t="cd"><span class="ico">⏱️</span><b>Countdown</b><i></i></button>
     <button data-t="np"><span class="ico">🎶</span><b>Now playing</b><i></i></button>
   </div>
@@ -505,22 +502,6 @@
   <button class="btn" id="schedAdd">Add message</button>
   <p class="hint" style="margin:6px 0 10px">Shows at the front of the crawl on the days and times you pick, then goes away by itself.</p>
   
-      </details>
-      <details class="sec item" id="kegCard" data-sec="kegCard"><summary><span>🍺 Keg tracker</span><span class="sumR"></span></summary>
-<div id="kegCardIn">
-  <div id="kegNone">
-    <p class="hint" style="margin:0 0 8px">Tap a button each time you pour, and the ticker shows how much is left (and warns you when it's almost kicked).</p>
-    <div class="seg" id="kegSize"><span class="segLabel">Size</span><button data-k="half">Half</button><button data-k="quarter">Quarter</button><button data-k="sixth">Sixth</button></div>
-    <div style="display:flex;gap:8px;margin-top:8px"><input id="kegBeer" class="tin" placeholder="Beer (Coors Light)" style="flex:1;min-width:0"><button class="btn" id="kegNew" style="width:auto;padding:0 16px">Tap the keg</button></div>
-  </div>
-  <div id="kegOn" hidden>
-    <div style="display:flex;justify-content:space-between;align-items:baseline"><b id="kegName"></b><span class="hint" id="kegPct" style="margin:0"></span></div>
-    <div class="kegbar"><i id="kegFill"></i></div>
-    <div class="row3" style="grid-template-columns:1fr 1fr 1fr;margin-top:8px"><button class="btn" data-oz="12">+ Beer<br><small>12 oz</small></button><button class="btn" data-oz="16">+ Pint<br><small>16 oz</small></button><button class="btn ghost" data-oz="-12">Undo</button></div>
-    <div class="switch" style="margin-top:8px"><span>Show on the ticker <small class="dim">(between the crawl, with Extras)</small></span><input type="checkbox" id="kegShow"></div>
-    <button class="btn ghost" id="kegKicked" style="margin-top:6px">Keg's kicked (start over)</button>
-  </div>
-</div>
       </details>
       <details class="sec item" id="cdCard" data-sec="cdCard"><summary><span>⏱️ Countdowns</span><span class="sumR"></span></summary>
 <div id="cdCardIn">
@@ -3740,27 +3721,17 @@ $("#panelCheckBtn").onclick = async () => {
   });
 })();
 
-// ---- Keg, countdowns, goal horn, now playing ----
+// ---- Countdowns, goal horn, now playing ----
 (() => {
-  let P = null, kegSize = "quarter";
+  let P = null;
   const papi = async (body) => {
     const r = await fetch("/api/party", body ? {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)} : {});
     const j = await r.json(); if (j.error) { toast(j.error); throw new Error(j.error); } return j;
   };
-  const load = async () => { try { P = await papi(); ppaint(); } catch (e) { ["#kegCard", "#cdCard", "#hornCard"].forEach(s => $(s).hidden = true); } };
+  const load = async () => { try { P = await papi(); ppaint(); } catch (e) { ["#cdCard", "#hornCard"].forEach(s => $(s).hidden = true); } };
   const fmtWhen = t => new Date(t * 1000).toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
   function ppaint() {
-    const k = P.keg;
-    window.__keg = k; window.__cds = P.countdowns.length; window.__np = P.nowplaying;
-    $("#kegNone").hidden = !!k; $("#kegOn").hidden = !k;
-    document.querySelectorAll("#kegSize button").forEach(b => b.classList.toggle("on", b.dataset.k === kegSize));
-    if (k) {
-      $("#kegName").textContent = `${k.beer} · ${k.label}`;
-      $("#kegPct").textContent = `${k.pct}% left · about ${k.beers} beers`;
-      $("#kegFill").style.width = k.pct + "%";
-      $("#kegFill").style.background = k.pct > 40 ? "#2ecc71" : k.pct > 15 ? "#ffbe00" : "#ff3b3b";
-      $("#kegShow").checked = !!k.show;
-    }
+    window.__cds = P.countdowns.length; window.__np = P.nowplaying;
     $("#cdList").innerHTML = P.countdowns.length ? P.countdowns.map(c =>
       `<div class="row" style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)">
         <span><b>${esc(c.name)}</b><br><small class="dim">${fmtWhen(c.at)}</small></span>
@@ -3779,13 +3750,6 @@ $("#panelCheckBtn").onclick = async () => {
           <span style="display:flex;gap:6px">${s ? `<button class="btn ghost" data-test style="width:auto;padding:6px 10px">Test</button>` : ""}<button class="btn ghost" data-pick style="width:auto;padding:6px 10px">${s ? "Change" : "Pick song"}</button></span>
         </div><div class="res"></div></div>`; }).join("");
   }
-  $("#kegSize").onclick = e => { const b = e.target.closest("button"); if (b) { kegSize = b.dataset.k; ppaint(); } };
-  $("#kegNew").onclick = async () => { await papi({action: "keg_new", size: kegSize, beer: $("#kegBeer").value}); toast("New keg tapped"); load(); };
-  $("#kegOn").onclick = async e => { const b = e.target.closest("button[data-oz]"); if (!b) return;
-    b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
-    await papi({action: "keg_pour", oz: +b.dataset.oz}); load(); };
-  $("#kegShow").onchange = async e => { await papi({action: "keg_show", on: e.target.checked}); load(); };
-  $("#kegKicked").onclick = async () => { if (confirm("Keg's kicked? This clears it so you can tap a new one.")) { await papi({action: "keg_clear"}); load(); } };
   $("#cdAdd").onclick = async () => {
     const name = $("#cdName").value.trim(), at = $("#cdAt").value;
     if (!name || !at) return toast("Give it a name and a date/time");
@@ -3870,7 +3834,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   const state = () => ({
     scores: S.sports_on !== false, np: !!window.__np,
     wx: S.wx_on !== false, stocks: S.stocks_on !== false, pl: !!S.pl_on, extras: S.extra_on !== false,
-    keg: !!(window.__keg && window.__keg.show), cd: (window.__cds || 0) > 0,
+    cd: (window.__cds || 0) > 0,
   });
   function paintTiles() {
     const st = state();
@@ -3878,7 +3842,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
       const on = st[b.dataset.t];
       b.classList.toggle("on", on);
       b.querySelector("i").textContent = b.dataset.t === "cd" ? (window.__cds ? `${window.__cds} SET` : "ADD ONE")
-        : b.dataset.t === "keg" && !window.__keg ? "SET UP" : on ? "ON" : "OFF";
+        : on ? "ON" : "OFF";
     });
   }
   const sw = {scores: "#showSports", wx: "#showWx", stocks: "#showStocks", pl: "#showPl", extras: "#showExtras", np: "#spNowPlay"};
@@ -3886,8 +3850,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const b = e.target.closest("button"); if (!b) return;
     const t = b.dataset.t;
     if (sw[t]) { const c = box(sw[t]); c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles: true})); return; }
-    if (t === "keg" && window.__keg) { const c = $("#kegShow"); c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles: true})); return; }
-    const d = $(t === "keg" ? "#kegCard" : "#cdCard"); d.open = true; setTimeout(() => d.scrollIntoView({behavior: "smooth", block: "start"}), 50);
+    const d = $("#cdCard"); d.open = true; setTimeout(() => d.scrollIntoView({behavior: "smooth", block: "start"}), 50);
   };
   setInterval(paintTiles, 700);
 })();
@@ -3934,7 +3897,6 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     for (const g of mineLive) chips.push(`<span class="hot">🔴 ${esc(g.away)} ${g.ascore} – ${esc(g.home)} ${g.hscore} · ${esc((g.detail || "").replace(/ - .*/, ""))}</span>`);
     if (live.length) chips.push(`<span>🔴 ${live.length} live game${live.length === 1 ? "" : "s"}</span>`);
     else chips.push(`<span>😴 No games live right now</span>`);
-    if (PV && PV.keg) chips.push(`<span>🍺 ${esc(PV.keg.beer)} ${PV.keg.pct}% left</span>`);
     if (PV && PV.countdowns && PV.countdowns.length) chips.push(`<span>⏱️ ${esc(PV.countdowns[0].name)}</span>`);
     if (GV && GV.players) chips.push(`<span>🧠 ${GV.players} in trivia</span>`);
     if (KV && KV.spotify && KV.spotify.singer) chips.push(`<span>🎤 ${esc(KV.spotify.singer)} is singing</span>`);

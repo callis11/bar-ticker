@@ -3093,9 +3093,6 @@ class Feed:
                     shown += 1
         if "standings" in ctl.extras or quiet:
             out += [("standings", st) for st in self.standings]
-        kg = keg_view()
-        if kg and kg.get("show"):
-            out.append(("keg", kg))
         out += [("cd", c) for c in countdowns() if 0 < c["at"] - time.time() < 30 * 86400][:2]
         _, board = pickem_score(self)
         if board:
