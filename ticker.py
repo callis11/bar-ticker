@@ -454,7 +454,7 @@ def parse_game(label, ev):
         aid=str(a["team"].get("id") or ""), hid=str(h["team"].get("id") or ""),
         aalt=_hexrgb(a["team"].get("alternateColor")), halt=_hexrgb(h["team"].get("alternateColor")),
         ascore=_score(a), hscore=_score(h),
-        state=st["type"]["state"], detail=st["type"]["shortDetail"],
+        state=st["type"]["state"], detail=st["type"]["shortDetail"], status=st["type"].get("name", ""),
         period=st.get("period", 0), clock=clock_secs(st.get("displayClock")),
         ranked=any(c.get("curatedRank", {}).get("current", 99) <= 25 for c in (a, h)),
         arank=_rank(a), hrank=_rank(h),
@@ -587,6 +587,11 @@ def fetch_league(label, path):
         except (KeyError, IndexError, ValueError):
             pass
     return games
+
+def is_halftime(g):
+    """Really halftime. (College basketball and soccer say "2nd Half" all game long, so don't just look for "half".)"""
+    return g.get("state") == "in" and (g.get("status") == "STATUS_HALFTIME" or (g.get("detail") or "").strip().lower() == "halftime")
+
 
 def short_time(detail):
     return detail.split(" - ")[-1].replace(" EST", "").replace(" EDT", "")
@@ -3099,7 +3104,7 @@ class Feed:
         if self.ctl.pin == "off" or not self.trivia:
             return None
         for g in self.pinned:
-            if g["state"] == "in" and "half" in (g.get("detail") or "").lower() and mine(g)[0]:
+            if is_halftime(g) and mine(g)[0]:
                 return g
         return None
 
@@ -3110,7 +3115,7 @@ class Feed:
             return None
         held = {g["id"] for g in self.pinned} | set(ctl.game_ids)
         for g in self.games:
-            if g["state"] == "in" and "half" in (g.get("detail") or "").lower() and (mine(g)[0] or g["id"] in held):
+            if is_halftime(g) and (mine(g)[0] or g["id"] in held):
                 return g
         return None
 
