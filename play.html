@@ -33,6 +33,7 @@
                     border:2px solid transparent; display:flex; gap:12px; align-items:center; }
   .choices button span.l { flex:0 0 34px; height:34px; border-radius:50%; background:#0006; display:grid; place-items:center; font-weight:800; }
   .c0 { background:#7a1f1f; } .c1 { background:#1d3f7a; } .c2 { background:#7a5b00; } .c3 { background:#0d6638; }
+  .choices.picked button { opacity:.55; } .choices.picked button.mine { opacity:1; border-color:#fff; }
   .choices.done button { opacity:.35; } .choices.done button.mine { opacity:1; border-color:#fff; }
   .choices.shown button.right { opacity:1; border-color:var(--ok); box-shadow:0 0 0 3px #18d46a55; }
   .ans { border-radius:14px; padding:14px; text-align:center; margin:4px 0 6px; border:2px solid var(--ok); }
@@ -73,9 +74,11 @@ async function join(n) {
   poll();
 }
 async function pick(i) {
-  if (busy || !V || V.state !== "question" || (V.me && V.me.pick != null)) return;
+  if (busy || !V || V.state !== "question" || !V.me) return;
+  const me = V.me;
+  if (me.pick === i || (me.pick != null && me.changed)) return;          // one change, then it's final
   busy = true;
-  V.me = Object.assign(V.me || {}, {pick:i}); draw(true);
+  me.changed = me.pick != null; me.pick = i; draw(true);
   try { await api({action:"answer", pid, choice:i}); } finally { busy = false; }
   if (navigator.vibrate) navigator.vibrate(30);
 }
@@ -89,7 +92,7 @@ function draw(force) {
   const v = V, me = v.me;
   $("#me").hidden = !me;
   if (me) $("#me").innerHTML = `${esc(me.name)} · <b>${me.score}</b>`;
-  const key = [v.state, v.n, me && me.pick, v.answered, v.players, v.state === "question" ? "" : Math.ceil(v.left || 0), (v.board || []).length].join("|");
+  const key = [v.state, v.n, me && me.pick, me && me.changed, v.answered, v.players, v.state === "question" ? "" : Math.ceil(v.left || 0), (v.board || []).length].join("|");
   if (!force && key === lastKey) return;
   if (!me && $("#nm")) {          // typing a name: never redraw the box out from under you
     const sub = $("#joinSub"); if (sub) sub.textContent = v.state === "off" || v.state === "lobby" ? "Join now. The game starts when the host taps Start." : "A game is going. Jump in now.";
@@ -118,10 +121,10 @@ function draw(force) {
       ${shown ? `<div class="ans c${v.right}"><small>THE ANSWER</small><b>${L[v.right]} · ${esc(v.answer)}</b></div>
                  ${me.points ? `<div class="result ok">Right! +${me.points}</div>`
                              : `<div class="result bad">${locked ? "Wrong" : "Time's up"}</div>`}` : ""}
-      <div class="choices ${locked || shown ? "done" : ""} ${shown ? "shown" : ""}">
+      <div class="choices ${(locked && me.changed) || shown ? "done" : locked ? "picked" : ""} ${shown ? "shown" : ""}">
       ${v.choices.map((c, i) => `<button class="c${i} ${me.pick === i ? "mine" : ""} ${shown && i === v.right ? "right" : ""}" data-i="${i}"><span class="l">${L[i]}</span>${esc(c)}</button>`).join("")}
       </div>
-      ${locked && !shown ? `<p class="center dim">Locked in. The answer shows when time's up. ${v.answered} of ${v.players} answered.</p>` : ""}
+      ${locked && !shown ? `<p class="center dim">${me.changed ? "Final answer." : "Locked in. You can change it once."} The answer shows when time's up. ${v.answered} of ${v.players} answered.</p>` : ""}
       ${shown ? `<p class="center dim">You're #${me.rank} with ${me.score}</p>` : ""}</div>`;
   } else if (v.state === "break") {
     h = `<div class="card"><div class="cat center">End of round ${v.done_set} of ${v.sets_total}</div>

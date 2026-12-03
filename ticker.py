@@ -3602,12 +3602,15 @@ class TriviaGame:
     def answer(self, pid, choice):
         self.tick()
         with self.lock:
-            if self.state != "question" or pid not in self.players or pid in self.answers:
+            if self.state != "question" or pid not in self.players:
                 return False
             q = self.qs[self.n]
             if not (0 <= int(choice) < len(q["choices"])):
                 return False
-            self.answers[pid] = (int(choice), time.time() - self.t0)
+            old = self.answers.get(pid)
+            if old and (old[2] >= 1 or old[0] == int(choice)):   # one change allowed, then it's final
+                return False
+            self.answers[pid] = (int(choice), time.time() - self.t0, 1 if old else 0)   # speed counts from the last tap
             return True
 
     # ---- the clock ----
@@ -3634,7 +3637,7 @@ class TriviaGame:
 
     def _score(self, at):
         q, self.last = self.qs[self.n], {}
-        for pid, (c, took) in self.answers.items():
+        for pid, (c, took, _) in self.answers.items():
             pts = 0
             if c == q["right"]:
                 pts = 100 + int(100 * max(0.0, 1 - took / self.secs))     # 100 for right, up to 100 more for fast
@@ -3678,7 +3681,8 @@ class TriviaGame:
                 mine_ = self.answers.get(pid)
                 out["me"] = {"name": me["name"], "score": me["score"], "right": me["right"],
                              "rank": next(i for i, r in enumerate(board) if r["pid"] == pid) + 1,
-                             "pick": mine_[0] if mine_ else None, "points": self.last.get(pid)}
+                             "pick": mine_[0] if mine_ else None, "changed": bool(mine_ and mine_[2]),
+                             "points": self.last.get(pid)}
             return out
 
 
