@@ -39,7 +39,7 @@
   .demoOnly { display:none; }
   .row3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
   .row3 .btn { margin:0; padding:11px 4px; font-size:14px; }
-  .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:14px 0; }
+  .tabs { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; margin:14px 0; }
   .tabs button { background:var(--card); color:var(--dim); border:1px solid var(--line);
                  border-radius:10px; padding:11px 2px; font-size:14px; font-weight:600; }
   .tabs button { padding-left:2px; padding-right:2px; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:clip; }
@@ -83,7 +83,7 @@
   #karaQ, #spId { font:inherit; font-size:17px; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
   #karaSearch { border-radius:10px; }
   @keyframes flash { 0% { background:#2ecc71; color:#000; transform:scale(.94); } 100% { background:transparent; transform:scale(1); } }
-  #spNudge button.flash, #spTap.flash, #kegOn button.flash { animation:flash .6s ease-out; }
+  #spNudge button.flash, #spTap.flash, #kegOn button.flash, #scenes button.flash { animation:flash .6s ease-out; }
   .tin { font:inherit; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
   .kegbar { height:22px; border-radius:8px; border:2px solid #444; margin-top:6px; overflow:hidden; }
   .kegbar i { display:block; height:100%; background:#2ecc71; transition:width .3s; }
@@ -112,6 +112,28 @@
   #moreCard details.item > summary input { display:none; }
   #moreCard details.item > summary { margin-top:8px; }
   .chips button .e { margin-right:4px; }
+  .nowhead { display:flex; gap:12px; align-items:center; }
+  .nowico { font-size:40px; line-height:1; }
+  .nowlbl { font-size:12px; letter-spacing:1px; text-transform:uppercase; color:var(--dim); }
+  .nowtxt { font-size:20px; font-weight:700; margin-top:2px; }
+  .nowchips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .nowchips span { background:#ffffff0d; border:1px solid var(--line, #2a2f3a); border-radius:16px; padding:5px 11px; font-size:14px; }
+  .nowchips span.hot { border-color:#ff4b4b; color:#ffb0b0; }
+  .ptiles.scenes { grid-template-columns:repeat(2,1fr); }
+  .ptiles.scenes button { padding:14px 6px 12px; }
+  .ptiles.scenes .ico { filter:none; opacity:1; font-size:34px; }
+  .ptiles.scenes b { font-size:16px; }
+  .ptiles.scenes button.on { border-color:#ffbe00; background:#ffbe0018; }
+  .ptiles.scenes button.on i { color:#ffbe00; }
+  #homeBright .ico { filter:none; opacity:1; }
+  #homeBright button.on { border-color:#3b82f6; background:#3b82f622; }
+  .tgame { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line, #2a2f3a); }
+  .tgame:first-child { border-top:0; }
+  .tgame .tm { flex:1; font-size:17px; font-weight:700; }
+  .tgame .tm small { display:block; font-weight:500; color:var(--dim); font-size:13px; }
+  .tgame .st { font-size:14px; color:var(--dim); text-align:right; }
+  .tgame .st.live { color:#ff5b5b; font-weight:700; }
+  .tgame button { width:auto; padding:6px 10px; font-size:13px; }
   .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
@@ -268,12 +290,51 @@
 <div class="warn" id="warn"></div>
 
 <div class="tabs" id="tabs">
+  <button data-mode="home">🏠 Home</button>
   <button data-mode="scroll">Ticker</button>
   <button data-mode="shows" hidden>Shows</button>
   <button data-mode="game">Trivia</button>
   <button data-mode="sing">Karaoke</button>
   <button data-mode="alerts" hidden>Alerts</button>
   <button data-mode="setup">Setup</button>
+</div>
+
+<div class="card panel" data-panel="home" id="homeNow">
+  <div class="nowhead"><span class="nowico" id="nowIco">📺</span><div><div class="nowlbl">On the ticker right now</div><div class="nowtxt" id="nowTxt">…</div></div></div>
+  <div class="nowchips" id="nowChips"></div>
+</div>
+
+<div class="card panel" data-panel="home">
+  <h2>✨ One tap</h2>
+  <div class="ptiles scenes" id="scenes">
+    <button data-sc="gameday"><span class="ico">🏈</span><b>Game day</b><i>Your teams on top</i></button>
+    <button data-sc="live"><span class="ico">🔴</span><b>Every live game</b><i>Whole screen</i></button>
+    <button data-sc="close"><span class="ico">🔥</span><b>Close games</b><i>Nail-biters on top</i></button>
+    <button data-sc="chill"><span class="ico">🛋️</span><b>Chill</b><i>Scores, weather, extras</i></button>
+    <button data-sc="trivia"><span class="ico">🧠</span><b>Trivia night</b><i>Join screen up</i></button>
+    <button data-sc="karaoke"><span class="ico">🎤</span><b>Karaoke night</b><i>Words follow Spotify</i></button>
+  </div>
+</div>
+
+<div class="card panel" data-panel="home">
+  <h2>⭐ Your teams</h2>
+  <div id="homeTeams"></div>
+</div>
+
+<div class="card panel" data-panel="home">
+  <h2>💬 Put up a message</h2>
+  <div class="chips wrap" id="quickMsgs"><button>GO LIONS!</button><button>HAPPY BIRTHDAY!</button><button>LAST CALL</button><button>CHEERS!</button><button>WELCOME!</button></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><input id="homeMsg" class="tin" maxlength="140" placeholder="Type anything" style="flex:1;min-width:0"><button class="btn" id="homeMsgGo" style="width:auto;padding:0 16px">Show</button></div>
+  <button class="btn ghost" id="homeBack" style="margin-top:8px" hidden>🏈 Back to the games</button>
+</div>
+
+<div class="card panel" data-panel="home">
+  <h2>💡 Brightness</h2>
+  <div class="ptiles" id="homeBright" style="grid-template-columns:repeat(3,1fr)">
+    <button data-b="20"><span class="ico">🌙</span><b>Dim</b></button>
+    <button data-b="60"><span class="ico">🔆</span><b>Normal</b></button>
+    <button data-b="100"><span class="ico">☀️</span><b>Bright</b></button>
+  </div>
 </div>
 
 <div class="card panel" data-panel="scroll">
@@ -893,7 +954,7 @@ function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add
 function render() {
   renderGitHub();
   const showing = ["image", "message", "show"].includes(S.mode) ? "shows" : "scroll";
-  const panel = document.querySelector("#tabs button.picked")?.dataset.mode || showing;
+  const panel = document.querySelector("#tabs button.picked")?.dataset.mode || "home";
   document.querySelectorAll("#tabs button").forEach(b => {
     b.classList.toggle("on", b.dataset.mode === panel);          // the page you're on
     b.classList.toggle("live", b.dataset.mode === showing);      // what's on the ticker right now (little dot)
@@ -3840,6 +3901,110 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const d = $(t === "keg" ? "#kegCard" : "#cdCard"); d.open = true; setTimeout(() => d.scrollIntoView({behavior: "smooth", block: "start"}), 50);
   };
   setInterval(paintTiles, 700);
+})();
+
+// ---- Home: what's on now, one-tap scenes, your teams, quick message, brightness ----
+(() => {
+  let GV = null, KV = null, PV = null;
+  const post = (url, body) => fetch(url, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)}).then(r => r.json());
+  const SCENES = {
+    gameday: {mode: "scroll", pin: "mine", pin_last: "mine", bottom_on: true, sports_on: true, wx_on: true, extra_on: true},
+    live:    {mode: "scroll", pin: "live", pin_last: "live", bottom_on: false},
+    close:   {mode: "scroll", pin: "close", pin_last: "close", bottom_on: true, sports_on: true},
+    chill:   {mode: "scroll", pin: "off", bottom_on: true, sports_on: true, wx_on: true, extra_on: true},
+  };
+  const NAMES = {gameday: "Game day", live: "Every live game", close: "Close games", chill: "Chill"};
+  function activeScene() {
+    if (GV && GV.state && GV.state !== "off") return "trivia";
+    if (KV && KV.on) return "karaoke";
+    for (const [k, v] of Object.entries(SCENES)) {
+      if (Object.entries(v).every(([kk, vv]) => kk === "pin_last" || (S[kk] ?? (kk.endsWith("_on") ? true : undefined)) === vv)) return k;
+    }
+    return null;
+  }
+  function describe() {
+    if (S.mode === "message") return ["💬", `Message: ${S.message || ""}`];
+    if (S.mode === "show" || S.mode === "image") return ["🖼️", "A picture show"];
+    if (GV && GV.state && GV.state !== "off") return ["🧠", GV.state === "lobby" ? "Trivia: waiting for players" : GV.state === "final" ? "Trivia: the champion" : `Trivia: question ${GV.n || 1} of ${GV.total || "?"}`];
+    if (KV && KV.on) return ["🎤", KV.title ? `Karaoke: ${KV.title}` : "Karaoke: waiting for a song"];
+    if (S.mode === "trivia") return ["🧠", "Sports trivia only"];
+    const top = (S.pin || "off") !== "off", bot = S.bottom_on !== false;
+    const topName = {mine: "your teams", live: "live games", close: "close games", picked: "the games you picked"}[S.pin] || "games";
+    if (top && !bot) return ["🔴", `Only ${topName}, full screen`];
+    if (top) return ["🏈", `${topName[0].toUpperCase() + topName.slice(1)} on top, ticker below`];
+    return ["📜", "The ticker, scrolling"];
+  }
+  function paint() {
+    if (!$("#homeNow")) return;
+    const [ico, txt] = describe();
+    $("#nowIco").textContent = ico; $("#nowTxt").textContent = txt;
+    const games = S.games || [];
+    const live = games.filter(g => g.state === "in");
+    const mineLive = live.filter(g => g.mine);
+    const chips = [];
+    for (const g of mineLive) chips.push(`<span class="hot">🔴 ${esc(g.away)} ${g.ascore} – ${esc(g.home)} ${g.hscore} · ${esc((g.detail || "").replace(/ - .*/, ""))}</span>`);
+    if (live.length) chips.push(`<span>🔴 ${live.length} live game${live.length === 1 ? "" : "s"}</span>`);
+    else chips.push(`<span>😴 No games live right now</span>`);
+    if (PV && PV.keg) chips.push(`<span>🍺 ${esc(PV.keg.beer)} ${PV.keg.pct}% left</span>`);
+    if (PV && PV.countdowns && PV.countdowns.length) chips.push(`<span>⏱️ ${esc(PV.countdowns[0].name)}</span>`);
+    if (GV && GV.players) chips.push(`<span>🧠 ${GV.players} in trivia</span>`);
+    if (KV && KV.spotify && KV.spotify.singer) chips.push(`<span>🎤 ${esc(KV.spotify.singer)} is singing</span>`);
+    if (KV && KV.spotify && (KV.spotify.requests || []).length) chips.push(`<span>🙋 ${KV.spotify.requests.length} song${KV.spotify.requests.length === 1 ? "" : "s"} in line</span>`);
+    $("#nowChips").innerHTML = chips.join("");
+    const act = activeScene();
+    document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.sc === act));
+    document.querySelectorAll("#homeBright button").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.b - (S.brightness || 0)) < 15));
+    $("#homeBack").hidden = S.mode !== "message";
+    // your teams: playing now, today, or next up
+    const mine = games.filter(g => g.mine).sort((a, b) => ({in: 0, pre: 1, post: 2}[a.state] - {in: 0, pre: 1, post: 2}[b.state]) || ((a.start || 0) - (b.start || 0)));
+    const held = new Set(S.game_ids || []);
+    $("#homeTeams").innerHTML = mine.length ? mine.slice(0, 6).map(g => {
+      const sc = g.state === "pre" ? `${esc(g.away)} @ ${esc(g.home)}` : `${esc(g.away)} ${g.ascore} – ${esc(g.home)} ${g.hscore}`;
+      const st = g.state === "in" ? "● " + esc((g.detail || "").replace(/ - .*/, "")) : esc((g.detail || "").replace(/ - .*/, ""));
+      const on = (S.pin === "picked" && held.has(g.id));
+      return `<div class="tgame"><div class="tm">${sc}<small>${esc(g.league)}${g.tv ? " · " + esc(g.tv) : ""}</small></div>
+        <div class="st ${g.state === "in" ? "live" : ""}">${st}</div>
+        ${g.state !== "post" ? `<button class="btn ${on ? "" : "ghost"}" data-hold="${g.id}">${on ? "✓ On top" : "Put on top"}</button>` : ""}</div>`;
+    }).join("") : '<p class="hint" style="margin:0">None of your teams play today. Last night\'s scores and standings show on the ticker.</p>';
+  }
+  async function poll() {
+    if (document.hidden || !$("#homeNow") || !$("#homeNow").classList.contains("on")) return;
+    try {
+      [GV, KV, PV] = await Promise.all([fetch("/api/game").then(r => r.json()), fetch("/api/karaoke").then(r => r.json()), fetch("/api/party").then(r => r.json())]);
+    } catch (e) {}
+    paint();
+  }
+  $("#scenes").onclick = async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const sc = b.dataset.sc;
+    b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
+    if (SCENES[sc]) {
+      if (KV && KV.on) await post("/api/karaoke", {action: "stop"});
+      if (GV && GV.state && GV.state !== "off" && !confirm("A trivia game is going. End it?")) return;
+      if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"});
+      save(SCENES[sc], NAMES[sc]);
+    } else if (sc === "trivia") {
+      await post("/api/game", {action: "open"}); toast("Join screen is up: ticker.local/play"); goPanel("game");
+    } else if (sc === "karaoke") {
+      try { await post("/api/karaoke", {action: "spotify_auto", on: true}); await post("/api/karaoke", {action: "spotify_follow", on: true}); } catch (x) {}
+      toast("Karaoke on: play something on Spotify"); goPanel("sing");
+    }
+    setTimeout(poll, 600);
+  };
+  $("#homeTeams").onclick = e => {
+    const b = e.target.closest("button[data-hold]"); if (!b) return;
+    const ids = new Set((S.game_ids || []).filter(i => !i.startsWith("@")));
+    ids.has(b.dataset.hold) ? ids.delete(b.dataset.hold) : ids.add(b.dataset.hold);
+    save({mode: "scroll", pin: "picked", pin_last: "picked", bottom_on: S.bottom_on !== false, game_ids: [...ids]}, ids.has(b.dataset.hold) ? "On top" : "Off the top row");
+  };
+  const showMsg = t => { if (t) save({mode: "message", message: t, color: S.color || "#ffbe00"}, "Message is up"); };
+  $("#quickMsgs").onclick = e => { const b = e.target.closest("button"); if (b) showMsg(b.textContent); };
+  $("#homeMsgGo").onclick = () => showMsg($("#homeMsg").value.trim());
+  $("#homeMsg").onkeydown = e => { if (e.key === "Enter") showMsg($("#homeMsg").value.trim()); };
+  $("#homeBack").onclick = () => save({mode: "scroll"}, "Back to the games");
+  $("#homeBright").onclick = e => { const b = e.target.closest("button"); if (b) save({brightness: +b.dataset.b}, `Brightness ${b.dataset.b}%`); };
+  setInterval(() => { try { paint(); } catch (e) {} }, 1000);
+  setInterval(poll, 3000); poll();
 })();
 
 // GitHub Pages lets phones keep an old copy of this page for a while (longer as a home-screen app).
