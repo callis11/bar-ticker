@@ -47,13 +47,41 @@
   .row.me { color:var(--gold); font-weight:700; }
   .names { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:12px; }
   .names span { background:#0b0d12; border:1px solid var(--line); border-radius:14px; padding:4px 10px; font-size:15px; }
+  .sw { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:-4px 0 14px; }
+  .sw button { font:inherit; font-weight:700; padding:10px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--dim); }
+  .sw button.on { background:var(--gold); color:#000; border-color:var(--gold); }
+  .song { display:flex; gap:10px; align-items:center; width:100%; text-align:left; font:inherit; color:#fff; background:#0b0d12;
+          border:1px solid var(--line); border-radius:12px; padding:8px; margin-top:8px; }
+  .song img { width:44px; height:44px; border-radius:6px; flex:none; background:#222; }
+  .song b { display:block; font-size:16px; } .song small { color:var(--dim); font-size:14px; }
   .crown { font-size:54px; text-align:center; }
   a.change { color:var(--dim); font-size:14px; }
 </style>
 </head>
 <body>
-<div class="top"><h1>BAR <b>TRIVIA</b></h1><div class="pill" id="me" hidden></div></div>
+<div class="top"><h1>BAR <b id="ttl">TRIVIA</b></h1><div class="pill" id="me" hidden></div></div>
+<div class="sw" id="sw"><button data-v="trivia">Trivia</button><button data-v="sing">Karaoke</button></div>
 <div id="app"><div class="card center dim">Loading…</div></div>
+<div id="sing" hidden>
+  <div class="card" id="sgName" hidden>
+    <div class="big">What's your name?</div>
+    <p class="dim center" style="margin-top:0">So everyone knows who's up.</p>
+    <input id="sgNm" maxlength="14" autocomplete="nickname" placeholder="Name">
+    <button class="go" id="sgSave">Next</button>
+  </div>
+  <div id="sgMain" hidden>
+    <div class="card" id="sgNow" style="margin-bottom:12px"></div>
+    <div class="card">
+      <div class="cat">Pick your song</div>
+      <div style="display:flex;gap:8px;margin-top:8px"><input id="sgQ" placeholder="Song or artist" enterkeyhint="search" style="font-size:18px;text-align:left"><button class="go" id="sgFind" style="width:auto;margin:0;padding:0 18px">Find</button></div>
+      <div id="sgRes"></div>
+      <p class="dim center" id="sgMsg" style="margin:10px 0 0"></p>
+    </div>
+    <div class="card" style="margin-top:12px"><div class="cat">Up next</div><div id="sgLine"></div>
+      <p style="margin:10px 0 0" class="center"><a class="change" href="#" id="sgChg">Change name</a></p></div>
+  </div>
+  <div class="card center" id="sgOff" hidden><div class="big">Karaoke isn't set up yet</div><p class="dim">The ticker's owner connects Spotify on the Karaoke tab first.</p></div>
+</div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -150,6 +178,7 @@ async function poll() {
       if (r.pid) { pid = r.pid; try { localStorage.setItem("trivia_pid", pid); } catch (e) {} return; }
     }
     if (busy) return;
+    if (typeof view !== "undefined" && view === "sing" && (v.state === "go" || v.state === "question") && V && V.state !== v.state) setView("trivia");
     V = v;
     if (v.state === "question") deadline = Date.now() + v.left * 1000;
     draw();
@@ -165,6 +194,63 @@ setInterval(() => {
   const bar = $("#cdBar"); if (bar) bar.style.width = (100 * left / V.secs) + "%";
 }, 200);
 poll(); setInterval(poll, 1000);
+
+// ---- Karaoke: pick a song, it goes in line on the bar's Spotify, the words come up on the ticker ----
+let view = "trivia", SG = null;
+try { view = localStorage.getItem("play_view") || "trivia"; } catch (e) {}
+function setView(v) {
+  view = v; try { localStorage.setItem("play_view", v); } catch (e) {}
+  document.querySelectorAll("#sw button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  $("#app").hidden = v !== "trivia"; $("#sing").hidden = v !== "sing";
+  $("#ttl").textContent = v === "sing" ? "KARAOKE" : "TRIVIA";
+  if (v === "sing") { singPaint(); singPoll(); }
+}
+$("#sw").onclick = e => { const b = e.target.closest("button"); if (b) setView(b.dataset.v); };
+const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+function singPaint() {
+  const named = !!name;
+  $("#sgName").hidden = named; $("#sgMain").hidden = !named || (SG && !SG.ok); $("#sgOff").hidden = !(SG && !SG.ok);
+  if (!named || !SG) return;
+  const n = SG.now;
+  $("#sgNow").innerHTML = n ? `<div class="cat">Now playing</div><div style="font-size:19px;font-weight:700;margin-top:4px">${esc(n.track)}</div>
+      <div class="dim">${esc(n.artist)}${SG.singer ? ` · <b style="color:var(--gold)">${esc(SG.singer)}</b> is singing` : ""}</div>`
+    : `<div class="cat">Now playing</div><div class="dim" style="margin-top:4px">Nothing yet. Pick a song!</div>`;
+  const line = SG.requests || [];
+  $("#sgLine").innerHTML = line.length ? line.map((r, i) =>
+    `<div class="row ${r.who.toLowerCase() === name.toLowerCase() ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}</span><span>${esc(r.who)}</span></div>`).join("")
+    : '<p class="dim" style="margin:8px 0 0">Nobody in line. You could be first.</p>';
+}
+async function singPoll() {
+  if (view !== "sing") return;
+  try { SG = await (await fetch("/api/songs")).json(); singPaint(); } catch (e) {}
+}
+setInterval(singPoll, 3000);
+$("#sgSave").onclick = () => { const n = $("#sgNm").value.trim(); if (!n) return;
+  name = n; try { localStorage.setItem("trivia_name", n); } catch (e) {} singPaint(); };
+$("#sgNm").onkeydown = e => { if (e.key === "Enter") $("#sgSave").onclick(); };
+$("#sgChg").onclick = e => { e.preventDefault(); name = ""; $("#sgNm").value = ""; singPaint(); };
+async function singFind() {
+  const q = $("#sgQ").value.trim(); if (!q) return;
+  $("#sgRes").innerHTML = '<p class="dim">Looking…</p>'; $("#sgMsg").textContent = "";
+  const r = await (await fetch("/api/songs?q=" + encodeURIComponent(q))).json();
+  if (r.error) { $("#sgRes").innerHTML = ""; $("#sgMsg").textContent = r.error; return; }
+  $("#sgRes").innerHTML = r.results.map((s, i) => `<button class="song" data-i="${i}">${s.art ? `<img src="${esc(s.art)}" alt="">` : "<img alt=''>"}
+      <span><b>${esc(s.track)}</b><small>${esc(s.artist)} · ${fmt(s.secs)}</small></span></button>`).join("") || '<p class="dim">No songs found.</p>';
+  $("#sgRes").onclick = async e => {
+    const b = e.target.closest(".song"); if (!b) return;
+    const s = r.results[+b.dataset.i];
+    if (!confirm(`Sing "${s.track}" by ${s.artist}?`)) return;
+    const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({who: name, uri: s.uri, track: s.track, artist: s.artist})})).json();
+    if (a.error) { $("#sgMsg").textContent = a.error; return; }
+    $("#sgRes").innerHTML = ""; $("#sgQ").value = "";
+    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> The words show on the ticker when your song comes on.`;
+    singPoll();
+  };
+}
+$("#sgFind").onclick = singFind;
+$("#sgQ").onkeydown = e => { if (e.key === "Enter") singFind(); };
+setView(view);
 </script>
 </body>
 </html>

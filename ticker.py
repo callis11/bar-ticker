@@ -3892,6 +3892,8 @@ def karaoke_frame():
         img = Image.new("RGB", (W, ROWS))
         d = ImageDraw.Draw(img)
         head = f"♪  {k.title.upper()}  ·  {k.artist.upper()}"
+        if SPOTIFY.follow and SPOTIFY.singer:
+            head = f"♪  {SPOTIFY.singer.upper()} IS SINGING  ·  {k.title.upper()}  ·  {k.artist.upper()}"
         d.text((W // 2, 7), head, font=font(fit_size(head, W - 10, 12, lo=9)), fill=(150, 150, 150), anchor="mm")
         if not lines and k.title:
             f, ln = wrap_fit("No words found for this one", W - 16, 30, start=24)
@@ -3957,7 +3959,8 @@ def mask_text(layer, mask):
 
 SPOTIFY_FILE = os.path.join(HERE, "spotify.json")          # client id + refresh token (kept out of git)
 SPOTIFY_RETURN = "https://callis11.github.io/bar-ticker/spotify.html"
-SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state"
+SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state user-modify-playback-state"
+REQUESTS_EACH = 2        # songs one person can have waiting in the queue
 
 
 class Spotify:
@@ -3968,6 +3971,8 @@ class Spotify:
             self.cfg = {}
         self.token, self.token_until, self.pending = None, 0, {}
         self.follow, self.now, self.err = False, None, ""
+        self.requests, self.singer = [], None
+        self.peek_until = 0                              # someone has the request page open: keep "now playing" fresh             # [{who, track, artist, uri, id, at}], who's singing now
 
     def save(self):
         tmp = SPOTIFY_FILE + ".tmp"
@@ -3976,6 +3981,8 @@ class Spotify:
 
     def status(self):
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
+                "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
+                "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.requests], "singer": self.singer,
                 "follow": self.follow, "now": self.now, "error": self.err, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
@@ -3997,8 +4004,10 @@ class Spotify:
         with urllib.request.urlopen(req, timeout=12) as r:
             j = json.loads(r.read())
         self.token, self.token_until = j["access_token"], time.time() + int(j.get("expires_in", 3600)) - 60
-        if j.get("refresh_token"):
-            self.cfg["refresh"] = j["refresh_token"]
+        if j.get("refresh_token") or j.get("scope"):
+            self.cfg["refresh"] = j.get("refresh_token") or self.cfg.get("refresh")
+            if j.get("scope"):
+                self.cfg["scope"] = j["scope"]
             self.save()
 
     def callback(self, code, state):
@@ -4013,6 +4022,52 @@ class Spotify:
     def disconnect(self):
         self.cfg.pop("refresh", None); self.save()
         self.token, self.follow, self.now = None, False, None
+
+    def api(self, method, path, params=None):
+        """Call Spotify's Web API as you. Returns the JSON (or {}), raises ValueError with a plain-English reason."""
+        if not self.cfg.get("refresh"):
+            raise ValueError("Spotify isn't connected")
+        if not self.token or time.time() > self.token_until:
+            self._token_call({"grant_type": "refresh_token", "refresh_token": self.cfg["refresh"], "client_id": self.cfg.get("client_id", "")})
+        url = "https://api.spotify.com/v1" + path + ("?" + urllib.parse.urlencode(params) if params else "")
+        req = urllib.request.Request(url, method=method, data=b"" if method in ("POST", "PUT") else None,
+                                     headers={"Authorization": "Bearer " + self.token})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                body = r.read()
+                return json.loads(body) if body.strip() else {}
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                raise ValueError("Nothing's playing on the bar's Spotify. Start some music first.")
+            if e.code == 403:
+                raise ValueError("Spotify said no (reconnect Spotify on the Karaoke tab, and it needs Premium)")
+            raise ValueError(f"Spotify error {e.code}")
+
+    def search(self, q):
+        j = self.api("GET", "/search", {"q": q, "type": "track", "limit": 10})
+        return [{"uri": t["uri"], "id": t["id"], "track": t["name"], "artist": ", ".join(a["name"] for a in t.get("artists", [])),
+                 "secs": int(t.get("duration_ms", 0) / 1000),
+                 "art": ((t.get("album") or {}).get("images") or [{}])[-1].get("url", "")}
+                for t in (j.get("tracks") or {}).get("items", [])]
+
+    def request(self, who, uri, track, artist):
+        who = " ".join(str(who or "").split())[:14]
+        if not who:
+            raise ValueError("Put your name in first")
+        if not str(uri).startswith("spotify:track:"):
+            raise ValueError("Pick a song from the list")
+        mine_ = [r for r in self.requests if r["who"].lower() == who.lower()]
+        if len(mine_) >= REQUESTS_EACH:
+            raise ValueError(f"You've got {REQUESTS_EACH} songs waiting. Sing those first!")
+        if any(r["uri"] == uri for r in self.requests):
+            raise ValueError("That one's already in line")
+        self.api("POST", "/me/player/queue", {"uri": uri})
+        self.requests.append({"who": who, "uri": uri, "id": uri.split(":")[-1], "track": str(track)[:80],
+                              "artist": str(artist)[:80], "at": time.time()})
+        self.follow = True                               # the words come up when it plays
+
+    def skip(self):
+        self.api("POST", "/me/player/next")
 
     def playing(self):
         """(track, artist, album, secs, position, is_playing) for what's on Spotify now, or None."""
@@ -4059,7 +4114,15 @@ def spotify_loop():
     while True:
         if not SPOTIFY.follow:
             last_id = None
-            time.sleep(1)
+            if time.time() < SPOTIFY.peek_until:          # just for the request page's "Now playing"
+                try:
+                    p = SPOTIFY.playing()
+                    SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
+                except Exception:
+                    pass
+                time.sleep(3)
+            else:
+                time.sleep(1)
             continue
         try:
             p = SPOTIFY.playing()
@@ -4071,6 +4134,11 @@ def spotify_loop():
         SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
         if p and p["id"] != last_id:
             last_id = p["id"]
+            hit = next((r for r in SPOTIFY.requests if r["id"] == p["id"]), None)
+            SPOTIFY.singer = hit["who"] if hit else None
+            if hit:                                        # it's up: off the waiting list
+                SPOTIFY.requests = [r for r in SPOTIFY.requests if r is not hit]
+            SPOTIFY.requests = [r for r in SPOTIFY.requests if time.time() - r["at"] < 3 * 3600]
             try:
                 r = lrclib_match(p["track"], p["artist"], p["album"], p["secs"])
             except Exception:
@@ -4296,6 +4364,17 @@ def make_handler(ctl, feed):
                 except Exception as e:
                     SPOTIFY.err, msg = "Spotify login: " + str(e)[:80], "spotify=fail"
                 self.send_response(302); self.send_header("Location", "/?" + msg); self.end_headers()
+            elif path == "/api/songs":                   # song requests: search Spotify / see the line
+                q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
+                if q.get("q"):
+                    try:
+                        return self.send(200, {"results": SPOTIFY.search(urllib.parse.unquote_plus(q["q"]))})
+                    except Exception as e:
+                        return self.send(400, {"error": str(e)})
+                SPOTIFY.peek_until = time.time() + 30
+                st = SPOTIFY.status()
+                self.send(200, {"ok": st["connected"] and st["can_queue"], "requests": st["requests"],
+                                "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH})
             elif path == "/api/karaoke":
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
                 if q.get("q"):
@@ -4419,6 +4498,17 @@ def make_handler(ctl, feed):
             try:
                 if path == "/api/state":
                     ctl.update(json.loads(body or b"{}"))
+                elif path == "/api/songs":                   # add a request to the bar's Spotify queue / skip
+                    j = json.loads(body or b"{}")
+                    try:
+                        if j.get("action") == "skip":
+                            SPOTIFY.skip()
+                        else:
+                            SPOTIFY.request(j.get("who"), j.get("uri"), j.get("track", ""), j.get("artist", ""))
+                    except ValueError as e:
+                        return self.send(400, {"error": str(e)})
+                    ctl.update({})
+                    return self.send(200, {"ok": True, "requests": SPOTIFY.status()["requests"]})
                 elif path == "/api/karaoke":                 # load a song / go / pause / resume / nudge / stop
                     j = json.loads(body or b"{}")
                     if j.get("action") == "spotify_login":
