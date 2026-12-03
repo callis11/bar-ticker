@@ -3844,6 +3844,8 @@ class Karaoke:
         self.on, self.lines, self.title, self.artist, self.secs = False, [], "", "", 0
         self.t0, self.paused, self.err = None, None, ""
         self.offset = getattr(self, "offset", 0.0)
+        self.start_delay = getattr(self, "start_delay", 5.0)    # seconds to hold the words at a new song
+        self.hold, self._song_at, self._last_pos, self._last_at = 0.0, time.time(), None, 0.0
 
     def load(self, song_id):
         self.load_record(lrclib_get(f"/get/{int(song_id)}"))
@@ -3851,6 +3853,7 @@ class Karaoke:
     def load_record(self, r, track="", artist="", secs=0):
         """Words from an LRCLIB record (None = no words found for this song)."""
         r = r or {}
+        new_song = bool(track or r)
         lines = parse_lrc(r.get("syncedLyrics"))
         if not lines:                                    # no timing: spread the plain words evenly over the song
             plain = [ln.strip() for ln in (r.get("plainLyrics") or "").splitlines() if ln.strip()]
@@ -3862,6 +3865,8 @@ class Karaoke:
             self.title = r.get("trackName") or track
             self.artist = r.get("artistName") or artist
             self.secs = int(r.get("duration") or secs or 0)
+            if new_song:
+                self.hold, self._song_at = float(self.start_delay), time.time()
 
     def sync(self, pos, playing):
         """Spotify says we're `pos` seconds in: line the words up (small drift is left alone so they don't jitter)."""
@@ -3870,7 +3875,15 @@ class Karaoke:
             if pos is None:
                 self.paused = self.paused or now
                 return
-            want = now - pos - self.offset
+            # new song: speakers/TVs often start the sound a few seconds after Spotify starts its clock, then
+            # Spotify corrects itself (its position jumps back). Hold the words back until that happens.
+            exp = self._last_pos + (now - self._last_at) if self._last_pos is not None and not self.paused else None
+            if self.hold and exp is not None and pos < exp - 1.5:
+                self.hold = 0.0                           # Spotify caught up with the real sound: no more holding
+            if self.hold and now - self._song_at > 45:
+                self.hold = 0.0                           # never corrected: stop holding (Early/Late still work)
+            self._last_pos, self._last_at = pos, now
+            want = now - pos - self.offset + self.hold
             if self.t0 is None or abs(want - self.t0) > 0.35 or self.paused:
                 self.t0 = want
             self.paused = None if playing else (self.paused or now)
@@ -3904,7 +3917,7 @@ class Karaoke:
                     "started": self.t0 is not None, "paused": self.paused is not None, "pos": p,
                     "line": (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[i][1] if i is not None and i >= 0 else ""),
                     "lines": len(self.lines),
-                    "offset": round(self.offset, 2),
+                    "offset": round(self.offset, 2), "start_delay": self.start_delay, "holding": round(self.hold, 1),
                     "spotify": SPOTIFY.status()}
 
     def index(self, p):
@@ -4192,6 +4205,7 @@ class Spotify:
 
 
 SPOTIFY = Spotify()
+KARAOKE.start_delay = float(SPOTIFY.cfg.get("start_delay", 5))
 
 
 def lrclib_match(track, artist, album, secs):
@@ -4280,6 +4294,9 @@ def spotify_loop():
             KARAOKE.sync(p["pos"] + (time.time() - p["at"]), p["playing"])
         elif KARAOKE.on and KARAOKE.title:
             KARAOKE.sync(None, False)
+        if KARAOKE.hold:                                   # watching for Spotify's catch-up at the start of a song
+            time.sleep(1)
+            continue
         time.sleep(2)
 
 
@@ -4647,6 +4664,10 @@ def make_handler(ctl, feed):
                     j = json.loads(body or b"{}")
                     if j.get("action") == "spotify_login":
                         return self.send(200, {"url": SPOTIFY.login_url(j.get("client_id", ""), j.get("home", "http://ticker.local"))})
+                    if j.get("action") == "start_delay":
+                        KARAOKE.start_delay = SPOTIFY.cfg["start_delay"] = max(0.0, min(10.0, float(j.get("secs", 5))))
+                        SPOTIFY.save()
+                        return self.send(200, KARAOKE.view())
                     if j.get("action") == "clean":
                         SPOTIFY.cfg["clean"] = bool(j.get("on")); SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
