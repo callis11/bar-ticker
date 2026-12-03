@@ -39,7 +39,7 @@
   .demoOnly { display:none; }
   .row3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
   .row3 .btn { margin:0; padding:11px 4px; font-size:14px; }
-  .tabs { display:grid; grid-template-columns:repeat(6,1fr); gap:4px; margin:14px 0; }
+  .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:14px 0; }
   .tabs button { background:var(--card); color:var(--dim); border:1px solid var(--line);
                  border-radius:10px; padding:11px 2px; font-size:14px; font-weight:600; }
   .tabs button { padding-left:2px; padding-right:2px; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:clip; }
@@ -89,6 +89,23 @@
   .kegbar i { display:block; height:100%; background:#2ecc71; transition:width .3s; }
   .hornrow { border-top:1px solid var(--line); padding:8px 0; }
   .hornrow .res button { display:block; width:100%; text-align:left; margin-top:6px; }
+  .tabs button[hidden] { display:none; }
+  a.gotoSetup { color:var(--gold, #ffbe00); font-weight:600; }
+  .back { width:auto !important; padding:8px 14px !important; }
+  .goto { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; margin-top:8px; }
+  #topGames .game { padding:8px 10px; }
+  .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .tiles button { background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:14px; color:inherit; font:inherit;
+                  padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center; gap:3px; }
+  .tiles .ico { font-size:30px; line-height:1.1; filter:grayscale(1); opacity:.55; }
+  .tiles b { font-size:14px; }
+  .tiles i { font-style:normal; font-size:11px; font-weight:700; letter-spacing:.5px; color:var(--dim); }
+  .tiles button.on { border-color:#2ecc71; background:#2ecc7118; }
+  .tiles button.on .ico { filter:none; opacity:1; }
+  .tiles button.on i { color:#2ecc71; }
+  #moreCard details.item > summary input { display:none; }
+  #moreCard details.item > summary { margin-top:8px; }
+  .chips button .e { margin-right:4px; }
   .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
@@ -246,10 +263,10 @@
 
 <div class="tabs" id="tabs">
   <button data-mode="scroll">Ticker</button>
-  <button data-mode="shows">Shows</button>
+  <button data-mode="shows" hidden>Shows</button>
   <button data-mode="game">Trivia</button>
   <button data-mode="sing">Karaoke</button>
-  <button data-mode="alerts">Alerts</button>
+  <button data-mode="alerts" hidden>Alerts</button>
   <button data-mode="setup">Setup</button>
 </div>
 
@@ -266,12 +283,14 @@
       <button data-pin="mine">My teams</button><button data-pin="live">Live</button><button data-pin="close">Close</button><button data-pin="picked">Ones I pick</button>
     </div>
     <p class="hint" id="pinHint" style="margin:0"></p>
+    <div id="topPick" hidden><div id="topGames"></div><button class="btn ghost" id="topClear" style="margin-top:6px" hidden>Clear picks</button></div>
   </div>
 </div>
 
 <div class="card panel" data-panel="scroll" id="scrollCard">
-  <h2>What scrolls by</h2>
+  <h2>Games</h2>
   <p class="hint" id="layoutHint" style="margin:0 0 4px"></p>
+  <p class="hint" style="margin:0 0 4px">Weather, stocks, the keg and the rest are switched on and off in <a href="#" class="gotoSetup">Setup</a>.</p>
     <div id="bottomBox">
       <details class="sec item" id="secGames" data-sec="secGames"><summary><span>Scores</span><span class="sumR"><input type="checkbox" id="showSports"></span></summary>
 
@@ -306,105 +325,10 @@
   <p class="hint" style="margin:0">For games that haven't started. Switch off for scores only.</p>
   </div>
       </details>
-      <details class="sec item" id="secPl" data-sec="secPl"><summary><span>ParlayLabs</span><span class="sumR"><input type="checkbox" id="showPl"></span></summary>
-
-  <div style="display:none"><input type="checkbox" id="plOn"></div>
-  <div id="plBox">
-  <div class="chips wrap" id="plParts">
-    <button data-p="record">Record</button><button data-p="parlays">Top parlays</button><button data-p="props">Top overs</button>
-  </div>
-  <div class="seg" id="plCount"><span class="segLabel">How many</span>
-    <button data-n="3">Top 3</button><button data-n="5">Top 5</button><button data-n="8">Top 8</button></div>
-  <div class="chips wrap" id="plSports"></div>
-  <div class="chips wrap" id="propTypes"></div>
-  <div class="styleBlock" data-kind="pl"></div>
-  <p class="hint" style="margin:0 0 4px">From your ParlayLabs site, mixed in with the games: your record, this week's featured parlays with what $10 pays, and the best player overs with how often each player has hit it lately.</p>
-  </div>
-  
-      </details>
-      <details class="sec item" id="secStocks" data-sec="secStocks"><summary><span>Stocks</span><span class="sumR"><input type="checkbox" id="showStocks"></span></summary>
-
-  <div style="display:none"><input type="checkbox" id="stocksOn"></div>
-  <div id="stocksBox">
-  <p class="hint" style="margin:0 0 6px">What to show (tap any mix)</p>
-  <div class="chips wrap" id="stockSets"><button data-s="big">The big ones</button><button data-s="mine">My stocks</button><button data-s="movers">Top movers</button><button data-s="penny">Penny stocks</button><button data-s="crypto">Crypto</button></div>
-  <p class="hint" id="stockSetHint" style="margin:0 0 10px"></p>
-  <div id="stockMineBox">
-  <p class="hint" style="margin:0 0 6px">My stocks</p>
-  <div class="chips wrap" id="stockChips"></div>
-  <div style="display:flex;gap:8px;margin-bottom:8px">
-    <input type="text" id="stockAdd" maxlength="12" placeholder="Add a symbol: AAPL, BRK-B, ^DJI" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
-    <button class="btn" id="stockAddBtn" style="width:auto;margin:0;padding:0 20px">Add</button>
-  </div>
-  <div class="chips wrap" id="stockIdx" style="margin-bottom:4px"></div>
-  </div>
-  <div id="cryptoBox">
-  <p class="hint" style="margin:0 0 6px">Crypto</p>
-  <div class="chips wrap" id="cryptoChips"></div>
-  <div style="display:flex;gap:8px;margin-bottom:8px">
-    <input type="text" id="cryptoAdd" maxlength="10" placeholder="Add a coin: BTC, ETH, DOGE" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
-    <button class="btn" id="cryptoAddBtn" style="width:auto;margin:0;padding:0 20px">Add</button>
-  </div>
-  <div class="chips wrap" id="cryptoQuick" style="margin-bottom:4px"></div>
-  </div>
-  <div class="styleBlock" data-kind="stock"></div>
-  <p class="hint" id="stockHint" style="margin:0 0 4px"></p>
-  <div class="switch" style="margin:12px 0 10px"><span style="font-weight:600">Big move alerts</span><input type="checkbox" id="stockAlOn"></div>
-  <div id="stockAlBox">
-    <div class="seg" id="stockAlPct"><span class="segLabel">Flash at</span><button data-v="2">±2%</button><button data-v="3">±3%</button><button data-v="5">±5%</button></div>
-    <button class="btn ghost" id="stockAlTest" style="margin:0 0 6px">Test it on the ticker</button>
-    <p class="hint" style="margin:0 0 4px">Takes over the ticker when one of your symbols is up or down that much on the day while the market is open. Once per symbol, per direction, per day.</p>
-  </div>
-  </div>
-  
-      </details>
-      <details class="sec item" id="secWx" data-sec="secWx"><summary><span>Weather</span><span class="sumR"><input type="checkbox" id="showWx"></span></summary>
-
-  <div style="display:none"><input type="checkbox" id="wxOn"></div>
-  <div id="wxBox">
-  <p class="hint" style="margin:0 0 6px">Where (up to 4 places)</p>
-  <div class="chips wrap" id="wxPlaces"></div>
-  <div style="display:flex;gap:8px;margin-bottom:10px">
-    <input type="text" id="wxPlace" maxlength="60" placeholder="Add a town, State or ZIP code" autocomplete="off" spellcheck="false">
-    <button class="btn" id="wxSet" style="width:auto;margin:0;padding:0 20px">Add</button>
-  </div>
-  <div class="chips wrap" id="wxParts"><button data-p="now">Right now</button><button data-p="forecast">Forecast</button></div>
-  <div class="seg" id="wxDays"><span class="segLabel">Forecast</span><button data-v="3">3 days</button><button data-v="5">5 days</button></div>
-  <div class="styleBlock" data-kind="wx"></div>
-  <p class="hint" id="wxHint" style="margin:0 0 4px"></p>
-  <div class="switch" style="margin:12px 0 10px"><span style="font-weight:600">Severe weather alerts</span><input type="checkbox" id="wxAlOn"></div>
-  <div id="wxAlBox">
-    <div class="seg" id="wxAlLevel"><button data-v="warnings">Warnings only</button><button data-v="watches">Warnings + watches</button></div>
-    <button class="btn ghost" id="wxAlTest" style="margin:0 0 6px">Test it on the ticker</button>
-    <p class="hint" id="wxAlHint" style="margin:0 0 4px"></p>
-  </div>
-  </div>
-  
-      </details>
-      <details class="sec item" id="secExtras" data-sec="secExtras"><summary><span>Extras <small class="dim">(trivia, last night…)</small></span><span class="sumR"><input type="checkbox" id="showExtras"></span></summary>
-
-  <div style="display:none"><input type="checkbox" id="extraOn"></div>
-  <div id="extraBox">
-    <div class="chips wrap" id="extraPick"><button data-x="trivia">Trivia</button><button data-x="lastnight">Last night</button><button data-x="standings">Standings</button><button data-x="countdown">Countdown</button><button data-x="leaders">Stat leaders</button></div>
-    <div class="seg" id="extraStyle"><span class="segLabel">Style</span><button data-v="cut">Cut</button><button data-v="fade">Fade</button><button data-v="flash">Flash</button><button data-v="slide">Slide up</button><button data-v="push">Slide left</button></div>
-    <div class="seg" id="extraEvery"><span class="segLabel">Comes up</span><button data-v="-1">Each lap</button><button data-v="2">2 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
-    <div class="seg" id="triviaSecs"><span class="segLabel">Trivia</span><button data-v="8">8 s</button><button data-v="12">12 s</button><button data-v="20">20 s</button></div>
-    <p class="hint" style="margin:6px 0 4px">Trivia categories</p>
-    <div class="chips wrap" id="triviaCats"></div>
-    <button class="btn" id="triviaOnly" style="margin:8px 0 4px">Trivia only</button>
-    <p class="hint" id="extraHint" style="margin:4px 0 8px"></p>
-  </div>
-  <div class="switch" style="margin:6px 0 4px"><span>Line move alerts <small class="dim">(spread moves 1.5+ or total 2+)</small></span><input type="checkbox" id="lineAl"></div>
-  <div class="switch" style="margin:6px 0 10px"><span>Win probability bar <small class="dim">(under full-screen live games)</small></span><input type="checkbox" id="wpBar"></div>
-  <h2 class="sect">Scheduled messages</h2>
-  <div id="schedList"></div>
-  <input type="text" id="schedText" maxlength="80" placeholder="Happy hour 4-6!  ·  Happy birthday Mike!" autocomplete="off">
-  <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><span class="dim">From</span><input type="time" id="schedStart" value="16:00" style="width:auto"><span class="dim">to</span><input type="time" id="schedEnd" value="18:00" style="width:auto"><input type="color" id="schedColor" value="#ffbe00" style="width:44px;padding:0;height:36px"></div>
-  <div class="chips wrap" id="schedDays"></div>
-  <button class="btn" id="schedAdd">Add message</button>
-  <p class="hint" style="margin:6px 0 10px">Shows at the front of the crawl on the days and times you pick, then goes away by itself.</p>
-  
-      </details>
+      
+      
+      
+      
     </div>
   <div class="hint" id="showHint" hidden></div>
 </div>
@@ -413,16 +337,21 @@
   <h2>Trivia game</h2>
   <p class="hint" style="margin:0 0 10px">Everyone plays on their phone at <b>ticker.local/play</b>. Questions show on the ticker; fastest right answer scores most.</p>
   <div id="gameSetup">
-    <div class="switch" style="margin:0 0 6px"><span style="font-weight:600">Name that tune <small class="dim">(Spotify plays a song, pick the title)</small></span><input type="checkbox" id="gameTune"></div>
+    <div class="tiles" id="gameType" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
+      <button data-gt="reg"><span class="ico">🧠</span><b>Trivia</b><i>Grown-ups</i></button>
+      <button data-gt="kids"><span class="ico">🧒</span><b>Kids</b><i>Easy &amp; clean</i></button>
+      <button data-gt="tune"><span class="ico">🎵</span><b>Name that tune</b><i>Spotify</i></button>
+    </div>
+    <div hidden><input type="checkbox" id="gameTune"></div>
     <div id="gameTuneBox" hidden>
       <div class="chips wrap" id="gameDecades"><button data-d="60s">60s</button><button data-d="70s">70s</button><button data-d="80s">80s</button><button data-d="90s">90s</button><button data-d="2000s">2000s</button><button data-d="2010s">2010s</button><button data-d="now">Now</button></div>
       <p class="hint" style="margin:0 0 8px">None picked = all of them. The songs play on whatever your Spotify is playing on.</p>
     </div>
-    <div class="switch" style="margin:0 0 10px" id="gameKidsRow"><span style="font-weight:600">Kids game <small class="dim">(easy, kid-friendly questions only)</small></span><input type="checkbox" id="gameKids"></div>
+    <div hidden id="gameKidsRow"><input type="checkbox" id="gameKids"></div>
     <div id="gameGrown">
     <div class="seg" id="gameLevel"><span class="segLabel">Difficulty</span><button data-lv="easy">Easy</button><button data-lv="medium">Medium</button><button data-lv="hard">Hard</button><button data-lv="mix">Mix</button></div>
     <div class="lbl">Questions about <small class="dim">(none picked = mix of all)</small></div>
-    <div class="chips wrap" id="gameKinds"><button data-k="SPORTS">Sports</button><button data-k="US HISTORY">US history</button><button data-k="WORLD HISTORY">World history</button><button data-k="POP CULTURE">Pop culture</button><button data-k="MOVIES">Movies</button><button data-k="MUSIC">Music</button><button data-k="TV">TV</button><button data-k="GEOGRAPHY">Geography</button><button data-k="SCIENCE">Science</button><button data-k="MICHIGAN">Michigan</button><button data-k="FOOD & DRINK">Food &amp; drink</button></div>
+    <div class="chips wrap" id="gameKinds"><button data-k="SPORTS"><span class="e">🏈</span>Sports</button><button data-k="US HISTORY"><span class="e">🇺🇸</span>US history</button><button data-k="WORLD HISTORY"><span class="e">🌍</span>World history</button><button data-k="POP CULTURE"><span class="e">⭐</span>Pop culture</button><button data-k="MOVIES"><span class="e">🎬</span>Movies</button><button data-k="MUSIC"><span class="e">🎸</span>Music</button><button data-k="TV"><span class="e">📺</span>TV</button><button data-k="GEOGRAPHY"><span class="e">🗺️</span>Geography</button><button data-k="SCIENCE"><span class="e">🔬</span>Science</button><button data-k="MICHIGAN"><span class="e">🖐️</span>Michigan</button><button data-k="FOOD & DRINK"><span class="e">🍔</span>Food &amp; drink</button></div>
     </div>
     <div class="seg" id="gameSets"><span class="segLabel">Rounds</span><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div>
     <div class="seg" id="gameRounds"><span class="segLabel">Questions each</span><button data-r="5">5</button><button data-r="10">10</button><button data-r="15">15</button><button data-r="20">20</button></div>
@@ -487,31 +416,6 @@
 </div>
 
 
-<div class="card panel" data-panel="scroll" id="kegCard">
-  <h2>Keg</h2>
-  <div id="kegNone">
-    <p class="hint" style="margin:0 0 8px">Tap a button each time you pour, and the ticker shows how much is left (and warns you when it's almost kicked).</p>
-    <div class="seg" id="kegSize"><span class="segLabel">Size</span><button data-k="half">Half</button><button data-k="quarter">Quarter</button><button data-k="sixth">Sixth</button></div>
-    <div style="display:flex;gap:8px;margin-top:8px"><input id="kegBeer" class="tin" placeholder="Beer (Coors Light)" style="flex:1;min-width:0"><button class="btn" id="kegNew" style="width:auto;padding:0 16px">Tap the keg</button></div>
-  </div>
-  <div id="kegOn" hidden>
-    <div style="display:flex;justify-content:space-between;align-items:baseline"><b id="kegName"></b><span class="hint" id="kegPct" style="margin:0"></span></div>
-    <div class="kegbar"><i id="kegFill"></i></div>
-    <div class="row3" style="grid-template-columns:1fr 1fr 1fr;margin-top:8px"><button class="btn" data-oz="12">+ Beer<br><small>12 oz</small></button><button class="btn" data-oz="16">+ Pint<br><small>16 oz</small></button><button class="btn ghost" data-oz="-12">Undo</button></div>
-    <div class="switch" style="margin-top:8px"><span>Show on the ticker <small class="dim">(between the crawl, with Extras)</small></span><input type="checkbox" id="kegShow"></div>
-    <button class="btn ghost" id="kegKicked" style="margin-top:6px">Keg's kicked (start over)</button>
-  </div>
-</div>
-
-<div class="card panel" data-panel="scroll" id="cdCard">
-  <h2>Countdowns</h2>
-  <p class="hint" style="margin:0 0 8px">Shows between the crawl. The last minute takes over the whole ticker, then it celebrates.</p>
-  <div id="cdList"></div>
-  <div style="display:flex;gap:8px;margin-top:8px"><input id="cdName" class="tin" placeholder="What (Kickoff, Mike's birthday)" style="flex:1;min-width:0"></div>
-  <div style="display:flex;gap:8px;margin-top:8px"><input id="cdAt" class="tin" type="datetime-local" style="flex:1;min-width:0"><button class="btn" id="cdAdd" style="width:auto;padding:0 16px">Add</button></div>
-  <button class="btn ghost" id="cdNY" style="margin-top:8px">+ New Year's countdown</button>
-</div>
-
 <div class="card panel" data-panel="scroll">
   
   
@@ -536,6 +440,8 @@
 
   <div id="secPin" hidden></div>
   </div>
+
+<div class="card panel" data-panel="shows" style="padding:10px 14px"><button class="btn ghost back" data-goto="setup">‹ Back to Setup</button></div>
 
 <div class="card panel" data-panel="shows">
   <h2>Your shows</h2>
@@ -592,6 +498,8 @@
   <p class="hint">Pick any mix. <b>On its own</b> clears the ticker for just your message. <b>With the ticker</b> keeps games and ParlayLabs going and brings your message around. <b>Over the picture</b> puts it on top of the photo or GIF you sent. The style works everywhere; long messages scroll at the Ticker tab's speed.</p>
 </div>
 
+<div class="card panel" data-panel="alerts" style="padding:10px 14px"><button class="btn ghost back" data-goto="setup">‹ Back to Setup</button></div>
+
 <div class="card panel" data-panel="alerts" id="hornCard">
   <h2>Goal horn on Spotify</h2>
   <p class="hint" style="margin:0 0 8px">When your team scores (touchdown, goal, run, home run) or wins, the ticker plays a song you pick on the bar's Spotify, then goes back to what was playing. Not during karaoke or a trivia game.</p>
@@ -639,11 +547,151 @@
   <p class="hint" id="ghHint"></p>
 </div>
 
-<div class="card panel" data-panel="setup">
-  <h2>Ticker</h2>
-  <div class="row3" style="grid-template-columns:1fr 1fr"><button class="btn" id="updateBtn">Update &amp; restart</button><button class="btn ghost" id="restartBtn">Restart</button></div>
-  <p class="hint">Update gets the newest ticker code from GitHub, then restarts (about 10 seconds). It also does this by itself every couple of minutes. Restart just restarts, for when something looks stuck.</p>
-  <h2 class="sect">Display</h2>
+<div class="card panel" data-panel="setup" id="teamsCard">
+  <h2>Your teams</h2>
+  <div class="chips wrap" id="favList"></div>
+  <div class="switch" style="margin:4px 0 0"><span>Team alerts <small class="dim">(touchdowns, goals, close games, wins)</small></span><input type="checkbox" id="alerts"></div>
+  <button class="btn ghost goto" data-goto="alerts"><span>Add or change teams, alert looks</span><span>›</span></button>
+</div>
+
+<div class="card panel" data-panel="setup" id="moreCard">
+  <h2>On the ticker</h2>
+  <p class="hint" style="margin:0 0 8px">Tap to turn on or off. Games are always on.</p>
+  <div class="tiles" id="onTiles" style="grid-template-columns:repeat(3,1fr)">
+    <button data-t="wx"><span class="ico">⛅</span><b>Weather</b><i></i></button>
+    <button data-t="stocks"><span class="ico">📈</span><b>Stocks</b><i></i></button>
+    <button data-t="pl"><span class="ico">🎯</span><b>ParlayLabs</b><i></i></button>
+    <button data-t="extras"><span class="ico">🏆</span><b>Extras</b><i></i></button>
+    <button data-t="keg"><span class="ico">🍺</span><b>Keg</b><i></i></button>
+    <button data-t="cd"><span class="ico">⏱️</span><b>Countdowns</b><i></i></button>
+  </div>
+  <h2 class="sect" style="margin-top:14px">Settings</h2>
+<details class="sec item" id="secWx" data-sec="secWx"><summary><span>Weather</span><span class="sumR"><input type="checkbox" id="showWx"></span></summary>
+
+  <div style="display:none"><input type="checkbox" id="wxOn"></div>
+  <div id="wxBox">
+  <p class="hint" style="margin:0 0 6px">Where (up to 4 places)</p>
+  <div class="chips wrap" id="wxPlaces"></div>
+  <div style="display:flex;gap:8px;margin-bottom:10px">
+    <input type="text" id="wxPlace" maxlength="60" placeholder="Add a town, State or ZIP code" autocomplete="off" spellcheck="false">
+    <button class="btn" id="wxSet" style="width:auto;margin:0;padding:0 20px">Add</button>
+  </div>
+  <div class="chips wrap" id="wxParts"><button data-p="now">Right now</button><button data-p="forecast">Forecast</button></div>
+  <div class="seg" id="wxDays"><span class="segLabel">Forecast</span><button data-v="3">3 days</button><button data-v="5">5 days</button></div>
+  <div class="styleBlock" data-kind="wx"></div>
+  <p class="hint" id="wxHint" style="margin:0 0 4px"></p>
+  <div class="switch" style="margin:12px 0 10px"><span style="font-weight:600">Severe weather alerts</span><input type="checkbox" id="wxAlOn"></div>
+  <div id="wxAlBox">
+    <div class="seg" id="wxAlLevel"><button data-v="warnings">Warnings only</button><button data-v="watches">Warnings + watches</button></div>
+    <button class="btn ghost" id="wxAlTest" style="margin:0 0 6px">Test it on the ticker</button>
+    <p class="hint" id="wxAlHint" style="margin:0 0 4px"></p>
+  </div>
+  </div>
+  
+      </details><details class="sec item" id="secStocks" data-sec="secStocks"><summary><span>Stocks</span><span class="sumR"><input type="checkbox" id="showStocks"></span></summary>
+
+  <div style="display:none"><input type="checkbox" id="stocksOn"></div>
+  <div id="stocksBox">
+  <p class="hint" style="margin:0 0 6px">What to show (tap any mix)</p>
+  <div class="chips wrap" id="stockSets"><button data-s="big">The big ones</button><button data-s="mine">My stocks</button><button data-s="movers">Top movers</button><button data-s="penny">Penny stocks</button><button data-s="crypto">Crypto</button></div>
+  <p class="hint" id="stockSetHint" style="margin:0 0 10px"></p>
+  <div id="stockMineBox">
+  <p class="hint" style="margin:0 0 6px">My stocks</p>
+  <div class="chips wrap" id="stockChips"></div>
+  <div style="display:flex;gap:8px;margin-bottom:8px">
+    <input type="text" id="stockAdd" maxlength="12" placeholder="Add a symbol: AAPL, BRK-B, ^DJI" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+    <button class="btn" id="stockAddBtn" style="width:auto;margin:0;padding:0 20px">Add</button>
+  </div>
+  <div class="chips wrap" id="stockIdx" style="margin-bottom:4px"></div>
+  </div>
+  <div id="cryptoBox">
+  <p class="hint" style="margin:0 0 6px">Crypto</p>
+  <div class="chips wrap" id="cryptoChips"></div>
+  <div style="display:flex;gap:8px;margin-bottom:8px">
+    <input type="text" id="cryptoAdd" maxlength="10" placeholder="Add a coin: BTC, ETH, DOGE" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+    <button class="btn" id="cryptoAddBtn" style="width:auto;margin:0;padding:0 20px">Add</button>
+  </div>
+  <div class="chips wrap" id="cryptoQuick" style="margin-bottom:4px"></div>
+  </div>
+  <div class="styleBlock" data-kind="stock"></div>
+  <p class="hint" id="stockHint" style="margin:0 0 4px"></p>
+  <div class="switch" style="margin:12px 0 10px"><span style="font-weight:600">Big move alerts</span><input type="checkbox" id="stockAlOn"></div>
+  <div id="stockAlBox">
+    <div class="seg" id="stockAlPct"><span class="segLabel">Flash at</span><button data-v="2">±2%</button><button data-v="3">±3%</button><button data-v="5">±5%</button></div>
+    <button class="btn ghost" id="stockAlTest" style="margin:0 0 6px">Test it on the ticker</button>
+    <p class="hint" style="margin:0 0 4px">Takes over the ticker when one of your symbols is up or down that much on the day while the market is open. Once per symbol, per direction, per day.</p>
+  </div>
+  </div>
+  
+      </details><details class="sec item" id="secPl" data-sec="secPl"><summary><span>ParlayLabs</span><span class="sumR"><input type="checkbox" id="showPl"></span></summary>
+
+  <div style="display:none"><input type="checkbox" id="plOn"></div>
+  <div id="plBox">
+  <div class="chips wrap" id="plParts">
+    <button data-p="record">Record</button><button data-p="parlays">Top parlays</button><button data-p="props">Top overs</button>
+  </div>
+  <div class="seg" id="plCount"><span class="segLabel">How many</span>
+    <button data-n="3">Top 3</button><button data-n="5">Top 5</button><button data-n="8">Top 8</button></div>
+  <div class="chips wrap" id="plSports"></div>
+  <div class="chips wrap" id="propTypes"></div>
+  <div class="styleBlock" data-kind="pl"></div>
+  <p class="hint" style="margin:0 0 4px">From your ParlayLabs site, mixed in with the games: your record, this week's featured parlays with what $10 pays, and the best player overs with how often each player has hit it lately.</p>
+  </div>
+  
+      </details><details class="sec item" id="secExtras" data-sec="secExtras"><summary><span>Extras <small class="dim">(trivia, last night…)</small></span><span class="sumR"><input type="checkbox" id="showExtras"></span></summary>
+
+  <div style="display:none"><input type="checkbox" id="extraOn"></div>
+  <div id="extraBox">
+    <div class="chips wrap" id="extraPick"><button data-x="trivia">Trivia</button><button data-x="lastnight">Last night</button><button data-x="standings">Standings</button><button data-x="countdown">Countdown</button><button data-x="leaders">Stat leaders</button></div>
+    <div class="seg" id="extraStyle"><span class="segLabel">Style</span><button data-v="cut">Cut</button><button data-v="fade">Fade</button><button data-v="flash">Flash</button><button data-v="slide">Slide up</button><button data-v="push">Slide left</button></div>
+    <div class="seg" id="extraEvery"><span class="segLabel">Comes up</span><button data-v="-1">Each lap</button><button data-v="2">2 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
+    <div class="seg" id="triviaSecs"><span class="segLabel">Trivia</span><button data-v="8">8 s</button><button data-v="12">12 s</button><button data-v="20">20 s</button></div>
+    <p class="hint" style="margin:6px 0 4px">Trivia categories</p>
+    <div class="chips wrap" id="triviaCats"></div>
+    <button class="btn" id="triviaOnly" style="margin:8px 0 4px">Trivia only</button>
+    <p class="hint" id="extraHint" style="margin:4px 0 8px"></p>
+  </div>
+  <div class="switch" style="margin:6px 0 4px"><span>Line move alerts <small class="dim">(spread moves 1.5+ or total 2+)</small></span><input type="checkbox" id="lineAl"></div>
+  <div class="switch" style="margin:6px 0 10px"><span>Win probability bar <small class="dim">(under full-screen live games)</small></span><input type="checkbox" id="wpBar"></div>
+  <h2 class="sect">Scheduled messages</h2>
+  <div id="schedList"></div>
+  <input type="text" id="schedText" maxlength="80" placeholder="Happy hour 4-6!  ·  Happy birthday Mike!" autocomplete="off">
+  <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><span class="dim">From</span><input type="time" id="schedStart" value="16:00" style="width:auto"><span class="dim">to</span><input type="time" id="schedEnd" value="18:00" style="width:auto"><input type="color" id="schedColor" value="#ffbe00" style="width:44px;padding:0;height:36px"></div>
+  <div class="chips wrap" id="schedDays"></div>
+  <button class="btn" id="schedAdd">Add message</button>
+  <p class="hint" style="margin:6px 0 10px">Shows at the front of the crawl on the days and times you pick, then goes away by itself.</p>
+  
+      </details>      <details class="sec item" id="kegCard" data-sec="kegCard"><summary><span>Keg tracker</span><span class="sumR"></span></summary>
+<div id="kegCardIn">
+  <div id="kegNone">
+    <p class="hint" style="margin:0 0 8px">Tap a button each time you pour, and the ticker shows how much is left (and warns you when it's almost kicked).</p>
+    <div class="seg" id="kegSize"><span class="segLabel">Size</span><button data-k="half">Half</button><button data-k="quarter">Quarter</button><button data-k="sixth">Sixth</button></div>
+    <div style="display:flex;gap:8px;margin-top:8px"><input id="kegBeer" class="tin" placeholder="Beer (Coors Light)" style="flex:1;min-width:0"><button class="btn" id="kegNew" style="width:auto;padding:0 16px">Tap the keg</button></div>
+  </div>
+  <div id="kegOn" hidden>
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><b id="kegName"></b><span class="hint" id="kegPct" style="margin:0"></span></div>
+    <div class="kegbar"><i id="kegFill"></i></div>
+    <div class="row3" style="grid-template-columns:1fr 1fr 1fr;margin-top:8px"><button class="btn" data-oz="12">+ Beer<br><small>12 oz</small></button><button class="btn" data-oz="16">+ Pint<br><small>16 oz</small></button><button class="btn ghost" data-oz="-12">Undo</button></div>
+    <div class="switch" style="margin-top:8px"><span>Show on the ticker <small class="dim">(between the crawl, with Extras)</small></span><input type="checkbox" id="kegShow"></div>
+    <button class="btn ghost" id="kegKicked" style="margin-top:6px">Keg's kicked (start over)</button>
+  </div>
+</div>
+      </details>
+      <details class="sec item" id="cdCard" data-sec="cdCard"><summary><span>Countdowns</span><span class="sumR"></span></summary>
+<div id="cdCardIn">
+  <p class="hint" style="margin:0 0 8px">Shows between the crawl. The last minute takes over the whole ticker, then it celebrates.</p>
+  <div id="cdList"></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><input id="cdName" class="tin" placeholder="What (Kickoff, Mike's birthday)" style="flex:1;min-width:0"></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><input id="cdAt" class="tin" type="datetime-local" style="flex:1;min-width:0"><button class="btn" id="cdAdd" style="width:auto;padding:0 16px">Add</button></div>
+  <button class="btn ghost" id="cdNY" style="margin-top:8px">+ New Year's countdown</button>
+</div>
+      </details>
+</div>
+
+
+
+<div class="card panel" data-panel="setup" id="displayCard">
+  <h2>Display</h2>
   <label class="row" for="bright"><span>Brightness</span><span id="brightV"></span></label>
   <input type="range" id="bright" min="5" max="100" step="5">
   <label class="row" for="delay"><span>TV delay</span><span id="delayV"></span></label>
@@ -653,7 +701,28 @@
   <input type="range" id="refresh" min="5" max="60" step="5">
   <p class="hint">How often the whole board checks ESPN. Lions, Pistons, MSU and the games you picked always check every 5 seconds when they're live. If scores stop updating, slow this down.</p>
   <div class="switch"><span>College rankings <small class="dim">(#12 MSU on college games)</small></span><input type="checkbox" id="ranks"></div>
-  <h2 class="sect">Screens</h2>
+
+</div>
+
+<div class="card panel" data-panel="setup" id="advCard">
+  <h2>Advanced</h2>
+  <button class="btn ghost goto" data-goto="shows"><span>Pictures, GIFs &amp; shows</span><span>›</span></button>
+  <button class="btn ghost goto" data-goto="alerts"><span>Team alert looks &amp; sounds</span><span>›</span></button>
+      <details class="sec item" id="secLookAdv" data-sec="secLookAdv"><summary><span>Look (colors, logos)</span><span class="sumR"></span></summary>
+  <div class="chips wrap" id="lookPick">
+    <button data-l="classic">Classic</button><button data-l="broadcast">Broadcast</button><button data-l="team">Team colors</button>
+    <button data-l="stadium">Stadium</button><button data-l="big">Big &amp; bold</button>
+  </div>
+  <p class="hint" style="margin-top:0" id="lookHint"></p>
+  <div class="switch"><span>Team logos <small class="dim">(next to the team names)</small></span><input type="checkbox" id="logosOn"></div>
+
+      </details>
+      <details class="sec item" id="secUpdate" data-sec="secUpdate"><summary><span>Update &amp; restart</span><span class="sumR"></span></summary>
+  <div class="row3" style="grid-template-columns:1fr 1fr"><button class="btn" id="updateBtn">Update &amp; restart</button><button class="btn ghost" id="restartBtn">Restart</button></div>
+  <p class="hint">Update gets the newest ticker code from GitHub, then restarts (about 10 seconds). It also does this by itself every couple of minutes. Restart just restarts, for when something looks stuck.</p>
+
+      </details>
+      <details class="sec item" id="secScreens" data-sec="secScreens"><summary><span>Panels &amp; wiring</span><span class="sumR"></span></summary>
   <div class="seg" id="slowSeg"><span class="segLabel">Signal timing</span><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button><button data-v="8">8</button><button data-v="10">10</button></div>
   <p class="hint" style="margin:4px 0 10px">If the top and bottom halves of a panel look a pixel off, or you see sparkles, try another number. The ticker restarts to try it (a few seconds dark).</p>
   <div class="seg" id="scanSeg"><span class="segLabel">Scan</span><button data-v="progressive">Progressive</button><button data-v="interlaced">Interlaced</button></div>
@@ -670,18 +739,8 @@
     <label style="display:block;margin:6px 0"><input type="checkbox" id="wiringFlip"> Panels are upside down</label>
     <button class="btn" id="wiringSave" style="width:100%">Save wiring &amp; restart</button>
   </div>
-</div>
 
-<div class="card panel" data-panel="setup">
-  <h2>Look &amp; alerts</h2>
-  <div class="switch" style="margin:0 0 12px"><span>Team alerts <small class="dim">(all your teams; set them up on the Alerts tab)</small></span><input type="checkbox" id="alerts"></div>
-  <h2 class="sect">Look</h2>
-  <div class="chips wrap" id="lookPick">
-    <button data-l="classic">Classic</button><button data-l="broadcast">Broadcast</button><button data-l="team">Team colors</button>
-    <button data-l="stadium">Stadium</button><button data-l="big">Big &amp; bold</button>
-  </div>
-  <p class="hint" style="margin-top:0" id="lookHint"></p>
-  <div class="switch"><span>Team logos <small class="dim">(next to the team names)</small></span><input type="checkbox" id="logosOn"></div>
+      </details>
 </div>
 
 
@@ -911,9 +970,9 @@ function render() {
       mine: "Lions, Pistons and MSU while they're playing.",
       live: "Every game being played right now, taking turns.",
       close: "Games that are close late. When none are, it goes back to the full ticker.",
-      picked: "Tap games under Scores below to pick them."}[S.pin] || "";
+      picked: "Tap the games you want held up top."}[S.pin] || "";
     $("#layoutHint").textContent = lay === "games" ? "Not showing in Games only. Pick Ticker or Split to use these."
-      : "Turn on what you want. Tap a name to change its settings."; }
+      : "The games that scroll by. Tap Scores for which sports, odds and more."; }
   document.querySelectorAll("#daysPick button").forEach(b => b.classList.toggle("on", b.dataset.d === (S.days || "week")));
   $("#oddsOn").checked = S.odds_on !== false;
   $("#oddsPick").style.opacity = S.odds_on === false ? .35 : 1;
@@ -3453,7 +3512,9 @@ $("#panelCheckBtn").onclick = async () => {
     document.querySelectorAll("#gameRounds button").forEach(b => b.classList.toggle("on", +b.dataset.r === G.rounds));
     document.querySelectorAll("#gameLevel button").forEach(b => b.classList.toggle("on", b.dataset.lv === G.level));
     $("#gameKids").checked = !!G.kids; $("#gameGrown").hidden = !!G.kids || !!G.tune;
-    $("#gameTune").checked = !!G.tune; $("#gameTuneBox").hidden = !G.tune; $("#gameKidsRow").hidden = !!G.tune;
+    $("#gameTune").checked = !!G.tune; $("#gameTuneBox").hidden = !G.tune;
+    const gt = G.tune ? "tune" : G.kids ? "kids" : "reg";
+    document.querySelectorAll("#gameType button").forEach(b => b.classList.toggle("on", b.dataset.gt === gt));
     document.querySelectorAll("#gameDecades button").forEach(b => b.classList.toggle("on", (G.decades || []).includes(b.dataset.d)));
     document.querySelectorAll("#gameSets button").forEach(b => b.classList.toggle("on", +b.dataset.n === G.sets));
     document.querySelectorAll("#gameSecs button").forEach(b => b.classList.toggle("on", +b.dataset.s === G.secs));
@@ -3480,6 +3541,8 @@ $("#panelCheckBtn").onclick = async () => {
   $("#gameLevel").onclick = e => { const b = e.target.closest("button"); if (b) { G.level = b.dataset.lv; keep(); paint(); } };
   $("#gameKids").onchange = e => { G.kids = e.target.checked; keep(); paint(); };
   $("#gameTune").onchange = e => { G.tune = e.target.checked; keep(); paint(); };
+  $("#gameType").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+    G.tune = b.dataset.gt === "tune"; G.kids = b.dataset.gt === "kids"; keep(); paint(); };
   $("#gameDecades").onclick = e => { const b = e.target.closest("button"); if (!b) return;
     const d = G.decades || []; G.decades = d.includes(b.dataset.d) ? d.filter(x => x !== b.dataset.d) : [...d, b.dataset.d]; keep(); paint(); };
   $("#gameSets").onclick = e => { const b = e.target.closest("button"); if (b) { G.sets = +b.dataset.n; keep(); paint(); } };
@@ -3616,6 +3679,7 @@ $("#panelCheckBtn").onclick = async () => {
   const fmtWhen = t => new Date(t * 1000).toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
   function ppaint() {
     const k = P.keg;
+    window.__keg = k; window.__cds = P.countdowns.length;
     $("#kegNone").hidden = !!k; $("#kegOn").hidden = !k;
     document.querySelectorAll("#kegSize button").forEach(b => b.classList.toggle("on", b.dataset.k === kegSize));
     if (k) {
@@ -3688,6 +3752,71 @@ $("#panelCheckBtn").onclick = async () => {
     }
   };
   load(); setInterval(() => { if (!document.hidden) load(); }, 15000);
+})();
+
+// ---- simple Setup: teams list, jump buttons, top-row game picker ----
+function goPanel(p) {
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("picked", x.dataset.mode === p));
+  render(); window.scrollTo(0, 0);
+}
+document.addEventListener("click", e => {
+  const g = e.target.closest("[data-goto]"); if (g) { e.preventDefault(); goPanel(g.dataset.goto); return; }
+  if (e.target.closest(".gotoSetup")) { e.preventDefault(); goPanel("setup"); }
+});
+function renderSimple() {
+  const favs = S.favorites || [];
+  $("#favList").innerHTML = favs.length ? favs.map(f => `<span class="chip" style="border-color:${f.c1};padding:6px 12px;border:1px solid;border-radius:16px;font-weight:600">${esc(f.name)} <small class="dim">${f.league}</small></span>`).join("")
+    : '<span class="hint">No favorite teams yet.</span>';
+  const pickMode = S.pin === "picked" && (S.pin || "off") !== "off";
+  $("#topPick").hidden = !pickMode;
+  const games = S.games || [];
+  if (pickMode) {
+    const ids = new Set(S.game_ids || []);
+    const order = {in: 0, pre: 1, post: 2};
+    const list = games.filter(inSports).sort((a, b) => (order[a.state] - order[b.state]) || (b.mine - a.mine) || ((a.start || 0) - (b.start || 0))).slice(0, 30);
+    $("#topGames").innerHTML = list.length ? list.map(g => {
+      const on = ids.has(g.id);
+      const score = g.state === "pre" ? `${g.away} @ ${g.home}` : `${g.away} ${g.ascore} – ${g.home} ${g.hscore}`;
+      return `<div class="game ${on ? "on" : ""}" data-id="${g.id}"><span class="check">${on ? "✓" : ""}</span><span class="lg">${g.league}</span>
+        <span class="teams ${g.mine ? "mine" : ""}">${score}</span><span class="st ${g.state === "in" ? "live" : ""}">${g.state === "in" ? "● " : ""}${(g.detail || "").replace(/ - .*/, "")}</span></div>`;
+    }).join("") : '<div class="empty">No games on right now.</div>';
+    $("#topClear").hidden = ![...ids].some(i => !i.startsWith("@"));
+  }
+}
+$("#topGames").onclick = e => {
+  const g = e.target.closest(".game"); if (!g) return;
+  const ids = new Set(S.game_ids || []);
+  ids.has(g.dataset.id) ? ids.delete(g.dataset.id) : ids.add(g.dataset.id);
+  setGames([...ids], ids.has(g.dataset.id) ? "Added to the top row" : "Removed from the top row");
+};
+$("#topClear").onclick = () => setGames((S.game_ids || []).filter(i => i.startsWith("@")), "Top row picks cleared");
+setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
+
+// ---- picture tiles on Setup: tap to switch things on and off ----
+(() => {
+  const box = (id) => $(id);
+  const state = () => ({
+    wx: S.wx_on !== false, stocks: S.stocks_on !== false, pl: !!S.pl_on, extras: S.extra_on !== false,
+    keg: !!(window.__keg && window.__keg.show), cd: (window.__cds || 0) > 0,
+  });
+  function paintTiles() {
+    const st = state();
+    document.querySelectorAll("#onTiles button").forEach(b => {
+      const on = st[b.dataset.t];
+      b.classList.toggle("on", on);
+      b.querySelector("i").textContent = b.dataset.t === "cd" ? (window.__cds ? `${window.__cds} SET` : "ADD ONE")
+        : b.dataset.t === "keg" && !window.__keg ? "SET UP" : on ? "ON" : "OFF";
+    });
+  }
+  const sw = {wx: "#showWx", stocks: "#showStocks", pl: "#showPl", extras: "#showExtras"};
+  $("#onTiles").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const t = b.dataset.t;
+    if (sw[t]) { const c = box(sw[t]); c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles: true})); return; }
+    if (t === "keg" && window.__keg) { const c = $("#kegShow"); c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles: true})); return; }
+    const d = $(t === "keg" ? "#kegCard" : "#cdCard"); d.open = true; d.scrollIntoView({behavior: "smooth", block: "start"});
+  };
+  setInterval(paintTiles, 700);
 })();
 
 // GitHub Pages lets phones keep an old copy of this page for a while (longer as a home-screen app).

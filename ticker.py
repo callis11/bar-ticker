@@ -2929,9 +2929,9 @@ class Feed:
                     self.update_penny(); last_p = time.time()
                 if ctl.wx_on and now - last_w >= WX_REFRESH:
                     self.update_weather(); last_w = time.time()
-                if ctl.extra_on and "standings" in ctl.extras and now - getattr(self, "_st_at", 0) >= STANDINGS_SEC:
+                if ctl.sports_on and now - getattr(self, "_st_at", 0) >= STANDINGS_SEC:      # (also for quiet nights)
                     self._st_at = time.time(); self.update_standings()
-                if ctl.extra_on and "lastnight" in ctl.extras and now - getattr(self, "_ln_at", 0) >= LASTNIGHT_SEC:
+                if ctl.sports_on and now - getattr(self, "_ln_at", 0) >= LASTNIGHT_SEC:
                     self._ln_at = time.time(); self.last_night = fetch_last_night()
                 if ctl.wx_alerts and now - last_a >= WXA_REFRESH:
                     self.update_wx_alerts(); last_a = time.time()
@@ -3057,9 +3057,18 @@ class Feed:
                     per = wx_days_per_screen()
                     for i in range(0, min(ctl.wx_days, len(wx["days"])), per):      # a short strip shows the days in pages
                         out.append(("wx", (wx, "forecast", i)))
-        if kind in (None, "extra") and ctl.extra_on:
+        if kind in (None, "extra") and (ctl.extra_on or self.quiet()):
             out += [("extra", x) for x in self.extra_items()]
         return out
+
+    def quiet(self):
+        """Sports are on but nothing is live or starting today: time for last night's scores and the standings."""
+        if not self.ctl.sports_on:
+            return False
+        today = datetime.now().strftime("%Y%m%d")
+        return not any(g["state"] == "in" or (g["state"] == "pre" and g.get("start") and
+                       datetime.fromtimestamp(g["start"]).strftime("%Y%m%d") == today)
+                       for g in visible_games(self.games, self.ctl.leagues, "week"))
 
     def extra_items(self):
         """Extras for one round: a trivia question, last night's finals, standings, countdowns, stat leaders."""
@@ -3073,7 +3082,8 @@ class Feed:
             live = [g for g in self.games if g["state"] in ("in", "post") and g.get("leaders") and
                     (mine(g)[0] or g["id"] in held or g["id"] in ctl.game_ids) and (g["state"] == "in" or self.linger_left(g))]
             out += [("leaders", g) for g in live[:2]]
-        if "lastnight" in ctl.extras and self.last_night:
+        quiet = self.quiet()                          # no games today: last night + standings, whatever the Extras picks
+        if ("lastnight" in ctl.extras or quiet) and self.last_night:
             per, shown = max(2, min(5, W // 105)), 0
             for lg, _, _ in LEAGUES:                     # one screen per league (my teams and ranked games first), 3 at most
                 gs = [g for g in self.last_night if g["league"] == lg and want(g)]
@@ -3081,7 +3091,7 @@ class Feed:
                 if gs and shown < 3:
                     out.append(("lastnight", (f"LAST NIGHT  ·  {lg}", gs[:per])))
                     shown += 1
-        if "standings" in ctl.extras:
+        if "standings" in ctl.extras or quiet:
             out += [("standings", st) for st in self.standings]
         kg = keg_view()
         if kg and kg.get("show"):
