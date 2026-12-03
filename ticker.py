@@ -320,7 +320,12 @@ class Control:
                 days = sorted({int(x) for x in (m.get("days") or range(7)) if 0 <= int(x) <= 6})
                 col = str(m.get("color") or "#ffbe00")
                 if txt:
-                    sched.append({"text": txt, "days": days, "start": st, "end": en, "color": col if re.fullmatch(r"#[0-9a-fA-F]{6}", col) else "#ffbe00"})
+                    one = {"text": txt, "days": days, "start": st, "end": en, "color": col if re.fullmatch(r"#[0-9a-fA-F]{6}", col) else "#ffbe00"}
+                    if m.get("laps") is not None:          # "in the crawl N times": goes away by itself after N laps
+                        one["laps"] = max(0, min(50, int(m["laps"])))
+                        if one["laps"] == 0:
+                            continue
+                    sched.append(one)
             except (TypeError, ValueError, AttributeError):
                 pass
         self.sched = sched
@@ -5427,6 +5432,15 @@ def run_display(ctl, feed, matrix):
     def mark_lap():
         for st in scr_state.values():
             st["lap"] = True
+        if any("laps" in m for m in ctl.sched):        # "in the crawl N times" messages: one lap done
+            left = []
+            for m in ctl.sched:
+                if "laps" in m:
+                    m = dict(m, laps=m["laps"] - 1)
+                    if m["laps"] <= 0:
+                        continue
+                left.append(m)
+            ctl.update({"sched": left})
 
     while True:
         # a trivia game, karaoke or Trivia only stays on track: only my favorite teams' alerts may cut in
