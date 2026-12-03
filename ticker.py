@@ -3103,10 +3103,10 @@ class Feed:
         """One of my favorite teams' games, held on the top row, at halftime: the whole ticker turns into trivia."""
         if self.ctl.pin == "off" or not self.trivia:
             return None
-        for g in self.pinned:
-            if is_halftime(g) and mine(g)[0]:
-                return g
-        return None
+        if len(self.pinned) != 1:                        # only when it's the one game on top
+            return None
+        g = self.pinned[0]
+        return g if is_halftime(g) and mine(g)[0] else None
 
     def halftime(self):
         """A game you're watching (my teams, held on top, or picked) that's at halftime right now, else None."""
