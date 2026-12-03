@@ -1,6 +1,6 @@
 {
- "name": "Bar Karaoke/Trivia",
- "short_name": "Bar Karaoke/Trivia",
+ "name": "Bar Night: Karaoke & Trivia",
+ "short_name": "Bar Night",
  "start_url": "/play",
  "display": "standalone",
  "background_color": "#0b0d12",
