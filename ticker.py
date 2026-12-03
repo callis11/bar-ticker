@@ -3844,7 +3844,7 @@ class Karaoke:
         self.on, self.lines, self.title, self.artist, self.secs = False, [], "", "", 0
         self.t0, self.paused, self.err = None, None, ""
         self.offset = getattr(self, "offset", 0.0)
-        self.start_delay = getattr(self, "start_delay", 5.0)    # seconds to hold the words at a new song
+        self.start_delay = getattr(self, "start_delay", 0.0)    # seconds to hold the words at a new song (off unless picked)
         self.hold, self._song_at, self._last_pos, self._last_at = 0.0, time.time(), None, 0.0
 
     def load(self, song_id):
@@ -3901,6 +3901,15 @@ class Karaoke:
             elif action == "nudge" and self.t0 is not None:
                 self.t0 -= float(val)                     # +0.5 = words come sooner
                 self.offset += float(val)                 # (remembered while following Spotify: words run this far ahead)
+            elif action == "tapsync" and self.t0 is not None and self.lines:
+                # "the singer just started THIS line": line its time up with right now, and keep that for later songs
+                p = self.pos()
+                j = self.next_index(p)
+                if j is not None:
+                    delta = self.lines[j][0] - p
+                    self.t0 -= delta
+                    self.offset += delta
+                    self.hold = 0.0
             elif action == "stop":
                 self.clear()
 
@@ -3917,8 +3926,16 @@ class Karaoke:
                     "started": self.t0 is not None, "paused": self.paused is not None, "pos": p,
                     "line": (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[i][1] if i is not None and i >= 0 else ""),
                     "lines": len(self.lines),
+                    "next_line": (lambda j: (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[j][1]) if j is not None else "")(self.next_index(p) if p is not None else None),
                     "offset": round(self.offset, 2), "start_delay": self.start_delay, "holding": round(self.hold, 1),
                     "spotify": SPOTIFY.status()}
+
+    def next_index(self, p):
+        """The line about to be sung (or the one that just started, within 1.5 s)."""
+        for k, (t, words) in enumerate(self.lines):
+            if words and t >= p - 1.5:
+                return k
+        return None
 
     def index(self, p):
         if p is None:
@@ -4205,7 +4222,7 @@ class Spotify:
 
 
 SPOTIFY = Spotify()
-KARAOKE.start_delay = float(SPOTIFY.cfg.get("start_delay", 5))
+KARAOKE.start_delay = float(SPOTIFY.cfg.get("start_delay", 0))
 
 
 def lrclib_match(track, artist, album, secs):
