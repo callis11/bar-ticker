@@ -848,13 +848,25 @@
   }
   const K = {on: false, follow: false, auto: false, clean: false, offset: 0, start_delay: 0, requests: [{who: "Sue", track: "Don't Stop Believin'", artist: "Journey"}], singer: null};
   function kview() {
-    return {on: K.on, title: K.on ? "Sweet Caroline" : "", artist: K.on ? "Neil Diamond" : "", started: K.on, paused: false,
-            line: K.on ? "(the words light up here)" : "", next_line: K.on ? "(the next line)" : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
+    const L = kline();
+    return {on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
+            line: K.on ? L.cur : "", next_line: K.on ? L.next : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
             spotify: {connected: true, can_queue: true, follow: K.follow, auto: K.auto, clean: K.clean, error: "", seen: "",
-                      now: {track: "Sweet Caroline", artist: "Neil Diamond", playing: true}, requests: K.requests, singer: K.singer,
+                      now: {track: "Demo Song", artist: "The House Band", playing: true}, requests: K.requests, singer: K.singer,
                       client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"}};
   }
   const P = {countdowns: [], nowplaying: false, horn: {on: false, secs: 20, songs: {}}};
+  // made-up words for the demo song, about 3.5 s a line
+  const WORDS = ["Neon glowing on the bar top tonight", "Ticker rolling with the scores in sight", "Raise your glass and sing it loud",
+                 "Lions up by seven, hear the crowd", "", "Last call coming but we're not done", "One more song for everyone"];
+  K.t0 = Date.now() / 1000;
+  function kline() {
+    const t = (Date.now() / 1000 - K.t0 + K.offset) % (WORDS.length * 3.5);
+    const i = Math.floor(t / 3.5);
+    return {cur: WORDS[i], next: WORDS[(i + 1) % WORDS.length] || WORDS[(i + 2) % WORDS.length], frac: (t % 3.5) / 3.2};
+  }
+  // what the demo's ticker picture should show instead of the ticker (or null)
+  window.__demoTake = () => G.state !== "off" ? {kind: "trivia", v: gview()} : K.on ? {kind: "karaoke", l: kline()} : null;
   window.fetch = (url, opt = {}) => {
     const u = String(url), body = opt.body ? JSON.parse(opt.body) : null;
     if (u.startsWith("/api/game")) {
@@ -883,7 +895,7 @@
         const [track, artist] = s.split(" · "); return {uri: "spotify:track:demo" + i, id: "demo" + i, track, artist, secs: 200, art: ""}; })});
       if (body && body.uri) { K.requests.push({who: body.who, track: body.track, artist: body.artist}); return json({ok: true, requests: K.requests}); }
       if (body && body.action === "skip") return json({ok: true});
-      return json({ok: true, requests: K.requests, now: {track: "Sweet Caroline", artist: "Neil Diamond", playing: true}, singer: K.singer, each: 2});
+      return json({ok: true, requests: K.requests, now: {track: "Demo Song", artist: "The House Band", playing: true}, singer: K.singer, each: 2});
     }
     if (u.startsWith("/api/party")) {
       if (body) {
@@ -3333,8 +3345,43 @@ const Demo = (() => {
   }
 
   let msg = null, last = performance.now(), frameIdx = 0, seen = "", showInter = null, showN = 0, showT0 = 0;
+  // trivia game / karaoke on the demo's ticker picture (the real ticker draws these itself)
+  function drawTake(d) {
+    clear();
+    const ctr = (t, y, px, col) => { g.font = font(px); g.fillStyle = col; g.textAlign = "center"; g.textBaseline = "middle";
+      let p = px; while (p > 9 && g.measureText(t).width > W - 12) { p--; g.font = font(p); } g.fillText(t, W / 2, y); g.textAlign = "left"; };
+    const COL = ["#ff4646", "#3c8cff", "#ffbe00", "#00dc6e"];
+    if (d.kind === "trivia") {
+      const v = d.v;
+      if (v.state === "lobby") { ctr("TRIVIA GAME  ·  JOIN ON YOUR PHONE", 8, 12, "#ffd200"); ctr("ticker.local/play", H / 2, 24, "#fff"); ctr(`${v.players} IN: ${v.names.join(" · ")}`, H - 8, 12, "#00c8ff"); }
+      else if (v.state === "go") { ctr(`${v.total} QUESTIONS  ·  GET READY`, 8, 12, "#ffd200"); ctr(String(Math.max(1, Math.ceil(v.left))), H / 2 + 4, 34, "#ffd200"); }
+      else if (v.state === "question") {
+        ctr(`Q${v.n}/${v.total}  ·  ${v.cat}  ·  ${v.answered}/${v.players} IN  ·  ${Math.ceil(v.left)}`, 8, 12, "#ffd200");
+        ctr(v.q, 29, 16, "#fff");
+        const cw = W / v.choices.length;
+        v.choices.forEach((c, i) => { g.strokeStyle = COL[i]; g.lineWidth = 1; g.strokeRect(i * cw + 2.5, H - 19.5, cw - 5, 17);
+          g.font = font(11); g.fillStyle = COL[i]; g.textAlign = "center"; g.textBaseline = "middle";
+          let t = `${"ABCD"[i]} ${c}`; while (g.measureText(t).width > cw - 10 && t.length > 4) t = t.slice(0, -2) + "…";
+          g.fillText(t, i * cw + cw / 2, H - 11); g.textAlign = "left"; });
+      } else if (v.state === "reveal") { ctr(`ANSWER  ·  ${v.got} OF ${v.players} GOT IT`, 8, 12, "#00e676"); ctr(`${"ABCD"[v.right]}  ${v.answer}`, H / 2 + 4, 24, COL[v.right]); }
+      else if (v.state === "final") { ctr("TRIVIA CHAMPION", 8, 12, "#ffd200"); ctr(`${v.board[0].name}  ·  ${v.board[0].score}`, H / 2 + 2, 28, (Date.now() / 500 | 0) % 2 ? "#ffd200" : "#fff");
+        ctr(v.board.slice(1).map((r, i) => `${i + 2}. ${r.name} ${r.score}`).join("   "), H - 8, 12, "#999"); }
+      return;
+    }
+    const l = d.l;
+    ctr("♪  DEMO SONG  ·  THE HOUSE BAND", 7, 11, "#969696");
+    if (!l.cur) { ctr("♪   ♪   ♪", H / 2 + 2, 24, "#78d2ff"); return; }
+    g.font = font(20); g.textBaseline = "middle";
+    let px = 20; while (px > 11 && Math.max(g.measureText(l.cur).width, g.measureText(l.next || "").width) > W - 12) { px--; g.font = font(px); }
+    const w = g.measureText(l.cur).width, x = (W - w) / 2;
+    g.fillStyle = "#78d2ff"; g.fillText(l.cur, x, 27);
+    g.save(); g.beginPath(); g.rect(0, 0, x + w * Math.min(1, l.frac), H); g.clip(); g.fillStyle = "#ff46c8"; g.fillText(l.cur, x, 27); g.restore();
+    if (l.next) { g.fillStyle = "#c8c8c8"; g.textAlign = "center"; g.fillText(l.next, W / 2, 50); g.textAlign = "left"; }
+  }
   function tick(now) {
     if (previewing) { last = now; return requestAnimationFrame(tick); }   // "Preview here" has the screen
+    const take = window.__demoTake && window.__demoTake();
+    if (take) { drawTake(take); last = now; return requestAnimationFrame(tick); }
     const dt = (now - last) / 1000; last = now;
     cv.style.filter = `brightness(${0.35 + S.brightness / 100 * 0.9})`;
     const due = alerts.findIndex(a => a.now || now - a.at >= S.tv_delay * 1000);
