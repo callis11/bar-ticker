@@ -3531,6 +3531,7 @@ GAME_LETTERS = "ABCD"
 GAME_COLORS = [(255, 70, 70), (60, 140, 255), (255, 190, 0), (0, 220, 110)]     # A red, B blue, C gold, D green
 GAME_REVEAL = 9          # seconds after each question: answer (first half), then the scores
 GAME_GO = 4              # "get ready" before the first question
+GAME_BREAK = 25          # scores between rounds (the host can start the next round sooner)
 
 
 class TriviaGame:
@@ -3540,26 +3541,36 @@ class TriviaGame:
         self.lock = threading.Lock()
         self.state, self.players, self.qs, self.n = "off", {}, [], 0
         self.rounds, self.secs, self.t0, self.answers, self.last = 10, 20, 0.0, {}, {}
+        self.sets = 1                                    # rounds; self.rounds = questions in each round
 
     # ---- host (the main phone page) ----
     def open(self):
         with self.lock:
             self.state, self.players, self.answers, self.last, self.n = "lobby", {}, {}, {}, 0
 
-    def start(self, pool, rounds=None, secs=None):
+    def start(self, pool, rounds=None, secs=None, sets=None):
         with self.lock:
             if rounds: self.rounds = max(3, min(30, int(rounds)))
+            if sets: self.sets = max(1, min(5, int(sets)))
             if secs: self.secs = max(8, min(45, int(secs)))
             qs = [q for q in pool if q.get("choices")]
             random.shuffle(qs)
             self.qs = []
-            for q in qs[:self.rounds]:
+            for q in qs[:self.rounds * self.sets]:
                 ch = list(q["choices"]); right = ch[0]; random.shuffle(ch)
                 self.qs.append({"cat": q.get("cat", ""), "q": q["q"], "choices": ch, "right": ch.index(right), "a": q.get("a", right)})
             for p in self.players.values():
                 p.update(score=0, right=0)
             self.n, self.answers, self.last = 0, {}, {}
             self.state, self.t0 = "go", time.time()
+
+    def next_round(self):
+        with self.lock:
+            if self.state == "break":
+                self.state, self.t0, self.answers = "question", time.time(), {}
+
+    def per(self):
+        return max(1, min(self.rounds, len(self.qs)))
 
     def end(self):
         with self.lock:
@@ -3608,8 +3619,12 @@ class TriviaGame:
                     self.n += 1
                     if self.n >= len(self.qs):
                         self.state, self.t0 = "final", now
+                    elif self.n % self.per() == 0:        # end of a round: scores for a bit
+                        self.state, self.t0, self.answers = "break", self.t0 + GAME_REVEAL, {}
                     else:
                         self.state, self.t0, self.answers = "question", self.t0 + GAME_REVEAL, {}
+                elif self.state == "break" and now - self.t0 >= GAME_BREAK:
+                    self.state, self.t0, self.answers = "question", self.t0 + GAME_BREAK, {}
                 else:
                     break
 
@@ -3633,11 +3648,17 @@ class TriviaGame:
         self.tick()
         with self.lock:
             now = time.time()
+            per = self.per()
             out = {"state": self.state, "players": len(self.players), "rounds": self.rounds, "secs": self.secs,
+                   "sets": self.sets, "set": min(self.n // per + 1, self.sets) if self.qs else 1,
+                   "sets_total": max(1, -(-len(self.qs) // per)) if self.qs else self.sets,
                    "names": [p["name"] for p in self.players.values()][:40]}
+            if self.state == "break":
+                out["left"] = max(0, GAME_BREAK - (now - self.t0))
+                out["done_set"] = self.n // per
             if self.state in ("go", "question", "reveal") and self.qs:
                 q = self.qs[min(self.n, len(self.qs) - 1)]
-                out.update(n=self.n + 1, total=len(self.qs), cat=q["cat"], q=q["q"], choices=q["choices"],
+                out.update(n=self.n % per + 1, total=per, cat=q["cat"], q=q["q"], choices=q["choices"],
                            answered=len(self.answers))
                 if self.state == "go":
                     out.update(q="", choices=[], left=max(0, GAME_GO - (now - self.t0)))
@@ -3679,11 +3700,12 @@ def trivia_game_frame():
         f2 = font(fit_size(n + names, W - 12, 14))
         d.text((W // 2, ROWS - 9), n + names, font=f2, fill=(0, 200, 255), anchor="mm")
     elif st == "go":
-        game_header(d, f"{v['total']} QUESTIONS  ·  GET READY")
+        game_header(d, (f"{v['sets_total']} ROUNDS OF {v['total']}" if v["sets_total"] > 1 else f"{v['total']} QUESTIONS") + "  ·  GET READY")
         centered(d, str(int(math.ceil(v["left"]))) if v["left"] > 0.5 else "GO!", font(36), TRIVIA_COLOR, cy=ROWS // 2 + 6)
     elif st == "question":
         left = int(math.ceil(v["left"]))
-        game_header(d, f"Q{v['n']}/{v['total']}  ·  {v['cat']}  ·  {v['answered']}/{v['players']} IN")
+        rnd = f"R{v['set']}  ·  " if v["sets_total"] > 1 else ""
+        game_header(d, f"{rnd}Q{v['n']}/{v['total']}  ·  {v['cat']}  ·  {v['answered']}/{v['players']} IN")
         num_w = 30
         f, lines = wrap_fit(v["q"], W - 12 - num_w, 26, start=20, lo=11)
         draw_lines(d, lines, f, WHITE, (W - num_w) // 2, 29)
@@ -3705,7 +3727,7 @@ def trivia_game_frame():
             f, lines = wrap_fit(txt, W - 16, ROWS - 20, start=28)
             draw_lines(d, lines, f, GAME_COLORS[r], W // 2, 16 + (ROWS - 16) / 2)
         else:
-            game_header(d, f"SCORES AFTER {v['n']} OF {v['total']}")
+            game_header(d, f"SCORES AFTER {v['n']} OF {v['total']}" + (f"  ·  ROUND {v['set']}" if v["sets_total"] > 1 else ""))
             top = board[:min(len(board), max(3, W // 160))]
             cw = W / len(top)
             for i, row in enumerate(top):
@@ -3713,6 +3735,14 @@ def trivia_game_frame():
                 col = GOLD if i == 0 else WHITE
                 d.text((cx, 30), f"{i + 1}. {row['name']}", font=font(fit_size(f"{i + 1}. {row['name']}", cw - 8, 18)), fill=col, anchor="mm")
                 d.text((cx, 50), str(row["score"]), font=font(16), fill=(0, 200, 255), anchor="mm")
+    elif st == "break":
+        game_header(d, f"END OF ROUND {v['done_set']} OF {v['sets_total']}  ·  NEXT ROUND IN {int(math.ceil(v['left']))}", GOLD)
+        top = board[:min(len(board), max(3, W // 160))] or [{"name": "NO PLAYERS", "score": 0}]
+        cw = W / len(top)
+        for i, row in enumerate(top):
+            cx = int(i * cw + cw / 2)
+            d.text((cx, 30), f"{i + 1}. {row['name']}", font=font(fit_size(f"{i + 1}. {row['name']}", cw - 8, 20)), fill=GOLD if i == 0 else WHITE, anchor="mm")
+            d.text((cx, 51), str(row["score"]), font=font(17), fill=(0, 200, 255), anchor="mm")
     elif st == "final":
         game_header(d, "TRIVIA CHAMPION", GOLD)
         if board and board[0]["score"] > 0:
@@ -4420,7 +4450,9 @@ def make_handler(ctl, feed):
                     if act == "open":
                         GAME.open()
                     elif act == "start":
-                        GAME.start(feed.game_pool(j.get("kinds")), j.get("rounds"), j.get("secs"))
+                        GAME.start(feed.game_pool(j.get("kinds")), j.get("rounds"), j.get("secs"), j.get("sets"))
+                    elif act == "next":
+                        GAME.next_round()
                     elif act == "end":
                         GAME.end()
                     ctl.update({})

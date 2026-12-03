@@ -98,12 +98,12 @@ function draw(force) {
       <div class="dim">${v.players} playing</div><div class="names">${v.names.map(n => `<span>${esc(n)}</span>`).join("")}</div>
       <p><a class="change" href="#" id="chg">Change name</a></p></div>`;
   } else if (v.state === "go") {
-    h = `<div class="card center"><div class="cat">${v.total} questions</div><div class="big">Get ready…</div><div class="result">${Math.ceil(v.left) || "GO"}</div>
+    h = `<div class="card center"><div class="cat">${v.sets_total > 1 ? `${v.sets_total} rounds of ${v.total}` : `${v.total} questions`}</div><div class="big">Get ready…</div><div class="result">${Math.ceil(v.left) || "GO"}</div>
       <p class="dim">Fastest right answer gets the most points.</p></div>`;
   } else if (v.state === "question" || v.state === "reveal") {
     const shown = v.state === "reveal", locked = me.pick != null;
     const pct = shown ? 0 : Math.max(0, Math.min(100, 100 * v.left / v.secs));
-    h = `<div class="card"><div class="cat">Question ${v.n} of ${v.total} · ${esc(v.cat)}</div>
+    h = `<div class="card"><div class="cat">${v.sets_total > 1 ? `Round ${v.set} · ` : ""}Question ${v.n} of ${v.total} · ${esc(v.cat)}</div>
       <div class="q">${esc(v.q)}</div>
       ${shown ? "" : `<div class="bar"><i style="width:${pct}%"></i></div>`}
       ${shown ? (me.points ? `<div class="result ok">+${me.points}</div><p class="center dim" style="margin-top:0">Right!</p>`
@@ -113,6 +113,10 @@ function draw(force) {
       </div>
       ${locked && !shown ? `<p class="center dim">Locked in. ${v.answered} of ${v.players} answered.</p>` : ""}
       ${shown ? `<p class="center dim">You're #${me.rank} with ${me.score}</p>` : ""}</div>`;
+  } else if (v.state === "break") {
+    h = `<div class="card"><div class="cat center">End of round ${v.done_set} of ${v.sets_total}</div>
+      <div class="big">Round ${v.done_set + 1} in ${Math.ceil(v.left)}</div>
+      <p class="center dim" style="margin-top:0">You're #${me.rank} with ${me.score}</p>${boardHtml(v.board, 10)}</div>`;
   } else if (v.state === "final") {
     const win = v.board[0] && v.board[0].score > 0 ? v.board[0] : null;
     h = `<div class="card"><div class="crown">🏆</div><div class="big">${win ? esc(win.name) + " wins!" : "Game over"}</div>
