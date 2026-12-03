@@ -3851,7 +3851,7 @@ class Karaoke:
                 self.paused = None
             elif action == "nudge" and self.t0 is not None:
                 self.t0 -= float(val)                     # +0.5 = words come sooner
-                self.offset -= float(val)                 # (remembered while following Spotify)
+                self.offset += float(val)                 # (remembered while following Spotify: words run this far ahead)
             elif action == "stop":
                 self.clear()
 
