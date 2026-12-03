@@ -3586,6 +3586,13 @@ class TriviaGame:
             self.n, self.answers, self.last = 0, {}, {}
             self.state, self.t0 = "go", time.time()
 
+    def pause_for(self, secs):
+        """An alert covered the ticker for `secs`: give the question / scores that time back."""
+        with self.lock:
+            if self.state in ("go", "question", "reveal", "break"):
+                self.t0 += secs
+                self.answers = {k: (c, took - secs if took > secs else took, n) for k, (c, took, n) in self.answers.items()}
+
     def next_round(self):
         with self.lock:
             if self.state == "break":
@@ -4917,7 +4924,11 @@ def run_display(ctl, feed, matrix):
             st["lap"] = True
 
     while True:
+        # a trivia game, karaoke or Trivia only stays on track: only my favorite teams' alerts may cut in
+        locked = GAME.state != "off" or KARAOKE.on or ctl.mode == "trivia"
         nt = feed.next_notice()
+        if nt and locked:
+            nt = None                             # no weather / stock / line-move takeovers during them
         if nt:                                    # severe weather / big stock move: takeover, then back to what was showing
             start = time.time()
             while (t := time.time() - start) < nt.secs:
@@ -4928,6 +4939,8 @@ def run_display(ctl, feed, matrix):
             show_t0 += time.time() - start
             ht_t0 = ht_t0 + time.time() - start if ht_t0 is not None else None
         al = feed.next_alert()
+        if al and locked and not mine(al.game)[0]:
+            al = None                             # not one of my teams' games: skip it
         th = ctl.theme(al.key) if al and (al.key == ANY_CLOSE or (al.game["league"], al.abbr) in MY_TEAMS) else None
         if al and (th is None or th["on"]):       # takeover, then go back to whatever was showing
             start, secs = time.time(), alert_len(th) if th else ALERT_SECONDS
@@ -4938,6 +4951,7 @@ def run_display(ctl, feed, matrix):
                 scr_inter["start"] += time.time() - start
             show_t0 += time.time() - start             # Trivia only: the question picks up where it was
             ht_t0 = ht_t0 + time.time() - start if ht_t0 is not None else None
+            GAME.pause_for(time.time() - start)        # a game question gets that time back
         if ctl.version != seen:                   # something changed on the phone
             seen, x, img_i = ctl.version, W, 0
             card_i, card_t0 = 0, time.time()
