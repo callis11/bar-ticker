@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<title>Bar Trivia</title>
+<style>
+  :root { --bg:#0b0d12; --card:#151922; --line:#262c38; --dim:#8b93a3; --gold:#ffbe00; --ok:#18d46a; --bad:#ff4646; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:#fff; font:17px/1.35 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+         min-height:100vh; display:flex; flex-direction:column; padding:max(16px, env(safe-area-inset-top)) 16px 24px; }
+  h1 { font-size:22px; margin:0; letter-spacing:.5px; }
+  h1 b { color:var(--gold); }
+  .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+  .pill { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:5px 12px; font-size:14px; color:var(--dim); }
+  .pill b { color:#fff; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; }
+  .big { font-size:26px; font-weight:700; text-align:center; margin:6px 0; }
+  .dim { color:var(--dim); } .center { text-align:center; }
+  input { width:100%; font:inherit; font-size:22px; padding:14px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:#fff; text-align:center; }
+  button.go { width:100%; margin-top:12px; font:inherit; font-size:20px; font-weight:700; padding:15px; border:0; border-radius:12px; background:var(--gold); color:#000; }
+  .q { font-size:21px; font-weight:600; margin:4px 0 14px; }
+  .cat { font-size:13px; color:var(--gold); letter-spacing:1px; text-transform:uppercase; }
+  .bar { height:6px; border-radius:3px; background:#262c38; overflow:hidden; margin:10px 0 14px; }
+  .bar i { display:block; height:100%; background:var(--gold); transition:width .9s linear; }
+  .choices { display:grid; gap:10px; }
+  .choices button { font:inherit; font-size:19px; font-weight:600; color:#fff; text-align:left; padding:16px 14px; border-radius:14px;
+                    border:2px solid transparent; display:flex; gap:12px; align-items:center; }
+  .choices button span.l { flex:0 0 34px; height:34px; border-radius:50%; background:#0006; display:grid; place-items:center; font-weight:800; }
+  .c0 { background:#7a1f1f; } .c1 { background:#1d3f7a; } .c2 { background:#7a5b00; } .c3 { background:#0d6638; }
+  .choices.done button { opacity:.35; } .choices.done button.mine { opacity:1; border-color:#fff; }
+  .choices.shown button.right { opacity:1; border-color:var(--ok); box-shadow:0 0 0 3px #18d46a55; }
+  .result { font-size:44px; font-weight:800; text-align:center; margin:8px 0 2px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  .board { margin-top:14px; }
+  .row { display:flex; justify-content:space-between; padding:9px 4px; border-bottom:1px solid var(--line); font-size:18px; }
+  .row:last-child { border:0; }
+  .row.me { color:var(--gold); font-weight:700; }
+  .names { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:12px; }
+  .names span { background:#0b0d12; border:1px solid var(--line); border-radius:14px; padding:4px 10px; font-size:15px; }
+  .crown { font-size:54px; text-align:center; }
+  a.change { color:var(--dim); font-size:14px; }
+</style>
+</head>
+<body>
+<div class="top"><h1>BAR <b>TRIVIA</b></h1><div class="pill" id="me" hidden></div></div>
+<div id="app"><div class="card center dim">Loading…</div></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const L = "ABCD";
+let pid = null, name = "", V = null, lastKey = "", busy = false;
+try { pid = localStorage.getItem("trivia_pid"); name = localStorage.getItem("trivia_name") || ""; } catch (e) {}
+
+async function api(body) {
+  const r = await fetch("/api/game", body ? {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(body)} : {});
+  return r.json();
+}
+async function join(n) {
+  const r = await api({action:"join", name:n, pid});
+  if (r.error) { alert(r.error); return; }
+  pid = r.pid; name = n;
+  try { localStorage.setItem("trivia_pid", pid); localStorage.setItem("trivia_name", n); } catch (e) {}
+  poll();
+}
+async function pick(i) {
+  if (busy || !V || V.state !== "question" || (V.me && V.me.pick != null)) return;
+  busy = true;
+  V.me = Object.assign(V.me || {}, {pick:i}); draw(true);
+  try { await api({action:"answer", pid, choice:i}); } finally { busy = false; }
+  if (navigator.vibrate) navigator.vibrate(30);
+}
+
+function boardHtml(rows, n) {
+  return '<div class="board">' + rows.slice(0, n).map((r, i) =>
+    `<div class="row ${V.me && r.name === V.me.name ? "me" : ""}"><span>${i + 1}. ${esc(r.name)}</span><span>${r.score}</span></div>`).join("") + "</div>";
+}
+
+function draw(force) {
+  const v = V, me = v.me;
+  $("#me").hidden = !me;
+  if (me) $("#me").innerHTML = `${esc(me.name)} · <b>${me.score}</b>`;
+  const key = [v.state, v.n, me && me.pick, v.answered, v.players, Math.ceil(v.left || 0), (v.board || []).length].join("|");
+  if (!force && key === lastKey) return;
+  lastKey = key;
+  let h = "";
+  if (v.state === "off") {
+    h = `<div class="card center"><div class="big">No game right now</div><p class="dim">When a trivia game starts on the ticker, this page will let you in.</p></div>`;
+  } else if (!me) {
+    h = `<div class="card"><div class="big">What's your name?</div>
+      <p class="dim center" style="margin-top:0">${v.state === "lobby" ? "The game starts soon." : "A game is going. Jump in now."}</p>
+      <input id="nm" maxlength="14" autocomplete="nickname" value="${esc(name)}" placeholder="Name">
+      <button class="go" id="joinBtn">Join</button></div>`;
+  } else if (v.state === "lobby") {
+    h = `<div class="card center"><div class="big">You're in!</div><p class="dim">Watch the ticker. The game starts when everyone's ready.</p>
+      <div class="dim">${v.players} playing</div><div class="names">${v.names.map(n => `<span>${esc(n)}</span>`).join("")}</div>
+      <p><a class="change" href="#" id="chg">Change name</a></p></div>`;
+  } else if (v.state === "go") {
+    h = `<div class="card center"><div class="cat">${v.total} questions</div><div class="big">Get ready…</div><div class="result">${Math.ceil(v.left) || "GO"}</div>
+      <p class="dim">Fastest right answer gets the most points.</p></div>`;
+  } else if (v.state === "question" || v.state === "reveal") {
+    const shown = v.state === "reveal", locked = me.pick != null;
+    const pct = shown ? 0 : Math.max(0, Math.min(100, 100 * v.left / v.secs));
+    h = `<div class="card"><div class="cat">Question ${v.n} of ${v.total} · ${esc(v.cat)}</div>
+      <div class="q">${esc(v.q)}</div>
+      ${shown ? "" : `<div class="bar"><i style="width:${pct}%"></i></div>`}
+      ${shown ? (me.points ? `<div class="result ok">+${me.points}</div><p class="center dim" style="margin-top:0">Right!</p>`
+                           : `<div class="result bad">${locked ? "Nope" : "Too slow"}</div><p class="center dim" style="margin-top:0">It was ${L[v.right]}: ${esc(v.answer)}</p>`) : ""}
+      <div class="choices ${locked || shown ? "done" : ""} ${shown ? "shown" : ""}">
+      ${v.choices.map((c, i) => `<button class="c${i} ${me.pick === i ? "mine" : ""} ${shown && i === v.right ? "right" : ""}" data-i="${i}"><span class="l">${L[i]}</span>${esc(c)}</button>`).join("")}
+      </div>
+      ${locked && !shown ? `<p class="center dim">Locked in. ${v.answered} of ${v.players} answered.</p>` : ""}
+      ${shown ? `<p class="center dim">You're #${me.rank} with ${me.score}</p>` : ""}</div>`;
+  } else if (v.state === "final") {
+    const win = v.board[0] && v.board[0].score > 0 ? v.board[0] : null;
+    h = `<div class="card"><div class="crown">🏆</div><div class="big">${win ? esc(win.name) + " wins!" : "Game over"}</div>
+      <p class="center dim" style="margin-top:0">You finished #${me.rank} with ${me.score} (${me.right} right)</p>${boardHtml(v.board, 15)}</div>`;
+  }
+  $("#app").innerHTML = h;
+  const jb = $("#joinBtn");
+  if (jb) { const go = () => { const n = $("#nm").value.trim(); if (n) join(n); }; jb.onclick = go; $("#nm").onkeydown = e => { if (e.key === "Enter") go(); }; }
+  const cg = $("#chg"); if (cg) cg.onclick = e => { e.preventDefault(); pid = null; V.me = null; try { localStorage.removeItem("trivia_pid"); } catch (x) {} draw(true); };
+  document.querySelectorAll(".choices button").forEach(b => b.onclick = () => pick(+b.dataset.i));
+}
+
+async function poll() {
+  try {
+    const v = await api_get();
+    if (!v.me && pid && name && v.state !== "off") {        // the ticker restarted or a new game opened: rejoin by name
+      const r = await api({action:"join", name, pid});
+      if (r.pid) { pid = r.pid; try { localStorage.setItem("trivia_pid", pid); } catch (e) {} return; }
+    }
+    if (busy) return;
+    V = v; draw();
+  } catch (e) {}
+}
+const api_get = () => fetch("/api/game?pid=" + encodeURIComponent(pid || "")).then(r => r.json());
+poll(); setInterval(poll, 1000);
+</script>
+</body>
+</html>

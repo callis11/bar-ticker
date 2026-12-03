@@ -3097,7 +3097,13 @@ class Feed:
     def trivia_pool(self):
         """The questions from the categories picked on the phone (all of them when none are picked)."""
         cats = set(self.ctl.trivia_cats)
-        return [q for q in self.trivia if not cats or q.get("cat") in cats] or self.trivia
+        sports = [q for q in self.trivia if not q.get("game")]          # history questions are for the game only
+        return [q for q in sports if not cats or q.get("cat") in cats] or sports
+
+    def game_pool(self, kinds):
+        """Questions for a trivia game: SPORTS (every sports category), US HISTORY, WORLD HISTORY; none picked = all."""
+        kinds = set(kinds or []) or {"SPORTS", "US HISTORY", "WORLD HISTORY"}
+        return [q for q in self.trivia if (q.get("cat") in kinds) or ("SPORTS" in kinds and not q.get("game"))]
 
     def halftime_top(self):
         """One of my favorite teams' games, held on the top row, at halftime: the whole ticker turns into trivia."""
@@ -3518,6 +3524,210 @@ def trivia_frame(q, t, ask):
         draw_lines(d, lines, f, TRIVIA_ANS, W // 2, 16 + (ROWS - 16) / 2)
     return img
 
+# ---------------------------------------------------------------------------------------------------------------
+# Trivia game: people join on their phones (ticker.local/play), pick an answer to each question, fastest right wins
+
+GAME_LETTERS = "ABCD"
+GAME_COLORS = [(255, 70, 70), (60, 140, 255), (255, 190, 0), (0, 220, 110)]     # A red, B blue, C gold, D green
+GAME_REVEAL = 9          # seconds after each question: answer (first half), then the scores
+GAME_GO = 4              # "get ready" before the first question
+
+
+class TriviaGame:
+    """One game at a time. Everything runs off the clock, so the display and the phones always agree."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.state, self.players, self.qs, self.n = "off", {}, [], 0
+        self.rounds, self.secs, self.t0, self.answers, self.last = 10, 20, 0.0, {}, {}
+
+    # ---- host (the main phone page) ----
+    def open(self):
+        with self.lock:
+            self.state, self.players, self.answers, self.last, self.n = "lobby", {}, {}, {}, 0
+
+    def start(self, pool, rounds=None, secs=None):
+        with self.lock:
+            if rounds: self.rounds = max(3, min(30, int(rounds)))
+            if secs: self.secs = max(8, min(45, int(secs)))
+            qs = [q for q in pool if q.get("choices")]
+            random.shuffle(qs)
+            self.qs = []
+            for q in qs[:self.rounds]:
+                ch = list(q["choices"]); right = ch[0]; random.shuffle(ch)
+                self.qs.append({"cat": q.get("cat", ""), "q": q["q"], "choices": ch, "right": ch.index(right), "a": q.get("a", right)})
+            for p in self.players.values():
+                p.update(score=0, right=0)
+            self.n, self.answers, self.last = 0, {}, {}
+            self.state, self.t0 = "go", time.time()
+
+    def end(self):
+        with self.lock:
+            self.state = "off"
+
+    # ---- players ----
+    def join(self, name, pid=None):
+        name = " ".join(str(name or "").split())[:14]
+        if not name:
+            raise ValueError("Type a name")
+        with self.lock:
+            if self.state == "off":
+                raise ValueError("No game right now")
+            if pid in self.players:
+                self.players[pid]["name"] = name
+                return pid
+            for k, p in self.players.items():          # same name again (new phone, cleared page): same player
+                if p["name"].lower() == name.lower():
+                    return k
+            pid = os.urandom(6).hex()
+            self.players[pid] = {"name": name, "score": 0, "right": 0}
+            return pid
+
+    def answer(self, pid, choice):
+        self.tick()
+        with self.lock:
+            if self.state != "question" or pid not in self.players or pid in self.answers:
+                return False
+            q = self.qs[self.n]
+            if not (0 <= int(choice) < len(q["choices"])):
+                return False
+            self.answers[pid] = (int(choice), time.time() - self.t0)
+            return True
+
+    # ---- the clock ----
+    def tick(self):
+        with self.lock:
+            now = time.time()
+            for _ in range(3):
+                if self.state == "go" and now - self.t0 >= GAME_GO:
+                    self.state, self.t0 = "question", self.t0 + GAME_GO
+                elif self.state == "question" and (now - self.t0 >= self.secs or
+                                                   (self.players and len(self.answers) >= len(self.players))):
+                    self._score(min(now, self.t0 + self.secs))
+                elif self.state == "reveal" and now - self.t0 >= GAME_REVEAL:
+                    self.n += 1
+                    if self.n >= len(self.qs):
+                        self.state, self.t0 = "final", now
+                    else:
+                        self.state, self.t0, self.answers = "question", self.t0 + GAME_REVEAL, {}
+                else:
+                    break
+
+    def _score(self, at):
+        q, self.last = self.qs[self.n], {}
+        for pid, (c, took) in self.answers.items():
+            pts = 0
+            if c == q["right"]:
+                pts = 100 + int(100 * max(0.0, 1 - took / self.secs))     # 100 for right, up to 100 more for fast
+                self.players[pid]["score"] += pts
+                self.players[pid]["right"] += 1
+            self.last[pid] = pts
+        self.state, self.t0 = "reveal", at
+
+    def board(self):
+        return sorted(({"name": p["name"], "score": p["score"], "right": p["right"], "pid": k} for k, p in self.players.items()),
+                      key=lambda r: (-r["score"], -r["right"], r["name"].lower()))
+
+    def view(self, pid=None):
+        """What a phone needs to draw the game."""
+        self.tick()
+        with self.lock:
+            now = time.time()
+            out = {"state": self.state, "players": len(self.players), "rounds": self.rounds, "secs": self.secs,
+                   "names": [p["name"] for p in self.players.values()][:40]}
+            if self.state in ("go", "question", "reveal") and self.qs:
+                q = self.qs[min(self.n, len(self.qs) - 1)]
+                out.update(n=self.n + 1, total=len(self.qs), cat=q["cat"], q=q["q"], choices=q["choices"],
+                           answered=len(self.answers))
+                if self.state == "go":
+                    out.update(q="", choices=[], left=max(0, GAME_GO - (now - self.t0)))
+                elif self.state == "question":
+                    out["left"] = max(0.0, self.secs - (now - self.t0))
+                else:
+                    out.update(right=q["right"], answer=q["choices"][q["right"]],
+                               got=sum(1 for v in self.last.values() if v))
+            board = self.board()
+            out["board"] = [{"name": r["name"], "score": r["score"]} for r in board[:15]]
+            if pid in self.players:
+                me = self.players[pid]
+                mine_ = self.answers.get(pid)
+                out["me"] = {"name": me["name"], "score": me["score"], "right": me["right"],
+                             "rank": next(i for i, r in enumerate(board) if r["pid"] == pid) + 1,
+                             "pick": mine_[0] if mine_ else None, "points": self.last.get(pid)}
+            return out
+
+
+GAME = TriviaGame()
+
+
+def game_header(d, text, color=TRIVIA_COLOR):
+    d.text((W // 2, 8), text, font=font(13), fill=color, anchor="mm")
+
+
+def trivia_game_frame():
+    """What the ticker shows during a trivia game."""
+    v = GAME.view()
+    img = Image.new("RGB", (W, ROWS))
+    d = ImageDraw.Draw(img)
+    st, board = v["state"], v["board"]
+    if st == "lobby":
+        game_header(d, "TRIVIA GAME  ·  JOIN ON YOUR PHONE")
+        f, lines = wrap_fit("ticker.local/play", W - 16, 26, start=26)
+        draw_lines(d, lines, f, WHITE, W // 2, 30)
+        names = "  ·  ".join(v["names"]) if v["names"] else "Waiting for players…"
+        n = f"{v['players']} IN:  " if v["players"] else ""
+        f2 = font(fit_size(n + names, W - 12, 14))
+        d.text((W // 2, ROWS - 9), n + names, font=f2, fill=(0, 200, 255), anchor="mm")
+    elif st == "go":
+        game_header(d, f"{v['total']} QUESTIONS  ·  GET READY")
+        centered(d, str(int(math.ceil(v["left"]))) if v["left"] > 0.5 else "GO!", font(36), TRIVIA_COLOR, cy=ROWS // 2 + 6)
+    elif st == "question":
+        left = int(math.ceil(v["left"]))
+        game_header(d, f"Q{v['n']}/{v['total']}  ·  {v['cat']}  ·  {v['answered']}/{v['players']} IN")
+        num_w = 30
+        f, lines = wrap_fit(v["q"], W - 12 - num_w, 26, start=20, lo=11)
+        draw_lines(d, lines, f, WHITE, (W - num_w) // 2, 29)
+        centered(d, str(left), font(22), TRIVIA_COLOR if left > 5 else RED, cx=W - num_w // 2 - 2, cy=29)
+        ch = v["choices"]
+        cw = W / len(ch)
+        for i, c in enumerate(ch):
+            x0, x1 = int(i * cw) + 2, int((i + 1) * cw) - 2
+            d.rounded_rectangle([x0, ROWS - 20, x1, ROWS - 2], radius=3, outline=GAME_COLORS[i], width=1)
+            txt = f"{GAME_LETTERS[i]} {c}"
+            fs = font(fit_size(txt, x1 - x0 - 6, 13, lo=8))
+            d.text(((x0 + x1) / 2, ROWS - 11), txt, font=fs, fill=GAME_COLORS[i], anchor="mm")
+    elif st == "reveal":
+        t = GAME_REVEAL - (time.time() - GAME.t0)
+        if t > GAME_REVEAL / 2 or not board:
+            r = v["right"]
+            game_header(d, f"ANSWER  ·  {v['got']} OF {v['players']} GOT IT", TRIVIA_ANS)
+            txt = f"{GAME_LETTERS[r]}  {v['answer']}"
+            f, lines = wrap_fit(txt, W - 16, ROWS - 20, start=28)
+            draw_lines(d, lines, f, GAME_COLORS[r], W // 2, 16 + (ROWS - 16) / 2)
+        else:
+            game_header(d, f"SCORES AFTER {v['n']} OF {v['total']}")
+            top = board[:min(len(board), max(3, W // 160))]
+            cw = W / len(top)
+            for i, row in enumerate(top):
+                cx = int(i * cw + cw / 2)
+                col = GOLD if i == 0 else WHITE
+                d.text((cx, 30), f"{i + 1}. {row['name']}", font=font(fit_size(f"{i + 1}. {row['name']}", cw - 8, 18)), fill=col, anchor="mm")
+                d.text((cx, 50), str(row["score"]), font=font(16), fill=(0, 200, 255), anchor="mm")
+    elif st == "final":
+        game_header(d, "TRIVIA CHAMPION", GOLD)
+        if board and board[0]["score"] > 0:
+            w = board[0]
+            txt = f"{w['name']}  ·  {w['score']}"
+            f, lines = wrap_fit(txt, W - 16, 30, start=30)
+            draw_lines(d, lines, f, GOLD if int(time.time() * 2) % 2 else WHITE, W // 2, 31)
+            rest = "   ".join(f"{i + 2}. {r['name']} {r['score']}" for i, r in enumerate(board[1:4]))
+            if rest:
+                d.text((W // 2, ROWS - 8), rest, font=font(fit_size(rest, W - 12, 13)), fill=(150, 150, 150), anchor="mm")
+        else:
+            centered(d, "NO WINNER THIS TIME", font(24), GRAY)
+    return img
+
+
 def standings_frame(data):
     """A division / conference: each team in a box outlined in its color, with logo, record and rank."""
     title, rows = data
@@ -3719,6 +3929,11 @@ def make_handler(ctl, feed):
                 if name == "manifest.json":
                     body = body.replace(b'"Bar Ticker"', b'"Bar Ticker Pi"')
                 self.send(200, body, STATIC_FILES[name])
+            elif path == "/play":                         # the trivia game page for everyone's phones
+                self.send(200, open(os.path.join(HERE, "play.html"), "rb").read(), "text/html; charset=utf-8")
+            elif path == "/api/game":
+                q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
+                self.send(200, GAME.view(q.get("pid")))
             elif path == "/api/extras":                   # what the Extras screens have right now (for checking)
                 self.send(200, {"standings": [t for t, _ in feed.standings], "last_night": len(feed.last_night),
                                 "trivia": len(feed.trivia), "halftime": bool(feed.halftime()),
@@ -3831,6 +4046,24 @@ def make_handler(ctl, feed):
             try:
                 if path == "/api/state":
                     ctl.update(json.loads(body or b"{}"))
+                elif path == "/api/game":                    # players: join / answer.  host: open / start / end
+                    j = json.loads(body or b"{}")
+                    act = j.get("action")
+                    if act == "join":
+                        try:
+                            return self.send(200, {"pid": GAME.join(j.get("name"), j.get("pid"))})
+                        except ValueError as e:
+                            return self.send(400, {"error": str(e)})
+                    if act == "answer":
+                        return self.send(200, {"ok": GAME.answer(j.get("pid"), j.get("choice", -1))})
+                    if act == "open":
+                        GAME.open()
+                    elif act == "start":
+                        GAME.start(feed.game_pool(j.get("kinds")), j.get("rounds"), j.get("secs"))
+                    elif act == "end":
+                        GAME.end()
+                    ctl.update({})
+                    return self.send(200, GAME.view())
                 elif path == "/api/refresh":                 # the phone's refresh button: pull everything now
                     feed.force = True
                 elif path in ("/api/update", "/api/restart"):   # the phone's Update / Restart buttons
@@ -4128,6 +4361,8 @@ def run_display(ctl, feed, matrix):
             feed.build_strip()                    # league picks may have changed
 
         mode = ctl.mode
+        if GAME.state != "off":
+            mode = "game"                        # a trivia game is on: it takes the whole screen
         shuffle = ctl.pic_order == "shuffle"
 
         # ---- halftime with my team held on top: trivia, nothing else, until the game starts again
@@ -4252,6 +4487,8 @@ def run_display(ctl, feed, matrix):
                 show(img); time.sleep(step / ctl.speed)
             else:
                 show(img); time.sleep(1 / 30)
+        elif mode == "game":
+            show(trivia_game_frame()); time.sleep(1 / 15)
         elif mode == "trivia":                    # Trivia only: one question after another, nothing else
             pool = feed.trivia_pool()
             L = ctl.trivia_secs + 6
