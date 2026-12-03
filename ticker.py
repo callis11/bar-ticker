@@ -3100,7 +3100,22 @@ class Feed:
         sports = [q for q in self.trivia if not q.get("game")]          # history questions are for the game only
         return [q for q in sports if not cats or q.get("cat") in cats] or sports
 
-    def game_pool(self, kinds):
+    def game_pool(self, kinds, level="mix", kids=False, need=10):
+        """Questions for a game, by topic and difficulty (1 easy, 2 medium, 3 hard). Kids = only the kid-friendly ones.
+        If a level is too thin for the game, the next-closest level fills in."""
+        if kids:
+            return [q for q in self.trivia if q.get("kid") and q.get("choices")]
+        pool = [q for q in self._game_topics(kinds) if q.get("choices")]
+        want = {"easy": 1, "medium": 2, "hard": 3}.get(level)
+        if not want:
+            return pool
+        exact = [q for q in pool if q.get("lvl", 2) == want]
+        if len(exact) >= need:
+            return exact
+        near = sorted((q for q in pool if q.get("lvl", 2) != want), key=lambda q: abs(q.get("lvl", 2) - want))
+        return exact + near[:need - len(exact)]
+
+    def _game_topics(self, kinds):
         """Questions for a trivia game: SPORTS (every sports category) or any game category by name; none picked = all."""
         kinds = set(kinds or [])
         if not kinds:                                    # none picked: a mix of everything
@@ -4623,7 +4638,9 @@ def make_handler(ctl, feed):
                     if act == "open":
                         GAME.open()
                     elif act == "start":
-                        GAME.start(feed.game_pool(j.get("kinds")), j.get("rounds"), j.get("secs"), j.get("sets"))
+                        need = max(3, min(30, int(j.get("rounds") or 10))) * max(1, min(5, int(j.get("sets") or 1)))
+                        GAME.start(feed.game_pool(j.get("kinds"), j.get("level", "mix"), bool(j.get("kids")), need),
+                                   j.get("rounds"), j.get("secs"), j.get("sets"))
                     elif act == "next":
                         GAME.next_round()
                     elif act == "clear":

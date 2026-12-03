@@ -408,8 +408,12 @@
   <h2>Trivia game</h2>
   <p class="hint" style="margin:0 0 10px">Everyone plays on their phone at <b>ticker.local/play</b>. Questions show on the ticker; fastest right answer scores most.</p>
   <div id="gameSetup">
-    <div class="lbl" style="margin-top:0">Questions about <small class="dim">(none picked = mix of all)</small></div>
+    <div class="switch" style="margin:0 0 10px"><span style="font-weight:600">Kids game <small class="dim">(easy, kid-friendly questions only)</small></span><input type="checkbox" id="gameKids"></div>
+    <div id="gameGrown">
+    <div class="seg" id="gameLevel"><span class="segLabel">Difficulty</span><button data-lv="easy">Easy</button><button data-lv="medium">Medium</button><button data-lv="hard">Hard</button><button data-lv="mix">Mix</button></div>
+    <div class="lbl">Questions about <small class="dim">(none picked = mix of all)</small></div>
     <div class="chips wrap" id="gameKinds"><button data-k="SPORTS">Sports</button><button data-k="US HISTORY">US history</button><button data-k="WORLD HISTORY">World history</button><button data-k="POP CULTURE">Pop culture</button><button data-k="MOVIES">Movies</button><button data-k="MUSIC">Music</button><button data-k="TV">TV</button><button data-k="GEOGRAPHY">Geography</button><button data-k="SCIENCE">Science</button><button data-k="MICHIGAN">Michigan</button><button data-k="FOOD & DRINK">Food &amp; drink</button></div>
+    </div>
     <div class="seg" id="gameSets"><span class="segLabel">Rounds</span><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div>
     <div class="seg" id="gameRounds"><span class="segLabel">Questions each</span><button data-r="5">5</button><button data-r="10">10</button><button data-r="15">15</button><button data-r="20">20</button></div>
     <div class="seg" id="gameSecs"><span class="segLabel">Seconds</span><button data-s="10">10</button><button data-s="15">15</button><button data-s="20">20</button><button data-s="30">30</button><button data-s="45">45</button><button data-s="60">60</button></div>
@@ -3381,7 +3385,7 @@ $("#panelCheckBtn").onclick = async () => {
 
 // ---- Trivia game (host controls) ----
 (() => {
-  const G = {kinds: [], rounds: 10, secs: 20, sets: 1};
+  const G = {kinds: [], rounds: 10, secs: 20, sets: 1, level: "mix", kids: false};
   try { Object.assign(G, JSON.parse(localStorage.getItem("game_opts") || "{}")); } catch (e) {}
   let gv = {state: "off"}, timer = null;
   const keep = () => { try { localStorage.setItem("game_opts", JSON.stringify(G)); } catch (e) {} };
@@ -3392,6 +3396,8 @@ $("#panelCheckBtn").onclick = async () => {
   function paint() {
     document.querySelectorAll("#gameKinds button").forEach(b => b.classList.toggle("on", G.kinds.includes(b.dataset.k)));
     document.querySelectorAll("#gameRounds button").forEach(b => b.classList.toggle("on", +b.dataset.r === G.rounds));
+    document.querySelectorAll("#gameLevel button").forEach(b => b.classList.toggle("on", b.dataset.lv === G.level));
+    $("#gameKids").checked = !!G.kids; $("#gameGrown").hidden = !!G.kids;
     document.querySelectorAll("#gameSets button").forEach(b => b.classList.toggle("on", +b.dataset.n === G.sets));
     document.querySelectorAll("#gameSecs button").forEach(b => b.classList.toggle("on", +b.dataset.s === G.secs));
     const st = gv.state, on = st !== "off";
@@ -3414,10 +3420,12 @@ $("#panelCheckBtn").onclick = async () => {
   $("#gameKinds").onclick = e => { const b = e.target.closest("button"); if (!b) return;
     G.kinds = G.kinds.includes(b.dataset.k) ? G.kinds.filter(k => k !== b.dataset.k) : [...G.kinds, b.dataset.k]; keep(); paint(); };
   $("#gameRounds").onclick = e => { const b = e.target.closest("button"); if (b) { G.rounds = +b.dataset.r; keep(); paint(); } };
+  $("#gameLevel").onclick = e => { const b = e.target.closest("button"); if (b) { G.level = b.dataset.lv; keep(); paint(); } };
+  $("#gameKids").onchange = e => { G.kids = e.target.checked; keep(); paint(); };
   $("#gameSets").onclick = e => { const b = e.target.closest("button"); if (b) { G.sets = +b.dataset.n; keep(); paint(); } };
   $("#gameSecs").onclick = e => { const b = e.target.closest("button"); if (b) { G.secs = +b.dataset.s; keep(); paint(); } };
   $("#gameMain").onclick = () => gv.state === "break" ? call({action: "next"})
-    : call({action: "start", kinds: G.kinds, rounds: G.rounds, secs: G.secs, sets: G.sets});
+    : call({action: "start", kinds: G.kinds, rounds: G.rounds, secs: G.secs, sets: G.sets, level: G.level, kids: G.kids});
   $("#gameShow").onclick = () => call({action: "open"});
   $("#gameEnd").onclick = () => { if (confirm("End the trivia game?")) call({action: "end"}); };
   call().catch(() => {
