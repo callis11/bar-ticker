@@ -98,7 +98,13 @@
   .ptiles button { background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:14px; color:inherit; font:inherit;
                   padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center; gap:3px; }
   .ptiles .ico { font-size:30px; line-height:1.1; filter:grayscale(1); opacity:.55; }
-  .ptiles b { font-size:14px; }
+  .ptiles b { font-size:14px; text-align:center; line-height:1.15; }
+  .ptiles.four { grid-template-columns:repeat(4,1fr); }
+  .ptiles.four .ico { font-size:26px; }
+  #pinPick button.on, #layPick button.on { border-color:#3b82f6; background:#3b82f622; }
+  #pinPick button.on .ico { filter:none; opacity:1; }
+  #botTiles b { font-size:12.5px; } #botTiles .ico { font-size:24px; }
+  #scrollCard #secGames > summary input { display:none; }
   .ptiles i { font-style:normal; font-size:11px; font-weight:700; letter-spacing:.5px; color:var(--dim); }
   .ptiles button.on { border-color:#2ecc71; background:#2ecc7118; }
   .ptiles button.on .ico { filter:none; opacity:1; }
@@ -278,21 +284,34 @@
     <button data-lay="games"><span class="mini"><i class="hd tall"></i></span><b>Games only</b><small>Games fill the screen</small></button>
   </div>
   <div id="topBox">
-    <div class="lbl">Games on top</div>
-    <div class="chips wrap" id="pinPick">
-      <button data-pin="mine">My teams</button><button data-pin="live">Live</button><button data-pin="close">Close</button><button data-pin="picked">Ones I pick</button>
+    <div class="lbl" id="topLbl">Top row: which games</div>
+    <div class="ptiles four" id="pinPick">
+      <button data-pin="mine"><span class="ico">⭐</span><b>My teams</b></button>
+      <button data-pin="live"><span class="ico">🔴</span><b>Live</b></button>
+      <button data-pin="close"><span class="ico">🔥</span><b>Close</b></button>
+      <button data-pin="picked"><span class="ico">👆</span><b>I'll pick</b></button>
     </div>
-    <p class="hint" id="pinHint" style="margin:0"></p>
+    <p class="hint" id="pinHint" style="margin:6px 0 0"></p>
     <div id="topPick" hidden><div id="topGames"></div><button class="btn ghost" id="topClear" style="margin-top:6px" hidden>Clear picks</button></div>
   </div>
 </div>
 
 <div class="card panel" data-panel="scroll" id="scrollCard">
-  <h2>Games</h2>
-  <p class="hint" id="layoutHint" style="margin:0 0 4px"></p>
-  <p class="hint" style="margin:0 0 4px">Weather, stocks, the keg and the rest are switched on and off in <a href="#" class="gotoSetup">Setup</a>.</p>
+  <h2 id="botTitle">Bottom row</h2>
+  <p class="hint" id="layoutHint" style="margin:0 0 8px"></p>
+  <div class="ptiles" id="botTiles" style="grid-template-columns:repeat(4,1fr)">
+    <button data-t="scores"><span class="ico">🏈</span><b>Scores</b><i></i></button>
+    <button data-t="wx"><span class="ico">⛅</span><b>Weather</b><i></i></button>
+    <button data-t="stocks"><span class="ico">📈</span><b>Stocks</b><i></i></button>
+    <button data-t="pl"><span class="ico">🎯</span><b>Parlays</b><i></i></button>
+    <button data-t="extras"><span class="ico">🏆</span><b>Extras</b><i></i></button>
+    <button data-t="keg"><span class="ico">🍺</span><b>Keg</b><i></i></button>
+    <button data-t="cd"><span class="ico">⏱️</span><b>Countdown</b><i></i></button>
+    <button data-t="np"><span class="ico">🎶</span><b>Now playing</b><i></i></button>
+  </div>
+
     <div id="bottomBox">
-      <details class="sec item" id="secGames" data-sec="secGames"><summary><span>Scores</span><span class="sumR"><input type="checkbox" id="showSports"></span></summary>
+      <details class="sec item" id="secGames" data-sec="secGames"><summary><span>🏈 Scores settings <small class="dim">(sports, odds, game list)</small></span><span class="sumR"><input type="checkbox" id="showSports"></span></summary>
 
   <div style="display:none"><input type="checkbox" id="gamesOn"></div>
   <div class="chips wrap" id="leagues"></div>
@@ -963,7 +982,9 @@ function render() {
     const lay = top && !bot ? "games" : top ? "split" : "full";
     document.querySelectorAll("#layPick button").forEach(b => b.classList.toggle("on", b.dataset.lay === lay));
     $("#topBox").hidden = lay === "full";
-    $("#scrollCard").classList.toggle("isOff", lay === "games");
+    $("#scrollCard").hidden = lay === "games";
+    $("#botTitle").textContent = lay === "split" ? "Bottom row: what scrolls by" : "What scrolls by";
+    $("#topLbl").textContent = lay === "games" ? "Which games fill the screen" : "Top row: which games";
     $("#showExtras").checked = S.extra_on !== false;
     document.querySelectorAll("#pinPick button").forEach(b => b.classList.toggle("on", b.dataset.pin === S.pin));
     $("#pinHint").textContent = {
@@ -971,8 +992,7 @@ function render() {
       live: "Every game being played right now, taking turns.",
       close: "Games that are close late. When none are, it goes back to the full ticker.",
       picked: "Tap the games you want held up top."}[S.pin] || "";
-    $("#layoutHint").textContent = lay === "games" ? "Not showing in Games only. Pick Ticker or Split to use these."
-      : "The games that scroll by. Tap Scores for which sports, odds and more."; }
+    $("#layoutHint").textContent = "Tap to turn on or off. Green = on."; }
   document.querySelectorAll("#daysPick button").forEach(b => b.classList.toggle("on", b.dataset.d === (S.days || "week")));
   $("#oddsOn").checked = S.odds_on !== false;
   $("#oddsPick").style.opacity = S.odds_on === false ? .35 : 1;
@@ -3679,7 +3699,7 @@ $("#panelCheckBtn").onclick = async () => {
   const fmtWhen = t => new Date(t * 1000).toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
   function ppaint() {
     const k = P.keg;
-    window.__keg = k; window.__cds = P.countdowns.length;
+    window.__keg = k; window.__cds = P.countdowns.length; window.__np = P.nowplaying;
     $("#kegNone").hidden = !!k; $("#kegOn").hidden = !k;
     document.querySelectorAll("#kegSize button").forEach(b => b.classList.toggle("on", b.dataset.k === kegSize));
     if (k) {
@@ -3796,25 +3816,28 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
 (() => {
   const box = (id) => $(id);
   const state = () => ({
+    scores: S.sports_on !== false, np: !!window.__np,
     wx: S.wx_on !== false, stocks: S.stocks_on !== false, pl: !!S.pl_on, extras: S.extra_on !== false,
     keg: !!(window.__keg && window.__keg.show), cd: (window.__cds || 0) > 0,
   });
   function paintTiles() {
     const st = state();
-    document.querySelectorAll("#onTiles button").forEach(b => {
+    document.querySelectorAll("#onTiles button, #botTiles button").forEach(b => {
       const on = st[b.dataset.t];
       b.classList.toggle("on", on);
       b.querySelector("i").textContent = b.dataset.t === "cd" ? (window.__cds ? `${window.__cds} SET` : "ADD ONE")
         : b.dataset.t === "keg" && !window.__keg ? "SET UP" : on ? "ON" : "OFF";
     });
   }
-  const sw = {wx: "#showWx", stocks: "#showStocks", pl: "#showPl", extras: "#showExtras"};
+  const sw = {scores: "#showSports", wx: "#showWx", stocks: "#showStocks", pl: "#showPl", extras: "#showExtras", np: "#spNowPlay"};
+  $("#botTiles").onclick = e => $("#onTiles").onclick(e);
   $("#onTiles").onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
     const t = b.dataset.t;
     if (sw[t]) { const c = box(sw[t]); c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles: true})); return; }
     if (t === "keg" && window.__keg) { const c = $("#kegShow"); c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles: true})); return; }
-    const d = $(t === "keg" ? "#kegCard" : "#cdCard"); d.open = true; d.scrollIntoView({behavior: "smooth", block: "start"});
+    goPanel("setup");
+    const d = $(t === "keg" ? "#kegCard" : "#cdCard"); d.open = true; setTimeout(() => d.scrollIntoView({behavior: "smooth", block: "start"}), 50);
   };
   setInterval(paintTiles, 700);
 })();
