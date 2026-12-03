@@ -3971,8 +3971,9 @@ class Spotify:
             self.cfg = {}
         self.token, self.token_until, self.pending = None, 0, {}
         self.follow, self.now, self.err = False, None, ""
-        self.requests, self.singer = [], None
-        self.peek_until = 0                              # someone has the request page open: keep "now playing" fresh             # [{who, track, artist, uri, id, at}], who's singing now
+        self.requests, self.singer, self.sent = [], None, None   # waiting line (ours), who's singing, the one handed to Spotify
+        self.peek_until = 0
+        self.sung = {}                                   # songs each person has had tonight (for a fair order)                              # someone has the request page open: keep "now playing" fresh             # [{who, track, artist, uri, id, at}], who's singing now
 
     def save(self):
         tmp = SPOTIFY_FILE + ".tmp"
@@ -3982,7 +3983,7 @@ class Spotify:
     def status(self):
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
-                "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.requests], "singer": self.singer,
+                "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.line()], "singer": self.singer,
                 "follow": self.follow, "now": self.now, "error": self.err, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
@@ -4056,15 +4057,44 @@ class Spotify:
             raise ValueError("Put your name in first")
         if not str(uri).startswith("spotify:track:"):
             raise ValueError("Pick a song from the list")
-        mine_ = [r for r in self.requests if r["who"].lower() == who.lower()]
-        if len(mine_) >= REQUESTS_EACH:
+        waiting = self.line()
+        if len([r for r in waiting if r["who"].lower() == who.lower()]) >= REQUESTS_EACH:
             raise ValueError(f"You've got {REQUESTS_EACH} songs waiting. Sing those first!")
-        if any(r["uri"] == uri for r in self.requests):
+        if any(r["uri"] == uri for r in waiting):
             raise ValueError("That one's already in line")
-        self.api("POST", "/me/player/queue", {"uri": uri})
+        if not self.sent and not self.now and not self.requests:
+            self.api("GET", "/me/player")                # nothing playing at all: say so now, not later
         self.requests.append({"who": who, "uri": uri, "id": uri.split(":")[-1], "track": str(track)[:80],
                               "artist": str(artist)[:80], "at": time.time()})
         self.follow = True                               # the words come up when it plays
+        self.pump()
+
+    def fair(self, avoid=None):
+        """The waiting line in a fair order: everyone's 1st song before anyone's 2nd, never the same person twice in a row.
+        Whoever is singing now (or already handed to Spotify) counts as having had a turn."""
+        pool, out, last = list(self.requests), [], (avoid or "").lower()
+        taken = dict(self.sung)
+        if self.sent:
+            k = self.sent["who"].lower(); taken[k] = taken.get(k, 0) + 1
+        while pool:
+            ok = [r for r in pool if r["who"].lower() != last] or pool
+            r = min(ok, key=lambda r: (taken.get(r["who"].lower(), 0), r["at"]))
+            pool.remove(r); out.append(r)
+            last = r["who"].lower(); taken[last] = taken.get(last, 0) + 1
+        return out
+
+    def line(self):
+        """Everyone waiting, in the order they'll sing (the one already handed to Spotify first)."""
+        return ([self.sent] if self.sent else []) + self.fair(self.sent["who"] if self.sent else self.singer)
+
+    def pump(self):
+        """Hand Spotify one request at a time (Spotify's queue can't be reordered, so ours does the ordering)."""
+        if self.sent or not self.requests:
+            return
+        nxt = self.fair(self.singer)[0]
+        self.api("POST", "/me/player/queue", {"uri": nxt["uri"]})
+        self.requests.remove(nxt)
+        self.sent = dict(nxt, sent_at=time.time())
 
     def skip(self):
         self.api("POST", "/me/player/next")
@@ -4134,11 +4164,19 @@ def spotify_loop():
         SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
         if p and p["id"] != last_id:
             last_id = p["id"]
-            hit = next((r for r in SPOTIFY.requests if r["id"] == p["id"]), None)
+            hit = SPOTIFY.sent if SPOTIFY.sent and SPOTIFY.sent["id"] == p["id"] else None
             SPOTIFY.singer = hit["who"] if hit else None
-            if hit:                                        # it's up: off the waiting list
-                SPOTIFY.requests = [r for r in SPOTIFY.requests if r is not hit]
+            if hit:                                        # it's up: hand Spotify the next one so it plays right after
+                SPOTIFY.sent = None
+                k = hit["who"].lower(); SPOTIFY.sung[k] = SPOTIFY.sung.get(k, 0) + 1
             SPOTIFY.requests = [r for r in SPOTIFY.requests if time.time() - r["at"] < 3 * 3600]
+        if SPOTIFY.sent and time.time() - SPOTIFY.sent["sent_at"] > 20 * 60:
+            SPOTIFY.sent = None                            # never came up (skipped past it?): move on
+        if not SPOTIFY.sent and SPOTIFY.requests:
+            try:
+                SPOTIFY.pump()
+            except Exception as e:
+                SPOTIFY.err = str(e)[:80]
             try:
                 r = lrclib_match(p["track"], p["artist"], p["album"], p["secs"])
             except Exception:
@@ -4519,6 +4557,7 @@ def make_handler(ctl, feed):
                             KARAOKE.load_record(None); KARAOKE.title = ""
                         else:
                             KARAOKE.act("stop")
+                            SPOTIFY.sung, SPOTIFY.singer = {}, None      # karaoke's over: fresh order next time
                         ctl.update({})
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "spotify_disconnect":
