@@ -3416,7 +3416,10 @@ $("#panelCheckBtn").onclick = async () => {
     : call({action: "start", kinds: G.kinds, rounds: G.rounds, secs: G.secs, sets: G.sets});
   $("#gameShow").onclick = () => call({action: "open"});
   $("#gameEnd").onclick = () => { if (confirm("End the trivia game?")) call({action: "end"}); };
-  call().catch(() => { $("#gameCard").hidden = true; });       // the shared demo page has no game
+  call().catch(() => {
+    if (location.hostname.endsWith("github.io")) { $("#gameCard").hidden = true; return; }
+    $("#gameCard").innerHTML = '<h2>Trivia game</h2><p class="hint">The ticker is running older code. Tap <b>Update &amp; restart</b> on the Setup tab, then reload this page.</p>';
+  });       // the shared demo page has no game
 })();
 
 // ---- Karaoke ----
@@ -3500,7 +3503,10 @@ $("#panelCheckBtn").onclick = async () => {
     document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("picked", x.dataset.mode === "sing")); render();
     toast(sq === "ok" ? "Spotify connected" : "Spotify didn't connect");
   }
-  kcall().then(v => { kv = v; kpaint(); }).catch(() => { $("#karaCard").hidden = true; });
+  kcall().then(v => { kv = v; kpaint(); }).catch(() => {
+    if (location.hostname.endsWith("github.io")) { $("#karaCard").hidden = true; return; }   // the demo copy has no karaoke
+    $("#karaCard").innerHTML = '<h2>Karaoke</h2><p class="hint">The ticker is running older code that doesn\'t have karaoke yet. Tap <b>Update &amp; restart</b> on the Setup tab, wait about 20 seconds, then reload this page.</p>';
+  });
 })();
 
 // GitHub Pages lets phones keep an old copy of this page for a while (longer as a home-screen app).
