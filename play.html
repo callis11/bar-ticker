@@ -22,8 +22,12 @@
   button.go { width:100%; margin-top:12px; font:inherit; font-size:20px; font-weight:700; padding:15px; border:0; border-radius:12px; background:var(--gold); color:#000; }
   .q { font-size:21px; font-weight:600; margin:4px 0 14px; }
   .cat { font-size:13px; color:var(--gold); letter-spacing:1px; text-transform:uppercase; }
+  .timer { display:flex; align-items:center; gap:12px; margin:6px 0 12px; }
+  .timer .bar { flex:1; margin:0; }
+  #cd { font-size:30px; font-weight:800; color:var(--gold); min-width:40px; text-align:right; font-variant-numeric:tabular-nums; }
+  #cd.low { color:var(--bad); }
   .bar { height:6px; border-radius:3px; background:#262c38; overflow:hidden; margin:10px 0 14px; }
-  .bar i { display:block; height:100%; background:var(--gold); transition:width .9s linear; }
+  .bar i { display:block; height:100%; background:var(--gold); transition:width .2s linear; }
   .choices { display:grid; gap:10px; }
   .choices button { font:inherit; font-size:19px; font-weight:600; color:#fff; text-align:left; padding:16px 14px; border-radius:14px;
                     border:2px solid transparent; display:flex; gap:12px; align-items:center; }
@@ -85,7 +89,7 @@ function draw(force) {
   const v = V, me = v.me;
   $("#me").hidden = !me;
   if (me) $("#me").innerHTML = `${esc(me.name)} · <b>${me.score}</b>`;
-  const key = [v.state, v.n, me && me.pick, v.answered, v.players, Math.ceil(v.left || 0), (v.board || []).length].join("|");
+  const key = [v.state, v.n, me && me.pick, v.answered, v.players, v.state === "question" ? "" : Math.ceil(v.left || 0), (v.board || []).length].join("|");
   if (!force && key === lastKey) return;
   if (!me && $("#nm")) {          // typing a name: never redraw the box out from under you
     const sub = $("#joinSub"); if (sub) sub.textContent = v.state === "off" || v.state === "lobby" ? "Join now. The game starts when the host taps Start." : "A game is going. Jump in now.";
@@ -110,7 +114,7 @@ function draw(force) {
     const pct = shown ? 0 : Math.max(0, Math.min(100, 100 * v.left / v.secs));
     h = `<div class="card"><div class="cat">${v.sets_total > 1 ? `Round ${v.set} · ` : ""}Question ${v.n} of ${v.total} · ${esc(v.cat)}</div>
       <div class="q">${esc(v.q)}</div>
-      ${shown ? "" : `<div class="bar"><i style="width:${pct}%"></i></div>`}
+      ${shown ? "" : `<div class="timer"><div class="bar"><i id="cdBar" style="width:${pct}%"></i></div><span id="cd">${Math.ceil(v.left)}</span></div>`}
       ${shown ? `<div class="ans c${v.right}"><small>THE ANSWER</small><b>${L[v.right]} · ${esc(v.answer)}</b></div>
                  ${me.points ? `<div class="result ok">Right! +${me.points}</div>`
                              : `<div class="result bad">${locked ? "Wrong" : "Time's up"}</div>`}` : ""}
@@ -143,10 +147,20 @@ async function poll() {
       if (r.pid) { pid = r.pid; try { localStorage.setItem("trivia_pid", pid); } catch (e) {} return; }
     }
     if (busy) return;
-    V = v; draw();
+    V = v;
+    if (v.state === "question") deadline = Date.now() + v.left * 1000;
+    draw();
   } catch (e) {}
 }
 const api_get = () => fetch("/api/game?pid=" + encodeURIComponent(pid || "")).then(r => r.json());
+// the countdown runs on the phone between checks, so it ticks smoothly
+let deadline = 0;
+setInterval(() => {
+  const el = $("#cd"); if (!el || !V || V.state !== "question") return;
+  const left = Math.max(0, (deadline - Date.now()) / 1000);
+  el.textContent = Math.ceil(left); el.classList.toggle("low", left <= 5);
+  const bar = $("#cdBar"); if (bar) bar.style.width = (100 * left / V.secs) + "%";
+}, 200);
 poll(); setInterval(poll, 1000);
 </script>
 </body>
