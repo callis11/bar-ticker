@@ -3919,6 +3919,9 @@ class Karaoke:
         self.hold, self._song_at, self._last_pos, self._last_at = 0.0, time.time(), None, 0.0
         self.mic_wait, self.anchor = False, None        # waiting for the mic to hear the song start / it did, at this time
         self.mismatch = 0
+        self.shift = 0.0                                 # this song only: how far the mic/words/tap moved it (videos)
+        if abs(getattr(self, "offset", 0.0)) > 5:        # Sooner/Later is for speaker delay: never more than a few s
+            self.offset = 0.0
         if "MIC" in globals():
             MIC.wide, MIC.pending = [], None
         self._mic_since = time.time() - 6
@@ -3984,7 +3987,7 @@ class Karaoke:
                 self.paused = self.paused or now
                 return
             if self.anchor is not None or self.mic_wait:         # mic sync: the mic's clock, not Spotify's
-                sp_t0 = now - pos - self.offset
+                sp_t0 = now - pos - self.offset - self.shift
                 if not playing:
                     self.paused = self.paused or now
                 elif self.paused:                                # picked back up after a pause
@@ -4012,7 +4015,7 @@ class Karaoke:
             if self.hold and now - self._song_at > 45:
                 self.hold = 0.0                           # never corrected: stop holding (Early/Late still work)
             self._last_pos, self._last_at = pos, now
-            want = now - pos - self.offset + self.hold
+            want = now - pos - self.offset - self.shift + self.hold
             if self.t0 is None or abs(want - self.t0) > 0.35 or self.paused:
                 self.t0 = want
             self.paused = None if playing else (self.paused or now)
@@ -4029,7 +4032,7 @@ class Karaoke:
                 self.paused = None
             elif action == "nudge" and self.t0 is not None:
                 self.t0 -= float(val)                     # +0.5 = words come sooner
-                self.offset += float(val)                 # (remembered while following Spotify: words run this far ahead)
+                self.offset = max(-5.0, min(5.0, self.offset + float(val)))   # (remembered for later songs: speaker delay)
             elif action == "tapsync" and self.t0 is not None and self.lines:
                 # "the singer just started THIS line": line its time up with right now, and keep that for later songs
                 p = self.pos()
@@ -4037,7 +4040,7 @@ class Karaoke:
                 if j is not None:
                     delta = self.lines[j][0] - p
                     self.t0 -= delta
-                    self.offset += delta
+                    self.shift += delta                  # this song only (a video's intro shouldn't carry over)
                     self.hold = 0.0
             elif action == "stop":
                 self.clear()
@@ -4199,6 +4202,7 @@ class Spotify:
         self.peek_until = 0
         self.sung = {}                                   # songs each person has had tonight (for a fair order)
         self.held = None                                 # the device we paused between songs, until it plays again
+        self.note = ("", 0.0)                            # a problem worth showing for a few minutes
         self.auto_on, self.quiet_since = False, None       # sing-along started by itself / when the music stopped                              # someone has the request page open: keep "now playing" fresh             # [{who, track, artist, uri, id, at}], who's singing now
 
     def save(self):
@@ -4210,7 +4214,7 @@ class Spotify:
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
                 "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.line()], "singer": self.singer,
-                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err, "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -4697,8 +4701,7 @@ class Words:
                 MIC.state = "synced"
             else:
                 k.t0 += shift
-                if k.anchor is None:
-                    k.offset -= shift
+                k.shift -= shift
         self.fixed_at = now
         self.fix = {"at": time.strftime("%H:%M:%S", time.localtime(now)), "secs": round(shift, 1)}
         self.heard.clear()                                                 # start fresh from the new timing
@@ -4794,8 +4797,7 @@ def mic_align_loop():
                             with k.lock:
                                 if k.t0 is not None:
                                     k.t0 += s_w
-                                    if k.anchor is None:
-                                        k.offset -= s_w
+                                    k.shift -= s_w
                             MIC.drift = {"at": time.strftime("%H:%M:%S"), "secs": round(s_w, 1), "conf": round(conf_w, 1), "video": True}
                             continue
                     else:
@@ -4828,8 +4830,7 @@ def mic_align_loop():
             with k.lock:
                 if k.t0 is not None:
                     k.t0 += step                                # singing is later than the words -> words wait (and vice versa)
-                    if k.anchor is None:
-                        k.offset -= step                        # following Spotify: keep it there
+                    k.shift -= step                         # keep it there for the rest of this song
             MIC.drift = {"at": time.strftime("%H:%M:%S"), "secs": round(step, 1), "conf": round(conf, 1)}
         except Exception as e:
             MIC.err = "Mic align: " + str(e)[:60]
@@ -4857,7 +4858,7 @@ def spotify_loop():
         try:
             _spotify_loop()
         except Exception as e:
-            SPOTIFY.err = "Karaoke hiccup: " + str(e)[:80]
+            SPOTIFY.note = ("Karaoke hiccup: " + str(e)[:80], time.time())
             print("spotify_loop:", repr(e), flush=True)
         if SPOTIFY.held:
             try:
@@ -4953,7 +4954,7 @@ def _spotify_loop():
                     SPOTIFY.held = None
                     SPOTIFY.err = ""
                 except Exception as e:
-                    SPOTIFY.err = "Couldn't restart the song after the pause (" + str(e)[:50] + "). Press play, or set the pause to 0 s."
+                    SPOTIFY.note = ("Couldn't restart the song after the pause (" + str(e)[:60] + "). Press play, or set the pause to 0 s.", time.time())
                 KARAOKE.rearm_mic()
                 continue                                   # fresh look at Spotify before lining up the words
         if SPOTIFY.sent and time.time() - SPOTIFY.sent["sent_at"] > 20 * 60:
