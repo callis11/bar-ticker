@@ -809,6 +809,11 @@
   <div class="switch"><span>🛡️ Team logos <small class="dim">(next to the team names)</small></span><input type="checkbox" id="logosOn"></div>
 
       </details>
+      <details class="sec item" id="secMic" data-sec="secMic"><summary><span>🎙️ Mic check</span><span class="sumR"></span></summary>
+        <p class="hint" id="micDiagStat" style="margin:6px 0"></p>
+        <div class="micmeter"><i id="micDiagLvl"></i></div>
+        <pre id="micDiag" style="white-space:pre-wrap;font-size:12px;background:#0b0d12;border-radius:8px;padding:8px;margin-top:8px;max-height:220px;overflow:auto"></pre>
+      </details>
       <details class="sec item" id="secUpdate" data-sec="secUpdate"><summary><span>🔄 Update &amp; restart</span><span class="sumR"></span></summary>
   <div class="row3" style="grid-template-columns:1fr 1fr"><button class="btn" id="updateBtn">Update &amp; restart</button><button class="btn ghost" id="restartBtn">Restart</button></div>
   <p class="hint">Update gets the newest ticker code from GitHub, then restarts (about 10 seconds). It also does this by itself every couple of minutes. Restart just restarts, for when something looks stuck.</p>
@@ -3820,7 +3825,7 @@ $("#panelCheckBtn").onclick = async () => {
     document.querySelectorAll("#spGap button").forEach(b => b.classList.toggle("on", +b.dataset.s === (sp.song_gap ?? 4)));
     $("#spPP").textContent = sp.now && sp.now.playing ? "⏸" : "▶️";
     const mic = kv.mic || {};
-    $("#micBox").hidden = !follow && !mic.ok;
+    $("#micBox").hidden = false;
     $("#micSync").checked = !!mic.sync; $("#micSync").disabled = !mic.ok;
     $("#micStat").textContent = !mic.ok ? (mic.err || "No mic found. Plug it into the Pi.") :
       mic.sync ? "On: each song's words start when the mic hears the music start" : "Off: words follow Spotify's clock";
@@ -4278,6 +4283,20 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
 // ---- last play switch ----
 $("#playOn").onchange = e => save({play_on: e.target.checked}, e.target.checked ? "Last play on" : "Last play off");
 setInterval(() => { const c = $("#playOn"); if (c && document.activeElement !== c) c.checked = S.play_on !== false; }, 1000);
+
+// ---- mic check (Setup → Advanced) ----
+(() => {
+  async function check() {
+    const d = $("#secMic"); if (!d || !d.open) return;
+    try {
+      const m = await fetch("/api/mic").then(r => r.json());
+      $("#micDiagStat").textContent = m.ok ? `✅ Mic found (${m.device}). Make some noise and watch the bar.` : `❌ ${m.err || "No mic"}`;
+      $("#micDiagLvl").style.width = m.ok ? Math.max(0, Math.min(100, (m.level + 60) / 60 * 100)) + "%" : "0%";
+      $("#micDiag").textContent = `Recording devices:\n${m.cards}\n\nUSB:\n${m.usb || "(lsusb not available)"}\n\nRunning as: ${m.user}`;
+    } catch (e) { $("#micDiagStat").textContent = "Couldn't ask the ticker (is it updated?)"; }
+  }
+  setInterval(check, 700);
+})();
 
 // GitHub Pages lets phones keep an old copy of this page for a while (longer as a home-screen app).
 // Check for a newer one when the page opens or comes back to the front, and reload into it.

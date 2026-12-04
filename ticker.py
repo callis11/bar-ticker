@@ -5125,6 +5125,19 @@ def make_handler(ctl, feed):
                 st = SPOTIFY.status()
                 self.send(200, {"ok": st["connected"] and st["can_queue"], "requests": st["requests"],
                                 "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH})
+            elif path == "/api/mic":                     # mic check, for Setup → Advanced
+                info = MIC.status()
+                try:
+                    info["cards"] = subprocess.run(["arecord", "-l"], capture_output=True, text=True, timeout=5).stdout.strip() or "(no recording devices)"
+                except Exception as e:
+                    info["cards"] = f"arecord isn't installed ({e}). Fix: sudo apt install -y alsa-utils"
+                try:
+                    import shutil
+                    info["usb"] = subprocess.run(["lsusb"], capture_output=True, text=True, timeout=5).stdout.strip() if shutil.which("lsusb") else ""
+                except Exception:
+                    info["usb"] = ""
+                info["user"] = os.environ.get("USER") or str(os.getuid())
+                self.send(200, info)
             elif path == "/api/karaoke":
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
                 if q.get("q"):
