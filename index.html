@@ -144,6 +144,9 @@
   input.micsw { -webkit-appearance:none; appearance:none; width:52px; height:30px; border-radius:15px; background:#3a4150; position:relative; flex:none; margin:0; }
   input.micsw::after { content:""; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#fff; transition:left .2s; }
   input.micsw:checked { background:#2ecc71; } input.micsw:checked::after { left:25px; }
+  .player { display:grid; grid-template-columns:1fr 1.4fr 1fr; gap:8px; margin-top:10px; }
+  .player button { font-size:26px; padding:10px 0; border-radius:14px; border:1px solid var(--line, #2a2f3a); background:#ffffff0d; color:#fff; }
+  .player button#spPP { background:#1db954; border-color:#1db954; color:#000; }
   .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
@@ -584,6 +587,7 @@
     <div id="spOn" hidden>
       <button class="btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">🎤 Sing along with Spotify</button>
       <p class="hint" id="spNow" style="margin:6px 0 0"></p>
+      <div class="player" id="spPlayer"><button data-c="prev" aria-label="Previous">⏮</button><button data-c="toggle" id="spPP" aria-label="Play or pause">⏸</button><button data-c="next" aria-label="Next">⏭</button></div>
       <div class="switch" style="margin-top:10px"><span>✨ Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto"></div>
       <div class="switch"><span>🎶 Show what's playing in the crawl <small class="dim">(NOW PLAYING: song · artist)</small></span><input type="checkbox" id="spNowPlay"></div>
       <div class="switch"><span>🧼 Clean words <small class="dim">(swear words and slurs show as f***)</small></span><input type="checkbox" id="spClean"></div>
@@ -876,7 +880,7 @@
     return {on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
             line: K.on ? L.cur : "", next_line: K.on ? L.next : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
             spotify: {connected: true, can_queue: true, follow: K.follow, auto: K.auto, clean: K.clean, error: "", seen: "",
-                      now: {track: "Demo Song", artist: "The House Band", playing: true}, requests: K.requests, singer: K.singer,
+                      now: {track: "Demo Song", artist: "The House Band", playing: !K.paused}, requests: K.requests, singer: K.singer,
                       client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"},
             mic: {ok: true, sync: K.mic !== false, level: -28 + Math.random() * 14, gain: K.gain || 40, err: "",
                   last: {at: new Date().toLocaleTimeString(), ahead: 4.5, song: "Demo Song"}}};
@@ -911,6 +915,7 @@
         else if (body.action === "spotify_auto") K.auto = !!body.on;
         else if (body.action === "clean") K.clean = !!body.on;
         else if (body.action === "mic_sync") K.mic = !!body.on;
+        else if (body.action === "player") K.paused = body.cmd === "pause" ? true : body.cmd === "play" ? false : K.paused;
         else if (body.action === "mic_gain") K.gain = +body.pct;
         else if (body.action === "nudge") K.offset += +body.by || 0;
         else if (body.action === "start_delay") K.start_delay = +body.secs || 0;
@@ -3808,6 +3813,8 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spTap").hidden = !follow || !kv.next_line;
     $("#spTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
     $("#spAuto").checked = !!sp.auto;
+    $("#spPlayer").hidden = !sp.can_queue;
+    $("#spPP").textContent = sp.now && sp.now.playing ? "⏸" : "▶️";
     const mic = kv.mic || {};
     $("#micBox").hidden = !follow && !mic.ok;
     $("#micSync").checked = !!mic.sync; $("#micSync").disabled = !mic.ok;
@@ -3873,6 +3880,11 @@ $("#panelCheckBtn").onclick = async () => {
   $("#karaStop").onclick = async () => { kv = await kcall({action: "stop"}); $("#karaResults").innerHTML = ""; kpaint(); };
   $("#karaNudge").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     kv = await kcall({action: "nudge", by: +b.dataset.by}); kpaint(); toast(+b.dataset.by > 0 ? "Words 0.5 s sooner" : "Words 0.5 s later"); };
+  $("#spPlayer").onclick = async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    let c = b.dataset.c; if (c === "toggle") c = (kv.spotify && kv.spotify.now && kv.spotify.now.playing) ? "pause" : "play";
+    try { kv = await kcall({action: "player", cmd: c}); kpaint(); toast({pause: "Paused", play: "Playing", next: "Next song", prev: "Back a song"}[c]); } catch (x) {}
+  };
   $("#micSync").onchange = async e => { kv = await kcall({action: "mic_sync", on: e.target.checked}); kpaint(); toast(e.target.checked ? "Mic sync on" : "Mic sync off"); };
   $("#micGain").onclick = async e => { const b = e.target.closest("button"); if (!b) return; kv = await kcall({action: "mic_gain", pct: +b.dataset.g}); kpaint(); toast("Mic level " + b.textContent); };
   $("#spTap").onclick = async () => {

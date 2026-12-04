@@ -5098,6 +5098,7 @@ def make_handler(ctl, feed):
                         return self.send(200, {"results": lrclib_search(urllib.parse.unquote_plus(q["q"]))})
                     except Exception as e:
                         return self.send(502, {"error": "Couldn't reach the lyrics site: " + str(e)})
+                SPOTIFY.peek_until = time.time() + 30          # the Karaoke tab is open: keep "now playing" fresh
                 self.send(200, KARAOKE.view())
             elif path == "/api/game":
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
@@ -5278,6 +5279,20 @@ def make_handler(ctl, feed):
                     j = json.loads(body or b"{}")
                     if j.get("action") == "spotify_login":
                         return self.send(200, {"url": SPOTIFY.login_url(j.get("client_id", ""), j.get("home", "http://ticker.local"))})
+                    if j.get("action") == "player":            # pause / play / next / previous on the bar's Spotify
+                        cmd = j.get("cmd")
+                        call = {"pause": ("PUT", "/me/player/pause"), "play": ("PUT", "/me/player/play"),
+                                "next": ("POST", "/me/player/next"), "prev": ("POST", "/me/player/previous")}.get(cmd)
+                        if not call:
+                            return self.send(400, {"error": "Unknown button"})
+                        try:
+                            SPOTIFY.api(*call)
+                        except ValueError as e:
+                            return self.send(400, {"error": str(e)})
+                        if SPOTIFY.now:
+                            SPOTIFY.now["playing"] = cmd != "pause"
+                        SPOTIFY.peek_until = time.time() + 30          # refresh "now playing" right away
+                        return self.send(200, KARAOKE.view())
                     if j.get("action") == "mic_sync":
                         SPOTIFY.cfg["mic_sync"] = bool(j.get("on")); SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
