@@ -9,3 +9,5 @@ logos/
 panels.txt
 spotify.json
 party.json
+vosk-model/
+vosk-model.zip

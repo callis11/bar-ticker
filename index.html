@@ -609,6 +609,7 @@
         <div class="micmeter"><i id="micLvl"></i></div>
         <div class="seg" id="micGain" style="margin-top:8px"><span class="segLabel">Mic level</span><button data-g="15">Low</button><button data-g="40">Medium</button><button data-g="75">High</button></div>
         <p class="hint" id="micLast" style="margin:6px 0 0"></p>
+        <p class="hint" id="micWords" hidden style="margin:6px 0 0"></p>
       </div>
       <button class="btn" id="spTap" style="width:100%;margin-top:12px;padding:14px;background:#ff46c8;color:#000;font-weight:700;line-height:1.25">
         👆 Tap the moment this line starts<br><span id="spTapLine" style="font-weight:500;font-size:15px"></span></button>
@@ -892,7 +893,7 @@
             spotify: {connected: true, can_queue: true, follow: K.follow, song_gap: K.gap ?? 4, auto: K.auto, clean: K.clean, error: "", seen: "",
                       now: {track: "Demo Song", artist: "The House Band", playing: !K.paused}, requests: K.requests, singer: K.singer,
                       client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"},
-            mic: {ok: true, sync: K.mic !== false, level: -28 + Math.random() * 14, gain: K.gain || 40, err: "",
+            mic: {ok: true, words: {state: "ready", heard: "carry every lantern that we found", fix: {at: "8:41:07 PM", secs: 6.6}}, sync: K.mic !== false, level: -28 + Math.random() * 14, gain: K.gain || 40, err: "",
                   last: {at: new Date().toLocaleTimeString(), ahead: 4.5, song: "Demo Song"}}};
   }
   const P = {countdowns: [], nowplaying: false, horn: {on: false, secs: 20, songs: {}}};
@@ -3852,6 +3853,14 @@ $("#panelCheckBtn").onclick = async () => {
     document.querySelectorAll("#micGain button").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.g - (mic.gain || 40)) < 10));
     const dr = mic.drift ? ` · ${mic.drift.video ? "🎬 Found the video's timing" : "Last nudge"} ${mic.drift.at}: words ${Math.abs(mic.drift.secs)} s ${mic.drift.secs > 0 ? "later" : "sooner"}` : "";
     $("#micLast").textContent = (mic.last ? `Last song (${mic.last.song || "?"}): heard it start at ${mic.last.at}` + (mic.last.ahead != null ? `, Spotify was ${mic.last.ahead} s ahead` : "") : "") + dr;
+    const wd = mic.words || {};
+    const wtxt = !mic.ok || !mic.sync ? "" :
+      wd.state === "installing" ? "🗣️ Setting up word listening (one time, a minute or two)…" :
+      wd.state === "downloading" ? "🗣️ Downloading the word listener (one time, about 40 MB)…" :
+      wd.state === "error" ? "🗣️ " + (wd.err || "Word listening isn't working") :
+      wd.state === "ready" ? ("🗣️ Hearing: " + (wd.heard ? `“${wd.heard}”` : "…") +
+        (wd.fix ? ` · ${wd.fix.at} moved words ${Math.abs(wd.fix.secs)} s ${wd.fix.secs > 0 ? "later" : "sooner"} to match` : "")) : "";
+    $("#micWords").textContent = wtxt; $("#micWords").hidden = !wtxt;
     $("#spStart").hidden = $("#spStart").hidden || (mic.ok && mic.sync);
     $("#spClean").checked = !!sp.clean;
     const off = kv.offset || 0;

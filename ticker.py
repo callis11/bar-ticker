@@ -4198,6 +4198,7 @@ class Spotify:
         self.requests, self.singer, self.sent = [], None, None   # waiting line (ours), who's singing, the one handed to Spotify
         self.peek_until = 0
         self.sung = {}                                   # songs each person has had tonight (for a fair order)
+        self.held = None                                 # the device we paused between songs, until it plays again
         self.auto_on, self.quiet_since = False, None       # sing-along started by itself / when the music stopped                              # someone has the request page open: keep "now playing" fresh             # [{who, track, artist, uri, id, at}], who's singing now
 
     def save(self):
@@ -4283,6 +4284,7 @@ class Spotify:
     def resume(self, dev=None):
         """Start the music again after the pause between songs. Some TVs drop off as 'active' while paused,
         so name the device, try a few times, and as a last resort hand playback back to it."""
+        dev = None if dev == "?" else dev
         last = None
         for i in range(4):
             try:
@@ -4457,7 +4459,7 @@ class Mic:
 
     def status(self):
         return {"ok": self.ok, "device": self.device, "level": round(self.level, 1), "err": self.err, "state": self.state,
-                "drift": self.drift,
+                "drift": self.drift, "words": WORDS.status(),
                 "offset": round(KARAOKE.offset, 1),
                 "sync": bool(SPOTIFY.cfg.get("mic_sync", True)), "gain": int(SPOTIFY.cfg.get("mic_gain", 40)), "last": self.last}
 
@@ -4484,6 +4486,8 @@ class Mic:
                 if not buf or len(buf) < self.FRAME * 2:
                     break
                 t = time.time()
+                if WORDS.want:
+                    WORDS.feed(t, buf)
                 r = _rms(buf)
                 self.level = 20 * math.log10(max(r, 1) / 32768)
                 self.env.append((t, 20 * math.log10(max(_voice(buf), 1))))
@@ -4515,6 +4519,227 @@ class Mic:
 MIC = Mic()
 
 
+VOSK_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
+VOSK_DIR = os.path.join(HERE, "vosk-model")
+
+
+def _wordlist(text):
+    return re.findall(r"[a-z']+", text.lower().replace("’", "'"))
+
+
+class Words:
+    """Listens for the actual words through the mic (like auto closed captions), using Vosk, a free offline
+    speech recognizer, limited to the words of the song that's on. When it hears a run of words from the lyrics,
+    it knows which line is being sung right now and moves the ticker's words there: works for music videos,
+    long intros, cuts and live versions."""
+
+    def __init__(self):
+        self.want = False                      # feed audio only while karaoke is following a song
+        self.state = "off"                     # off / installing / downloading / ready / error
+        self.err = ""
+        self.q = deque(maxlen=600)             # (time, 20 ms of audio) waiting for the recognizer
+        self.heard = deque(maxlen=80)          # (time, word) recognized
+        self.model = None
+        self.rec = None
+        self.song = None                       # (title, number of lines) the recognizer is set up for
+        self.samples = 0
+        self.t_start = None                    # wall time of the first sample fed to this recognizer
+        self.fix = None                        # the last move it made
+        self.fixed_at = 0.0
+        self.last_seen = ""                    # the last few words it heard, for the phone
+
+    def feed(self, t, buf):
+        self.q.append((t, buf))
+
+    def status(self):
+        return {"state": self.state, "err": self.err, "heard": self.last_seen, "fix": self.fix}
+
+    # ---- getting Vosk and its English model onto the Pi (once, ~40 MB) ----
+    def setup(self):
+        try:
+            import vosk                                                      # noqa: F401
+        except ImportError:
+            self.state = "installing"
+            for extra in (["--user", "--break-system-packages"], ["--user"], ["--break-system-packages"], []):
+                r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "vosk"] + extra, capture_output=True, text=True)
+                if r.returncode == 0:
+                    break
+            import site, importlib
+            try:
+                sys.path.append(site.getusersitepackages())
+            except Exception:
+                pass
+            importlib.invalidate_caches()
+            import vosk                                                      # noqa: F401
+        if not os.path.isdir(VOSK_DIR):
+            self.state = "downloading"
+            import zipfile
+            tmp = VOSK_DIR + ".zip"
+            urllib.request.urlretrieve(VOSK_URL, tmp)
+            with zipfile.ZipFile(tmp) as z:
+                top = z.namelist()[0].split("/")[0]
+                z.extractall(HERE)
+            os.rename(os.path.join(HERE, top), VOSK_DIR)
+            os.remove(tmp)
+        import vosk
+        vosk.SetLogLevel(-1)
+        self.model = vosk.Model(VOSK_DIR)
+        self.state = "ready"
+
+    def new_recognizer(self, lines):
+        import vosk
+        vocab = sorted({w for _, words in lines for w in _wordlist(words)})
+        self.rec = vosk.KaldiRecognizer(self.model, Mic.RATE, json.dumps(vocab + ["[unk]"]))
+        self.rec.SetWords(True)
+        self.samples, self.t_start = 0, None
+        self.heard.clear()
+        self.q.clear()
+
+    def take(self, res):
+        try:
+            j = json.loads(res)
+        except ValueError:
+            return
+        got = [(self.t_start + w["start"], w["word"]) for w in j.get("result", [])
+               if w.get("word") != "[unk]" and w.get("conf", 1) >= 0.5]
+        if got:
+            self.heard.extend(got)
+            self.last_seen = " ".join(w for _, w in list(self.heard)[-6:])
+
+    def step(self):
+        """Run the waiting audio through the recognizer. Returns how many 20 ms frames it handled."""
+        n = 0
+        while self.q:
+            t, buf = self.q.popleft()
+            if self.t_start is None:
+                self.t_start = t
+            before = self.samples
+            self.samples += len(buf) // 2
+            if self.rec.AcceptWaveform(buf):
+                self.take(self.rec.Result())
+            elif self.samples // (Mic.RATE * 5) != before // (Mic.RATE * 5):   # music never goes quiet: close every 5 s
+                self.take(self.rec.FinalResult())
+            n += 1
+        return n
+
+    # ---- where are we? ----
+    @staticmethod
+    def positions(lines):
+        """Every lyric word with roughly when in the song it's sung (album timing)."""
+        out = []
+        for i, (lt, words) in enumerate(lines):
+            ws = _wordlist(words)
+            if not ws:
+                continue
+            nxt = next((lines[j][0] for j in range(i + 1, len(lines))), lt + 4)
+            span = min(max(nxt - lt, 1.0), 6.0) * 0.85
+            for j, w in enumerate(ws):
+                out.append((lt + span * j / len(ws), w, i, j))
+        return out
+
+    def locate(self, lines, t0, now):
+        """Best guess at the shift (seconds to add to t0) that makes the words heard line up with the lyrics.
+        Pairs of words heard in a row are matched to pairs in the lyrics; each match votes for a shift."""
+        heard = [(t, w) for t, w in self.heard if now - 40 < t]
+        if len(heard) < 4:
+            return None
+        pos = self.positions(lines)
+        pairs = {}
+        for k in range(len(pos) - 1):
+            pairs.setdefault((pos[k][1], pos[k + 1][1]), []).append(pos[k][0])
+        votes = {}
+        for k in range(len(heard) - 1):
+            (ta, wa), (tb, wb) = heard[k], heard[k + 1]
+            if tb - ta > 2.5:
+                continue
+            cands = pairs.get((wa, wb), [])
+            if not cands or len(cands) > 6:                                # "oh oh": too common to help
+                continue
+            weight = 1.0 / len(cands)
+            for at in cands:
+                shift = round(((ta - at) - t0) * 2) / 2                     # half-second bins
+                for b, f in ((shift - 0.5, 0.5), (shift, 1.0), (shift + 0.5, 0.5)):
+                    votes[b] = votes.get(b, 0) + weight * f
+        if not votes:
+            return None
+        top = max(votes.values())
+        if top < 2.5:                                                      # needs about three matched pairs
+            return None
+        near = [b for b, v in votes.items() if v >= top * 0.85]
+        best = min(near, key=abs)                                          # chorus repeats: the smallest move
+        rival = max([v for b, v in votes.items() if abs(b - best) > 3] or [0])
+        if rival > votes[best] * 0.8 and abs(best) > 3:
+            return None                                                    # two places fit about as well: wait
+        tot = sum(votes.get(best + d, 0) for d in (-0.5, 0, 0.5))
+        fine = sum((best + d) * votes.get(best + d, 0) for d in (-0.5, 0, 0.5)) / tot
+        return fine, votes[best]
+
+    def check(self, now=None):
+        """Move the words if what it heard says they're off."""
+        k = KARAOKE
+        now = now or time.time()
+        if now - self.fixed_at < 6:
+            return
+        with k.lock:
+            t0, lines, paused = k.t0, list(k.lines), k.paused
+        if paused:
+            return
+        base = t0 if t0 is not None else now                               # still waiting for the start: words can start it
+        found = self.locate(lines, base, now)
+        if not found:
+            return
+        shift, score = found
+        if abs(shift) < 0.6 and t0 is not None:
+            return
+        with k.lock:
+            if k.t0 is None:
+                k.t0, k.anchor, k.mic_wait = base + shift, now, False
+                MIC.state = "synced"
+            else:
+                k.t0 += shift
+                if k.anchor is None:
+                    k.offset -= shift
+        self.fixed_at = now
+        self.fix = {"at": time.strftime("%H:%M:%S", time.localtime(now)), "secs": round(shift, 1)}
+        self.heard.clear()                                                 # start fresh from the new timing
+
+    def run(self):
+        while True:
+            try:
+                self._run()
+            except Exception as e:
+                self.err, self.want, self.song = f"Word listening hiccup ({str(e)[:60]})", False, None
+                print("words:", repr(e), flush=True)
+                time.sleep(5)
+
+    def _run(self):
+        while True:
+            k = KARAOKE
+            self.want = bool(MIC.ok and SPOTIFY.cfg.get("words_sync", True) and SPOTIFY.follow and k.on and k.lines)
+            if not self.want:
+                self.q.clear()
+                time.sleep(1)
+                continue
+            if self.model is None:
+                try:
+                    self.setup()
+                except Exception as e:
+                    self.state, self.err, self.want = "error", f"Couldn't set up word listening ({str(e)[:60]})", False
+                    time.sleep(300)
+                    continue
+            key = (k.title, len(k.lines))
+            if key != self.song:
+                self.song = key
+                self.new_recognizer(list(k.lines))
+                self.fix, self.fixed_at = None, 0.0
+            if not self.step():
+                time.sleep(0.2)
+            self.check()
+
+
+WORDS = Words()
+
+
 def mic_align_loop():
     """During a song: compare when singing starts (what the mic hears) with when each line is due, and nudge the
     words a little sooner or later. Only when the match is clear; a steady beat with no clear vocals changes nothing."""
@@ -4524,6 +4749,8 @@ def mic_align_loop():
             k = KARAOKE
             if not (MIC.ok and SPOTIFY.cfg.get("mic_sync", True) and k.on and k.t0 is not None and not k.paused and not k.mic_wait):
                 continue
+            if WORDS.state == "ready" and WORDS.want and (WORDS.heard or time.time() - WORDS.fixed_at < 60):
+                continue                                   # hearing the actual words: they're the better guide
             env = list(MIC.env)
             if len(env) < 500:
                 continue
@@ -4624,6 +4851,24 @@ def lrclib_match(track, artist, album, secs):
 
 
 def spotify_loop():
+    """Runs the follow loop forever: if anything in it ever goes wrong, note it, make sure a song we paused
+    gets started again, and carry on (before, one error stopped it for good, leaving the song paused)."""
+    while True:
+        try:
+            _spotify_loop()
+        except Exception as e:
+            SPOTIFY.err = "Karaoke hiccup: " + str(e)[:80]
+            print("spotify_loop:", repr(e), flush=True)
+        if SPOTIFY.held:
+            try:
+                SPOTIFY.resume(SPOTIFY.held)
+            except Exception:
+                pass
+            SPOTIFY.held = None
+        time.sleep(2)
+
+
+def _spotify_loop():
     """While 'Sing along with Spotify' is on: keep the karaoke words on whatever's playing, in time."""
     last_id = None
     while True:
@@ -4682,6 +4927,7 @@ def spotify_loop():
                 try:
                     dev = SPOTIFY.device()
                     SPOTIFY.api("PUT", "/me/player/pause"); held = True
+                    SPOTIFY.held = dev or "?"
                     gap_end = time.time() + gap
                 except Exception:
                     held = False
@@ -4704,7 +4950,8 @@ def spotify_loop():
                 time.sleep(max(0, gap_end - time.time()))
                 try:
                     SPOTIFY.resume(dev)
-                    SPOTIFY.err = None
+                    SPOTIFY.held = None
+                    SPOTIFY.err = ""
                 except Exception as e:
                     SPOTIFY.err = "Couldn't restart the song after the pause (" + str(e)[:50] + "). Press play, or set the pause to 0 s."
                 KARAOKE.rearm_mic()
@@ -6265,5 +6512,6 @@ if __name__ == "__main__":
             threading.Thread(target=tune_loop, daemon=True).start()
             threading.Thread(target=MIC.run, daemon=True).start()
             threading.Thread(target=mic_align_loop, daemon=True).start()
+            threading.Thread(target=WORDS.run, daemon=True).start()
             start_web(ctl, feed, args.port or (8080 if args.sim else WEB_PORT))
             run_display(ctl, feed, SimMatrix() if args.sim else open_matrix(ctl))
