@@ -115,6 +115,90 @@
 </div>
 
 <script>
+// ---- The shared demo copy (GitHub Pages) has no ticker behind it: a pretend ticker answers here, so the
+//      trivia, karaoke and pick'em screens can be tried from anywhere. On the real ticker none of this runs.
+(() => {
+  if (!(location.hostname.endsWith("github.io") || location.hash === "#demo" || location.protocol === "file:")) return;
+  const real = window.fetch.bind(window);
+  const json = o => Promise.resolve(new Response(JSON.stringify(o), {headers: {"content-type": "application/json"}}));
+  const Q = [
+    {cat: "NFL", q: "Who holds the NFL single-season rushing record?", choices: ["Eric Dickerson", "Barry Sanders", "Adrian Peterson", "Jamal Lewis"], right: 0},
+    {cat: "MICHIGAN", q: "What bridge connects Michigan's two peninsulas?", choices: ["Ambassador Bridge", "Mackinac Bridge", "Blue Water Bridge", "Zilwaukee Bridge"], right: 1},
+    {cat: "MOVIES", q: "Which actor played Forrest Gump?", choices: ["Tom Cruise", "Kevin Costner", "Tom Hanks", "Robin Williams"], right: 2},
+  ];
+  const BOTS = ["Mike", "Sue"];
+  const G = {state: "lobby", t0: 0, n: 0, secs: 15, me: null, score: {Mike: 0, Sue: 0}, right: {Mike: 0, Sue: 0}, pick: null, changed: false, last: null};
+  function tick() {
+    const now = Date.now() / 1000;
+    for (let k = 0; k < 5; k++) {
+      if (G.state === "lobby" && G.me && now - G.t0 >= 5) { G.state = "go"; G.t0 = now; G.n = 0; }
+      else if (G.state === "go" && now - G.t0 >= 4) { G.state = "question"; G.t0 += 4; G.pick = null; G.changed = false; }
+      else if (G.state === "question" && now - G.t0 >= G.secs) {
+        const q = Q[G.n]; G.last = 0;
+        for (const b of BOTS) if (Math.random() < .55) { G.score[b] += 100 + (Math.random() * 90 | 0); G.right[b]++; }
+        if (G.pick === q.right) { G.last = 100 + Math.max(0, 100 - (G.took / G.secs) * 100 | 0); G.score[G.me] += G.last; G.right[G.me]++; }
+        G.state = "reveal"; G.t0 += G.secs;
+      } else if (G.state === "reveal" && now - G.t0 >= 9) { G.n++; if (G.n >= Q.length) { G.state = "final"; G.t0 = now; } else { G.state = "question"; G.t0 += 9; G.pick = null; G.changed = false; } }
+      else if (G.state === "final" && now - G.t0 >= 25) { G.state = "lobby"; G.t0 = now; for (const k of Object.keys(G.score)) { G.score[k] = 0; G.right[k] = 0; } }
+      else break;
+    }
+  }
+  function view() {
+    tick();
+    const now = Date.now() / 1000, q = Q[Math.min(G.n, Q.length - 1)];
+    const names = [...BOTS, ...(G.me ? [G.me] : [])];
+    const board = names.map(n => ({name: n, score: G.score[n] || 0})).sort((a, b) => b.score - a.score);
+    const v = {state: G.state, players: names.length, names, secs: G.secs, rounds: 3, sets: 1, set: 1, sets_total: 1, board};
+    if (["go", "question", "reveal"].includes(G.state))
+      Object.assign(v, {n: G.n + 1, total: Q.length, cat: q.cat, q: q.q, choices: q.choices, answered: (G.pick != null) + Math.min(2, (now - G.t0) / 4 | 0),
+                        left: G.state === "go" ? 4 - (now - G.t0) : G.secs - (now - G.t0), right: q.right, answer: q.choices[q.right], got: 1});
+    if (G.state === "lobby") v.state = "off";              // like the real page: join any time, then it starts
+    if (G.me) v.me = {name: G.me, score: G.score[G.me], right: G.right[G.me], rank: board.findIndex(r => r.name === G.me) + 1,
+                      pick: G.pick, changed: G.changed, points: G.state === "reveal" || G.state === "final" ? G.last : null};
+    return v;
+  }
+  const K = {requests: [{who: "Sue", track: "Don't Stop Believin'", artist: "Journey"}]};
+  const SONGS = ["Sweet Caroline · Neil Diamond", "Livin' on a Prayer · Bon Jovi", "Friends in Low Places · Garth Brooks",
+                 "Mr. Brightside · The Killers", "Don't Stop Believin' · Journey", "Wagon Wheel · Darius Rucker"];
+  const day = new Date(); day.setHours(19, 0, 0, 0);
+  const PK = {games: [
+    {id: "1", league: "NFL", away: "GB", home: "DET", t: 0, state: "pre"},
+    {id: "2", league: "NBA", away: "BOS", home: "DET", t: 30, state: "pre"},
+    {id: "3", league: "CBB", away: "MSU", home: "DUKE", t: 90, state: "pre"},
+    {id: "4", league: "NHL", away: "DET", home: "TOR", t: 60, state: "pre"}], picks: {}};
+  window.fetch = (url, opt = {}) => {
+    const u = String(url), body = opt.body ? JSON.parse(opt.body) : null;
+    if (u.startsWith("/api/game")) {
+      if (body && body.action === "join") { G.me = String(body.name || "You").slice(0, 14); G.score[G.me] = G.score[G.me] || 0; G.right[G.me] = G.right[G.me] || 0;
+        if (G.state === "lobby") G.t0 = Date.now() / 1000; return json({pid: "demo-" + G.me}); }
+      if (body && body.action === "answer") { tick();
+        if (G.state === "question" && (G.pick == null || (!G.changed && G.pick !== body.choice))) { G.changed = G.pick != null; G.pick = body.choice; G.took = Date.now() / 1000 - G.t0; }
+        return json({ok: true}); }
+      const v = view(); if (!u.includes("pid=demo")) delete v.me; return json(v);
+    }
+    if (u.startsWith("/api/songs")) {
+      const q = u.includes("?q=") ? decodeURIComponent(u.split("?q=")[1]).toLowerCase() : null;
+      if (q != null) return json({results: SONGS.filter(s => s.toLowerCase().includes(q) || q.length < 3).concat(SONGS).slice(0, 6).map((s, i) => {
+        const [track, artist] = s.split(" · "); return {uri: "spotify:track:demo" + i, id: "d" + i, track, artist, secs: 200 + i * 7, art: ""}; })});
+      if (body && body.uri) {
+        if (K.requests.filter(r => r.who.toLowerCase() === String(body.who).toLowerCase()).length >= 2) return json({error: "You've got 2 songs waiting. Sing those first!"});
+        K.requests.push({who: body.who, track: body.track, artist: body.artist}); return json({ok: true, requests: K.requests}); }
+      return json({ok: true, requests: K.requests, now: {track: "Sweet Caroline", artist: "Neil Diamond", playing: true}, singer: "Mike", each: 2});
+    }
+    if (u.startsWith("/api/pickem")) {
+      const name = decodeURIComponent((u.split("name=")[1] || "")).toLowerCase();
+      if (body) { (PK.picks[String(body.name).toLowerCase()] = PK.picks[String(body.name).toLowerCase()] || {name: body.name, p: {}}).p[body.id] = body.pick; return json({ok: true}); }
+      const me = (PK.picks[name] || {}).p || {};
+      return json({games: PK.games.map(g => ({id: g.id, league: g.league, away: g.away, home: g.home, state: g.state,
+        when: new Date(day.getTime() + g.t * 60000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}), pick: me[g.id] || null})),
+        board: [{name: "Mike", points: 0, done: 0, picked: 4}, {name: "Sue", points: 0, done: 0, picked: 3},
+                ...Object.values(PK.picks).map(p => ({name: p.name, points: 0, done: 0, picked: Object.keys(p.p).length}))]});
+    }
+    return real(url, opt);
+  };
+})();
+</script>
+<script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const L = "ABCD";

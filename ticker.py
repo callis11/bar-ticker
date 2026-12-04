@@ -189,7 +189,7 @@ class Control:
             "show_id": "", "show_every": -1, "logos": True,
             # Extras: trivia, last night's finals, standings, countdown to my teams' games, stat leaders (held screens)
             "extra_on": True, "extras": list(EXTRAS), "extra_style": "fade", "extra_every": 5, "trivia_secs": 12, "trivia_cats": [],
-            "line_alerts": True, "wp_bar": False,
+            "line_alerts": True, "wp_bar": False, "play_on": True,
             "slowdown": GPIO_SLOWDOWN,      # signal timing to the panels (Setup tab); takes effect on restart
             "smooth": "normal",             # scrolling smoothness vs color depth (Setup tab); takes effect on restart
             "scan": "progressive",          # panel row order: progressive or interlaced (Setup tab); restart
@@ -248,6 +248,7 @@ class Control:
         self.pin = self.pin if self.pin in PIN_CHOICES else "off"
         self.pin_last = self.pin_last if self.pin_last in PIN_CHOICES and self.pin_last != "off" else "picked"
         self.bottom_on = bool(self.bottom_on)
+        self.play_on = bool(self.play_on)
         self.look = set_look(self.look)
         set_logos(self.logos)
         self.pic_ids = [str(i) for i in (self.pic_ids or [])][:200]
@@ -2474,9 +2475,25 @@ def pinned_frame(games, t, ctl):
         cur.append(p)
     pages.append(cur)
     page = pages[int(t / max(2, ctl.hold)) % len(pages)]
+    d = ImageDraw.Draw(img)
+    if len(page) == 1 and ctl.play_on:                     # one game up top, live: the play that just happened beside it
+        g = games[pics.index(page[0])] if page[0] in pics else None
+        txt = last_play(g)
+        room = W - page[0].width - 30
+        if txt and room >= 160:
+            p = page[0]
+            img.paste(p.crop((0, 0, p.width, TOP_H)), (6, (TOP_H - p.height) // 2 if p.height < TOP_H else 0))
+            x0 = 6 + p.width + 12
+            d.line([(x0 - 7, 6), (x0 - 7, TOP_H - 7)], fill=(60, 60, 60))
+            f, lines = wrap_fit(txt, room, TOP_H - 2, start=14, lo=9)
+            lines = lines[:2]
+            lh = f.size + 1
+            y0 = (TOP_H - lh * len(lines)) / 2 + lh / 2
+            for i, ln in enumerate(lines):
+                d.text((x0, y0 + i * lh), ln, font=f, fill=(225, 225, 225), anchor="lm")
+            return img
     total = sum(p.width for p in page) + gap * (len(page) - 1)
     x = max(0, (W - total) // 2)
-    d = ImageDraw.Draw(img)
     for i, p in enumerate(page):
         if i:
             d.line([(x - gap // 2, 6), (x - gap // 2, TOP_H - 7)], fill=(60, 60, 60))
@@ -2487,6 +2504,33 @@ def pinned_frame(games, t, ctl):
             d.rectangle([W - 6 - (len(pages) - i) * 5, TOP_H - 3, W - 4 - (len(pages) - i) * 5, TOP_H - 2],
                         fill=WHITE if pages[i] is page else (70, 70, 70))
     return img
+
+def last_play(g):
+    """'Gibbs 12 yd run to the DET 45' for a live game (cleaned up a little), or ''."""
+    if not g or g.get("state") != "in":
+        return ""
+    t = " ".join(str(g.get("play_text") or "").split())
+    t = re.sub(r"\s*\((?:shotgun|no huddle(?:, shotgun)?)\)\s*", " ", t, flags=re.I).strip()
+    return t[:160]
+
+
+def play_frame(g, odds):
+    """Games only, right after a new play: the score on top, the play underneath."""
+    img = Image.new("RGB", (W, ROWS))
+    d = ImageDraw.Draw(img)
+    p = game_line(g, odds, TOP_H, 20, bar=False)
+    if p.width > W - 8:
+        p = p.resize((W - 8, max(1, round(p.height * (W - 8) / p.width))), Image.LANCZOS)
+    img.paste(p, ((W - p.width) // 2, (TOP_H - p.height) // 2 if p.height < TOP_H else 0))
+    d.line([(8, TOP_H), (W - 8, TOP_H)], fill=(50, 50, 50))
+    f, lines = wrap_fit(last_play(g), W - 16, BOTTOM_H - 2, start=16, lo=9)
+    draw_lines(d, lines[:2], f, WHITE, W // 2, TOP_H + 1 + BOTTOM_H / 2)
+    return img
+
+
+PLAY_SEEN = {}            # game id -> (play text, when it showed up)
+PLAY_SECS = 8             # Games only: how long a new play stays up
+
 
 def hdr_block(text, color, h=ROWS):
     """League / time-slot / ParlayLabs label: black words on a colored box."""
@@ -5640,7 +5684,13 @@ def run_display(ctl, feed, matrix):
             held = feed.pinned_games() if ctl.pin != "off" else []
             if held:
                 g = held[int(t // max(3, ctl.hold)) % len(held)]
-                show(game_frame(g, odds=ctl.show_odds()))
+                lp = last_play(g) if ctl.play_on else ""
+                if lp and PLAY_SEEN.get(g["id"], ("",))[0] != lp:
+                    PLAY_SEEN[g["id"]] = (lp, t)
+                if lp and t - PLAY_SEEN[g["id"]][1] < PLAY_SECS:
+                    show(play_frame(g, ctl.show_odds()))
+                else:
+                    show(game_frame(g, odds=ctl.show_odds()))
             else:
                 msg = ("PICK A GAME FOR THE TOP ROW" if ctl.pin == "picked" else
                        "NO CLOSE GAMES RIGHT NOW" if ctl.pin == "close" else
