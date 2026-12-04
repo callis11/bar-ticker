@@ -4099,6 +4099,10 @@ def karaoke_frame():
             f, ln = wrap_fit("Play a song on Spotify", W - 16, 30, start=24)
             draw_lines(d, ln, f, WHITE, W // 2, 34)
             return img
+        if p is None and SPOTIFY.follow:
+            f, ln = wrap_fit("GET READY…", W - 16, 30, start=26)
+            draw_lines(d, ln, f, KARAOKE_SUNG, W // 2, 34)
+            return img
         if p is None:
             f, ln = wrap_fit("Tap GO when the song starts", W - 16, 30, start=24)
             draw_lines(d, ln, f, WHITE, W // 2, 34)
@@ -4178,7 +4182,7 @@ class Spotify:
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
                 "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.line()], "singer": self.singer,
-                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err, "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err, "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -4500,7 +4504,16 @@ def spotify_loop():
                 last_id = None
                 continue
         if p and p["id"] != last_id:
-            last_id = p["id"]
+            had_song, last_id = last_id is not None, p["id"]
+            # a short pause between songs: the TV catches up, the mic gets a clean start, the next singer gets ready
+            gap = float(SPOTIFY.cfg.get("song_gap", 4))
+            held = False
+            if gap > 0 and had_song and p["playing"] and GAME.state == "off":
+                try:
+                    SPOTIFY.api("PUT", "/me/player/pause"); held = True
+                    gap_end = time.time() + gap
+                except Exception:
+                    held = False
             hit = SPOTIFY.sent if SPOTIFY.sent and SPOTIFY.sent["id"] == p["id"] else None
             SPOTIFY.singer = hit["who"] if hit else None
             if hit:                                        # it's up: hand Spotify the next one so it plays right after
@@ -4512,6 +4525,14 @@ def spotify_loop():
             except Exception:
                 r = None
             KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
+            if held:                                       # back to the top of the song, wait out the gap, then go
+                try:
+                    SPOTIFY.api("PUT", "/me/player/seek", {"position_ms": 0})
+                    time.sleep(max(0, gap_end - time.time()))
+                    SPOTIFY.api("PUT", "/me/player/play")
+                except Exception as e:
+                    SPOTIFY.err = "Pause between songs: " + str(e)[:60]
+                continue                                   # fresh look at Spotify before lining up the words
         if SPOTIFY.sent and time.time() - SPOTIFY.sent["sent_at"] > 20 * 60:
             SPOTIFY.sent = None                            # never came up (skipped past it?): move on
         if not SPOTIFY.sent and SPOTIFY.requests:
@@ -5292,6 +5313,9 @@ def make_handler(ctl, feed):
                         if SPOTIFY.now:
                             SPOTIFY.now["playing"] = cmd != "pause"
                         SPOTIFY.peek_until = time.time() + 30          # refresh "now playing" right away
+                        return self.send(200, KARAOKE.view())
+                    if j.get("action") == "song_gap":
+                        SPOTIFY.cfg["song_gap"] = max(0.0, min(10.0, float(j.get("secs", 4)))); SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "mic_sync":
                         SPOTIFY.cfg["mic_sync"] = bool(j.get("on")); SPOTIFY.save()

@@ -597,6 +597,7 @@
         <div id="spReq" class="hint"></div>
         <button class="btn ghost" id="spSkip" style="margin-top:8px">⏭️ Skip this song</button>
       </div>
+      <div class="seg" id="spGap" style="margin-top:10px"><span class="segLabel">⏸️ Pause between songs</span><button data-s="0">Off</button><button data-s="2">2 s</button><button data-s="4">4 s</button><button data-s="6">6 s</button></div>
       <div id="micBox" style="margin-top:12px;padding:10px 12px;border:1px solid var(--line, #2a2f3a);border-radius:12px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
           <span><b>🎙️ Mic sync</b><br><small class="dim" id="micStat"></small></span>
@@ -879,7 +880,7 @@
     const L = kline();
     return {on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
             line: K.on ? L.cur : "", next_line: K.on ? L.next : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
-            spotify: {connected: true, can_queue: true, follow: K.follow, auto: K.auto, clean: K.clean, error: "", seen: "",
+            spotify: {connected: true, can_queue: true, follow: K.follow, song_gap: K.gap ?? 4, auto: K.auto, clean: K.clean, error: "", seen: "",
                       now: {track: "Demo Song", artist: "The House Band", playing: !K.paused}, requests: K.requests, singer: K.singer,
                       client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"},
             mic: {ok: true, sync: K.mic !== false, level: -28 + Math.random() * 14, gain: K.gain || 40, err: "",
@@ -915,6 +916,7 @@
         else if (body.action === "spotify_auto") K.auto = !!body.on;
         else if (body.action === "clean") K.clean = !!body.on;
         else if (body.action === "mic_sync") K.mic = !!body.on;
+        else if (body.action === "song_gap") K.gap = +body.secs;
         else if (body.action === "player") K.paused = body.cmd === "pause" ? true : body.cmd === "play" ? false : K.paused;
         else if (body.action === "mic_gain") K.gain = +body.pct;
         else if (body.action === "nudge") K.offset += +body.by || 0;
@@ -3814,6 +3816,8 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
     $("#spAuto").checked = !!sp.auto;
     $("#spPlayer").hidden = !sp.can_queue;
+    $("#spGap").hidden = !follow;
+    document.querySelectorAll("#spGap button").forEach(b => b.classList.toggle("on", +b.dataset.s === (sp.song_gap ?? 4)));
     $("#spPP").textContent = sp.now && sp.now.playing ? "⏸" : "▶️";
     const mic = kv.mic || {};
     $("#micBox").hidden = !follow && !mic.ok;
@@ -3880,6 +3884,8 @@ $("#panelCheckBtn").onclick = async () => {
   $("#karaStop").onclick = async () => { kv = await kcall({action: "stop"}); $("#karaResults").innerHTML = ""; kpaint(); };
   $("#karaNudge").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     kv = await kcall({action: "nudge", by: +b.dataset.by}); kpaint(); toast(+b.dataset.by > 0 ? "Words 0.5 s sooner" : "Words 0.5 s later"); };
+  $("#spGap").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
+    kv = await kcall({action: "song_gap", secs: +b.dataset.s}); kpaint(); toast(+b.dataset.s ? `${b.dataset.s} s pause between songs` : "No pause between songs"); };
   $("#spPlayer").onclick = async e => {
     const b = e.target.closest("button"); if (!b) return;
     let c = b.dataset.c; if (c === "toggle") c = (kv.spotify && kv.spotify.now && kv.spotify.now.playing) ? "pause" : "play";
