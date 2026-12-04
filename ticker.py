@@ -3910,6 +3910,7 @@ class Karaoke:
         self.offset = getattr(self, "offset", 0.0)
         self.start_delay = getattr(self, "start_delay", 0.0)    # seconds to hold the words at a new song (off unless picked)
         self.hold, self._song_at, self._last_pos, self._last_at = 0.0, time.time(), None, 0.0
+        self.mic_wait, self.anchor = False, None        # waiting for the mic to hear the song start / it did, at this time
 
     def load(self, song_id):
         self.load_record(lrclib_get(f"/get/{int(song_id)}"))
@@ -3931,6 +3932,24 @@ class Karaoke:
             self.secs = int(r.get("duration") or secs or 0)
             if new_song:
                 self.hold, self._song_at = float(self.start_delay), time.time()
+                if "MIC" in globals() and MIC.ok and SPOTIFY.cfg.get("mic_sync", True) and SPOTIFY.follow:
+                    self.mic_wait, self.hold = True, 0.0
+                    since = time.time() - 6                      # it may already have heard it while the words loaded
+                    early = [t for t in MIC.onsets if t >= since]
+                    if early:
+                        self._anchor_at(early[-1])
+
+    def _anchor_at(self, t):
+        """The mic heard the song begin at time t: the words start from there (plus any Early/Late)."""
+        sp = self._last_pos + (t - self._last_at) if self._last_pos is not None else None
+        self.t0, self.anchor, self.mic_wait, self.paused = t - self.offset, t, False, None
+        MIC.last = {"at": time.strftime("%H:%M:%S", time.localtime(t)), "ahead": round(sp, 1) if sp is not None else None,
+                    "song": self.title}
+
+    def mic_onset(self, t):
+        with self.lock:
+            if self.mic_wait and t >= self._song_at - 6:
+                self._anchor_at(t)
 
     def sync(self, pos, playing):
         """Spotify says we're `pos` seconds in: line the words up (small drift is left alone so they don't jitter)."""
@@ -3939,6 +3958,26 @@ class Karaoke:
             if pos is None:
                 self.paused = self.paused or now
                 return
+            if self.anchor is not None or self.mic_wait:         # mic sync: the mic's clock, not Spotify's
+                sp_t0 = now - pos - self.offset
+                if not playing:
+                    self.paused = self.paused or now
+                elif self.paused:                                # picked back up after a pause
+                    if self.t0 is not None:
+                        self.t0 += now - self.paused
+                    self.paused = None
+                if self.mic_wait:
+                    if now - self._song_at > 12:                 # never heard a clear start: back to Spotify's clock
+                        self.mic_wait = False
+                    else:
+                        self.t0 = now                             # hold the words at the very start until the music begins
+                        self._last_pos, self._last_at = pos, now
+                        return
+                elif self.t0 is not None and abs(sp_t0 - self.t0) > 8:
+                    self.anchor = None                           # a big jump (someone skipped ahead): follow Spotify again
+                else:
+                    self._last_pos, self._last_at = pos, now
+                    return
             # new song: speakers/TVs often start the sound a few seconds after Spotify starts its clock, then
             # Spotify corrects itself (its position jumps back). Hold the words back until that happens.
             exp = self._last_pos + (now - self._last_at) if self._last_pos is not None and not self.paused else None
@@ -3992,7 +4031,7 @@ class Karaoke:
                     "lines": len(self.lines),
                     "next_line": (lambda j: (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[j][1]) if j is not None else "")(self.next_index(p) if p is not None else None),
                     "offset": round(self.offset, 2), "start_delay": self.start_delay, "holding": round(self.hold, 1),
-                    "spotify": SPOTIFY.status()}
+                    "spotify": SPOTIFY.status(), "mic": MIC.status()}
 
     def next_index(self, p):
         """The line about to be sung (or the one that just started, within 1.5 s)."""
@@ -4290,6 +4329,109 @@ class Spotify:
 
 SPOTIFY = Spotify()
 KARAOKE.start_delay = float(SPOTIFY.cfg.get("start_delay", 0))
+
+# ---------------------------------------------------------------------------------------------------------------
+# Mic sync: a little USB mic taped to the TV speaker hears when each song really starts, and the karaoke words
+# line up with the sound instead of Spotify's clock (which runs a few seconds ahead at the start of a song).
+
+try:
+    import audioop                                     # fast loudness (Python 3.12 and older)
+except ImportError:
+    audioop = None
+from collections import deque
+
+
+def _rms(buf):
+    if audioop:
+        return audioop.rms(buf, 2)
+    import array
+    a = array.array("h", buf)
+    return int(math.sqrt(sum(x * x for x in a) / max(1, len(a))))
+
+
+class Mic:
+    RATE, FRAME = 16000, 320                           # 20 ms frames
+
+    def __init__(self):
+        self.ok, self.device, self.card, self.err = False, None, None, ""
+        self.level, self.hist, self.onsets = -90.0, deque(maxlen=250), deque(maxlen=30)   # 5 s of loudness
+        self.last = None                                # the last sync: when, and how far Spotify was off
+
+    @staticmethod
+    def find():
+        """The USB mic's ALSA card, from `arecord -l` ("card 2: Device [USB PnP Sound Device]...")."""
+        try:
+            out = subprocess.run(["arecord", "-l"], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None, None
+        cards = re.findall(r"^card (\d+): (.+)$", out, re.M)
+        for n, name in cards:
+            if re.search(r"usb|device|mic", name, re.I):
+                return f"plughw:{n},0", n
+        return (f"plughw:{cards[0][0]},0", cards[0][0]) if cards else (None, None)
+
+    def set_gain(self, pct):
+        if self.card is None:
+            return
+        for ctl_name in ("Mic", "Capture"):
+            try:
+                subprocess.run(["amixer", "-c", str(self.card), "sset", ctl_name, f"{int(pct)}%"], capture_output=True, timeout=5)
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+    def status(self):
+        return {"ok": self.ok, "device": self.device, "level": round(self.level, 1), "err": self.err,
+                "sync": bool(SPOTIFY.cfg.get("mic_sync", True)), "gain": int(SPOTIFY.cfg.get("mic_gain", 40)), "last": self.last}
+
+    def run(self):
+        while True:
+            dev, card = self.find()
+            if not dev:
+                self.ok, self.err = False, "No mic plugged in"
+                time.sleep(10)
+                continue
+            self.device, self.card = dev, card
+            self.set_gain(SPOTIFY.cfg.get("mic_gain", 40))
+            try:
+                proc = subprocess.Popen(["arecord", "-q", "-D", dev, "-f", "S16_LE", "-r", str(self.RATE), "-c", "1", "-t", "raw"],
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            except OSError as e:
+                self.ok, self.err = False, f"Can't open the mic ({e})"
+                time.sleep(10)
+                continue
+            self.ok, self.err = True, ""
+            quiet_t, loud_n, loud_at = 0.0, 0, 0.0
+            while True:
+                buf = proc.stdout.read(self.FRAME * 2)
+                if not buf or len(buf) < self.FRAME * 2:
+                    break
+                t = time.time()
+                r = _rms(buf)
+                self.level = 20 * math.log10(max(r, 1) / 32768)
+                self.hist.append(r)
+                srt = sorted(self.hist)
+                floor = srt[len(srt) // 10] if srt else 0
+                quiet_thr, loud_thr = max(floor * 2, 120), max(floor * 6, 400)
+                if r < quiet_thr:
+                    quiet_t += 0.02
+                    loud_n = 0
+                elif r > loud_thr:
+                    if loud_n == 0:
+                        loud_at = t - 0.02
+                    loud_n += 1
+                    if loud_n == 3 and quiet_t >= 0.3:           # silence, then sound: a song just started
+                        self.onsets.append(loud_at)
+                        KARAOKE.mic_onset(loud_at)
+                    if loud_n >= 3:
+                        quiet_t = 0.0
+                else:
+                    loud_n = 0
+            proc.kill()
+            self.ok, self.err = False, (proc.stderr.read().decode(errors="ignore")[:120] or "The mic stopped")
+            time.sleep(3)
+
+
+MIC = Mic()
 
 
 def lrclib_match(track, artist, album, secs):
@@ -5136,6 +5278,13 @@ def make_handler(ctl, feed):
                     j = json.loads(body or b"{}")
                     if j.get("action") == "spotify_login":
                         return self.send(200, {"url": SPOTIFY.login_url(j.get("client_id", ""), j.get("home", "http://ticker.local"))})
+                    if j.get("action") == "mic_sync":
+                        SPOTIFY.cfg["mic_sync"] = bool(j.get("on")); SPOTIFY.save()
+                        return self.send(200, KARAOKE.view())
+                    if j.get("action") == "mic_gain":
+                        SPOTIFY.cfg["mic_gain"] = max(5, min(100, int(j.get("pct", 40)))); SPOTIFY.save()
+                        MIC.set_gain(SPOTIFY.cfg["mic_gain"])
+                        return self.send(200, KARAOKE.view())
                     if j.get("action") == "start_delay":
                         KARAOKE.start_delay = SPOTIFY.cfg["start_delay"] = max(0.0, min(10.0, float(j.get("secs", 5))))
                         SPOTIFY.save()
@@ -5874,5 +6023,6 @@ if __name__ == "__main__":
             threading.Thread(target=watch_alerts_file, args=(ctl,), daemon=True).start()
             threading.Thread(target=spotify_loop, daemon=True).start()
             threading.Thread(target=tune_loop, daemon=True).start()
+            threading.Thread(target=MIC.run, daemon=True).start()
             start_web(ctl, feed, args.port or (8080 if args.sim else WEB_PORT))
             run_display(ctl, feed, SimMatrix() if args.sim else open_matrix(ctl))

@@ -139,6 +139,11 @@
              border-radius:14px; background:#3b1d4a; border:1px solid #8a4bb0; font-weight:600; }
   #takeBar[hidden] { display:none; }
   #takeBar button { flex:none; font:inherit; font-weight:700; border:0; border-radius:10px; padding:9px 12px; background:#fff; color:#000; }
+  .micmeter { height:10px; border-radius:5px; background:#222; margin-top:8px; overflow:hidden; }
+  .micmeter i { display:block; height:100%; width:0; background:linear-gradient(90deg,#2ecc71,#ffbe00 75%,#ff3b3b); transition:width .15s; }
+  input.micsw { -webkit-appearance:none; appearance:none; width:52px; height:30px; border-radius:15px; background:#3a4150; position:relative; flex:none; margin:0; }
+  input.micsw::after { content:""; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#fff; transition:left .2s; }
+  input.micsw:checked { background:#2ecc71; } input.micsw:checked::after { left:25px; }
   .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
   .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
@@ -588,6 +593,15 @@
         <div id="spReq" class="hint"></div>
         <button class="btn ghost" id="spSkip" style="margin-top:8px">⏭️ Skip this song</button>
       </div>
+      <div id="micBox" style="margin-top:12px;padding:10px 12px;border:1px solid var(--line, #2a2f3a);border-radius:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+          <span><b>🎙️ Mic sync</b><br><small class="dim" id="micStat"></small></span>
+          <input type="checkbox" id="micSync" class="micsw">
+        </div>
+        <div class="micmeter"><i id="micLvl"></i></div>
+        <div class="seg" id="micGain" style="margin-top:8px"><span class="segLabel">Mic level</span><button data-g="15">Low</button><button data-g="40">Medium</button><button data-g="75">High</button></div>
+        <p class="hint" id="micLast" style="margin:6px 0 0"></p>
+      </div>
       <button class="btn" id="spTap" style="width:100%;margin-top:12px;padding:14px;background:#ff46c8;color:#000;font-weight:700;line-height:1.25">
         👆 Tap the moment this line starts<br><span id="spTapLine" style="font-weight:500;font-size:15px"></span></button>
       <div class="seg" id="spNudge" style="margin-top:10px"><span class="segLabel">Words are</span><button data-by="-0.5">🐢 Early (wait)</button><button data-by="0.5">🐇 Late (hurry)</button></div>
@@ -863,7 +877,9 @@
             line: K.on ? L.cur : "", next_line: K.on ? L.next : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
             spotify: {connected: true, can_queue: true, follow: K.follow, auto: K.auto, clean: K.clean, error: "", seen: "",
                       now: {track: "Demo Song", artist: "The House Band", playing: true}, requests: K.requests, singer: K.singer,
-                      client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"}};
+                      client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"},
+            mic: {ok: true, sync: K.mic !== false, level: -28 + Math.random() * 14, gain: K.gain || 40, err: "",
+                  last: {at: new Date().toLocaleTimeString(), ahead: 4.5, song: "Demo Song"}}};
   }
   const P = {countdowns: [], nowplaying: false, horn: {on: false, secs: 20, songs: {}}};
   // made-up words for the demo song, about 3.5 s a line
@@ -894,6 +910,8 @@
         if (body.action === "spotify_follow") { K.follow = !!body.on; K.on = K.follow; }
         else if (body.action === "spotify_auto") K.auto = !!body.on;
         else if (body.action === "clean") K.clean = !!body.on;
+        else if (body.action === "mic_sync") K.mic = !!body.on;
+        else if (body.action === "mic_gain") K.gain = +body.pct;
         else if (body.action === "nudge") K.offset += +body.by || 0;
         else if (body.action === "start_delay") K.start_delay = +body.secs || 0;
         else if (body.action === "stop") { K.on = K.follow = false; }
@@ -3790,6 +3808,15 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spTap").hidden = !follow || !kv.next_line;
     $("#spTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
     $("#spAuto").checked = !!sp.auto;
+    const mic = kv.mic || {};
+    $("#micBox").hidden = !follow && !mic.ok;
+    $("#micSync").checked = !!mic.sync; $("#micSync").disabled = !mic.ok;
+    $("#micStat").textContent = !mic.ok ? (mic.err || "No mic found. Plug it into the Pi.") :
+      mic.sync ? "On: each song's words start when the mic hears the music start" : "Off: words follow Spotify's clock";
+    $("#micLvl").style.width = mic.ok ? Math.max(0, Math.min(100, (mic.level + 60) / 60 * 100)) + "%" : "0%";
+    document.querySelectorAll("#micGain button").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.g - (mic.gain || 40)) < 10));
+    $("#micLast").textContent = mic.last ? `Last song (${mic.last.song || "?"}): heard it start at ${mic.last.at}` + (mic.last.ahead != null ? `, Spotify was ${mic.last.ahead} s ahead` : "") : "";
+    $("#spStart").hidden = $("#spStart").hidden || (mic.ok && mic.sync);
     $("#spClean").checked = !!sp.clean;
     const off = kv.offset || 0;
     $("#spOffset").hidden = !follow; $("#spStart").hidden = !follow; $("#spStart").nextElementSibling.hidden = !follow;
@@ -3824,7 +3851,7 @@ $("#panelCheckBtn").onclick = async () => {
       $("#karaLine").textContent = !kv.started ? "Waiting for GO…" : kv.line || "♪";
     }
     clearTimeout(kt);
-    if (kv.on || follow) kt = setTimeout(() => kcall().then(v => { kv = v; kpaint(); }).catch(() => {}), 1000);
+    if (kv.on || follow || (kv.mic && kv.mic.ok)) kt = setTimeout(() => kcall().then(v => { kv = v; kpaint(); }).catch(() => {}), 1000);
   };
   const find = async () => {
     const q = $("#karaQ").value.trim(); if (!q) return;
@@ -3846,6 +3873,8 @@ $("#panelCheckBtn").onclick = async () => {
   $("#karaStop").onclick = async () => { kv = await kcall({action: "stop"}); $("#karaResults").innerHTML = ""; kpaint(); };
   $("#karaNudge").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     kv = await kcall({action: "nudge", by: +b.dataset.by}); kpaint(); toast(+b.dataset.by > 0 ? "Words 0.5 s sooner" : "Words 0.5 s later"); };
+  $("#micSync").onchange = async e => { kv = await kcall({action: "mic_sync", on: e.target.checked}); kpaint(); toast(e.target.checked ? "Mic sync on" : "Mic sync off"); };
+  $("#micGain").onclick = async e => { const b = e.target.closest("button"); if (!b) return; kv = await kcall({action: "mic_gain", pct: +b.dataset.g}); kpaint(); toast("Mic level " + b.textContent); };
   $("#spTap").onclick = async () => {
     const b = $("#spTap"); b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
     if (navigator.vibrate) navigator.vibrate(30);
