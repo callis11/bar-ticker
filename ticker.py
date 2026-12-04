@@ -4047,6 +4047,7 @@ class Karaoke:
             i = self.index(p)
             return {"on": self.on, "title": self.title, "artist": self.artist, "secs": self.secs,
                     "started": self.t0 is not None, "paused": self.paused is not None, "pos": p,
+                    "sp_pos": (self._last_pos + (time.time() - self._last_at)) if self._last_pos is not None and not self.paused else self._last_pos,
                     "line": (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[i][1] if i is not None and i >= 0 else ""),
                     "lines": len(self.lines),
                     "next_line": (lambda j: (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[j][1]) if j is not None else "")(self.next_index(p) if p is not None else None),

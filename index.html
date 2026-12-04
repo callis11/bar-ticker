@@ -587,6 +587,8 @@
     <div id="spOn" hidden>
       <button class="btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">🎤 Sing along with Spotify</button>
       <p class="hint" id="spNow" style="margin:6px 0 0"></p>
+      <div id="spProg" hidden><div class="micmeter" style="background:#2a2f3a"><i id="spProgBar" style="background:#1db954"></i></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:3px"><span id="spProgT"></span><span id="spProgW"></span><span id="spProgD"></span></div></div>
       <div class="player" id="spPlayer"><button data-c="prev" aria-label="Previous">⏮</button><button data-c="toggle" id="spPP" aria-label="Play or pause">⏸</button><button data-c="next" aria-label="Next">⏭</button></div>
       <div class="switch" style="margin-top:10px"><span>✨ Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto"></div>
       <div class="switch"><span>🎶 Show what's playing in the crawl <small class="dim">(NOW PLAYING: song · artist)</small></span><input type="checkbox" id="spNowPlay"></div>
@@ -3822,6 +3824,14 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
     $("#spAuto").checked = !!sp.auto;
     $("#spPlayer").hidden = !sp.can_queue;
+    const mmss = x => x == null ? "–" : `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
+    $("#spProg").hidden = !(follow && kv.secs && kv.sp_pos != null);
+    if (!$("#spProg").hidden) {
+      $("#spProgBar").style.width = Math.min(100, 100 * kv.sp_pos / kv.secs) + "%";
+      $("#spProgT").textContent = "Spotify " + mmss(kv.sp_pos);
+      $("#spProgW").textContent = kv.pos != null ? "words " + mmss(Math.max(0, kv.pos)) : "";
+      $("#spProgD").textContent = mmss(kv.secs);
+    }
     $("#spGap").hidden = !follow;
     document.querySelectorAll("#spGap button").forEach(b => b.classList.toggle("on", +b.dataset.s === (sp.song_gap ?? 4)));
     $("#spPP").textContent = sp.now && sp.now.playing ? "⏸" : "▶️";
