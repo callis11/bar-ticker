@@ -3141,7 +3141,14 @@ class Feed:
                     out.append(("lastnight", (f"LAST NIGHT  ·  {lg}", gs[:per])))
                     shown += 1
         if "standings" in ctl.extras or quiet:
-            out += [("standings", st) for st in self.standings]
+            per = max(2, W // 100)
+            for title, rows in self.standings:
+                if len(rows) <= per:
+                    out.append(("standings", (title, rows, 0)))
+                    continue
+                pages = [rows[i:i + per] for i in range(0, len(rows), per)]
+                for k, chunk in enumerate(pages):          # e.g. Big Ten: 18 teams = 3 screens
+                    out.append(("standings", (f"{title}  ({k + 1}/{len(pages)})", chunk, k * per)))
         out += [("cd", c) for c in countdowns() if 0 < c["at"] - time.time() < 30 * 86400][:2]
         _, board = pickem_score(self)
         if board:
@@ -4870,7 +4877,8 @@ def nowplaying_segments():
 
 def standings_frame(data):
     """A division / conference: each team in a box outlined in its color, with logo, record and rank."""
-    title, rows = data
+    title, rows = data[0], data[1]
+    first = data[2] if len(data) > 2 else 0               # place number of the first team on this screen
     img = Image.new("RGB", (W, ROWS))
     d = ImageDraw.Draw(img)
     d.text((W // 2, 8), title.upper(), font=font(13), fill=(0, 180, 255), anchor="mm")
@@ -4893,7 +4901,7 @@ def standings_frame(data):
         d.text((x + avail / 2, y0 + 12), r["abbr"], font=f1, fill=GOLD if r["mine"] else WHITE, anchor="mm")
         f2 = font(fit_size(r["rec"], avail, 20))
         d.text((x + avail / 2, y1 - 12), r["rec"], font=f2, fill=WHITE, anchor="mm")
-        d.text((x0 + 3, y0 + 2), str(i + 1), font=font(10), fill=GRAY)
+        d.text((x0 + 3, y0 + 2), str(first + i + 1), font=font(10), fill=GRAY)
     return img
 
 def countdown_frame(g, t):
@@ -4963,6 +4971,10 @@ def leaders_frame(g):
         draw_runs(d, (W - runs_width(runs, f)) / 2, cy, runs, f)
     return img
 
+SPORT_NAME = {"NFL": "NFL", "NBA": "NBA", "NHL": "NHL", "MLB": "MLB", "WNBA": "WNBA", "MLS": "MLS",
+              "CFB": "COLLEGE FOOTBALL", "CBB": "COLLEGE BASKETBALL", "WCBB": "WOMEN'S COLLEGE BASKETBALL"}
+
+
 def fetch_standings(league, path, want):
     """The division (pro) or conference (college) of each team in `want` (abbrs): [(title, rows)]."""
     url = {"NFL": "level=3", "NBA": "level=3", "NHL": "level=3", "MLB": "level=3"}.get(league)
@@ -4988,7 +5000,8 @@ def fetch_standings(league, path, want):
                              "color": _hexrgb(tm.get("color")) or GRAY, "logo": (logos[0].get("href") if logos else ""),
                              "mine": (league, tm.get("abbreviation")) in MY_TEAMS})
             rows.sort(key=lambda r: (-r["pct"], -r["wins"]))
-            out.append((node.get("name") or league, rows))
+            name = re.sub(r"\s+(Conference|Division)$", "", node.get("name") or league)
+            out.append((f"{SPORT_NAME.get(league, league)}  ·  {name}", rows))
         for c in node.get("children") or []:
             walk(c)
     walk(data)
