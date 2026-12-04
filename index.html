@@ -587,6 +587,7 @@
     <div id="spOn" hidden>
       <button class="btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">🎤 Sing along with Spotify</button>
       <p class="hint" id="spNow" style="margin:6px 0 0"></p>
+      <p class="hint" id="spMismatch" hidden style="margin:6px 0 0;color:#ffbe00"></p>
       <div id="spProg" hidden><div class="micmeter" style="background:#2a2f3a"><i id="spProgBar" style="background:#1db954"></i></div>
         <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:3px"><span id="spProgT"></span><span id="spProgW"></span><span id="spProgD"></span></div></div>
       <div class="player" id="spPlayer"><button data-c="prev" aria-label="Previous">⏮</button><button data-c="toggle" id="spPP" aria-label="Play or pause">⏸</button><button data-c="next" aria-label="Next">⏭</button></div>
@@ -3824,6 +3825,8 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
     $("#spAuto").checked = !!sp.auto;
     $("#spPlayer").hidden = !sp.can_queue;
+    $("#spMismatch").hidden = !(follow && kv.mismatch);
+    $("#spMismatch").textContent = kv.mismatch ? `⚠️ This version runs ${Math.abs(kv.mismatch)} s ${kv.mismatch > 0 ? "longer" : "shorter"} than the one the words are timed to (music video, live or radio edit?). For karaoke, play the regular song, not the video. Or use 👆 Tap to line it up.` : "";
     const mmss = x => x == null ? "–" : `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
     $("#spProg").hidden = !(follow && kv.secs && kv.sp_pos != null);
     if (!$("#spProg").hidden) {

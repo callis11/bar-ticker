@@ -3918,6 +3918,7 @@ class Karaoke:
         self.start_delay = getattr(self, "start_delay", 0.0)    # seconds to hold the words at a new song (off unless picked)
         self.hold, self._song_at, self._last_pos, self._last_at = 0.0, time.time(), None, 0.0
         self.mic_wait, self.anchor = False, None        # waiting for the mic to hear the song start / it did, at this time
+        self.mismatch = 0
         self._mic_since = time.time() - 6
 
     def load(self, song_id):
@@ -3938,6 +3939,9 @@ class Karaoke:
             self.title = r.get("trackName") or track
             self.artist = r.get("artistName") or artist
             self.secs = int(r.get("duration") or secs or 0)
+            # the words are timed to the album version: if what's playing is a different length (a music video,
+            # live take, radio edit), say so, because the words won't line up all the way through
+            self.mismatch = round(float(secs) - float(r["duration"])) if secs and r.get("duration") and abs(float(secs) - float(r["duration"])) > 4 else 0
             if new_song:
                 self.hold, self._song_at = float(self.start_delay), time.time()
                 if "MIC" in globals() and MIC.ok and SPOTIFY.cfg.get("mic_sync", True) and SPOTIFY.follow:
@@ -4051,7 +4055,7 @@ class Karaoke:
                     "line": (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[i][1] if i is not None and i >= 0 else ""),
                     "lines": len(self.lines),
                     "next_line": (lambda j: (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[j][1]) if j is not None else "")(self.next_index(p) if p is not None else None),
-                    "offset": round(self.offset, 2), "start_delay": self.start_delay, "holding": round(self.hold, 1),
+                    "offset": round(self.offset, 2), "mismatch": self.mismatch, "start_delay": self.start_delay, "holding": round(self.hold, 1),
                     "spotify": SPOTIFY.status(), "mic": MIC.status()}
 
     def next_index(self, p):
