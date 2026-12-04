@@ -4392,6 +4392,7 @@ class Mic:
         self.music = deque(maxlen=30)                   # the music's loudness, once a second, for the last 30 s
         self.env = deque(maxlen=1500)                   # (time, voice loudness in dB) every 20 ms, last 30 s
         self.drift = None                               # the last in-song nudge
+        self.pending = None                             # a nudge it saw once, waiting to see it again
         self.last = None                                # the last sync: when, and how far Spotify was off
         self.state = "idle"                             # listening (for a song to start) / synced / missed
 
@@ -4491,11 +4492,13 @@ def mic_align_loop():
                 continue
             t_first, fps = env[0][0], 50.0
             db = [e for _, e in env]
-            # rises in the voice loudness = something new started (a sung line, mostly)
+            # singers breathe between lines: a short dip right before each line starts. (Tested on a real recording
+            # from the bar: the dips found the line starts; plain loudness rises mostly found the drums.)
             rise = [0.0] * len(db)
-            for i in range(10, len(db)):
-                base = sum(db[i - 10:i]) / 10
-                rise[i] = max(0.0, db[i] - base - 3)
+            for i in range(15, len(db) - 7):
+                before = min(db[i - 8:i])
+                around = (sum(db[i - 15:i - 8]) + sum(db[i:i + 7])) / 14
+                rise[i] = max(0.0, around - before - 3)
             with k.lock:
                 t0, lines = k.t0, list(k.lines)
             now = time.time()
@@ -4509,16 +4512,21 @@ def mic_align_loop():
                     if 2 <= i < len(rise) - 2:
                         tot += max(rise[i - 2:i + 3])
                 return tot
-            shifts = [x / 10 for x in range(-80, 81)]          # up to 8 s either way (music videos can have long intros)
+            shifts = [x / 10 for x in range(-15, 16)]          # up to 1.5 s either way (wider finds false matches: songs repeat)
             scores = [score(x) for x in shifts]
             best = max(range(len(shifts)), key=lambda i: scores[i])
             mean = sum(scores) / len(scores)
             sd = (sum((x - mean) ** 2 for x in scores) / len(scores)) ** 0.5 or 1e-9
             conf = (scores[best] - mean) / sd
             shift = shifts[best]
-            if conf < (3.0 if abs(shift) > 2 else 2.2) or abs(shift) < 0.2:
+            if conf < 2.2 or abs(shift) < 0.2:
+                MIC.pending = None
                 continue
-            step = shift * (0.8 if abs(shift) > 2 else 0.5)     # small drifts: half way each time; big ones: mostly at once
+            if MIC.pending is None or abs(MIC.pending - shift) > 0.3:   # it has to say the same thing twice in a row
+                MIC.pending = shift
+                continue
+            MIC.pending = None
+            step = shift * 0.5                                  # half way each time: smooth, no jumps
             with k.lock:
                 if k.t0 is not None:
                     k.t0 += step                                # singing is later than the words -> words wait (and vice versa)
