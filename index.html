@@ -3826,7 +3826,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spAuto").checked = !!sp.auto;
     $("#spPlayer").hidden = !sp.can_queue;
     $("#spMismatch").hidden = !(follow && kv.mismatch);
-    $("#spMismatch").textContent = kv.mismatch ? `⚠️ This version runs ${Math.abs(kv.mismatch)} s ${kv.mismatch > 0 ? "longer" : "shorter"} than the one the words are timed to (music video, live or radio edit?). For karaoke, play the regular song, not the video. Or use 👆 Tap to line it up.` : "";
+    $("#spMismatch").textContent = kv.mismatch ? `🎬 Video / different version: ${Math.abs(kv.mismatch)} s ${kv.mismatch > 0 ? "longer" : "shorter"} than the one the words are timed to. The mic will find where the singing really is after a few lines (about 30 s). To fix it right away, use 👆 Tap.` : "";
     const mmss = x => x == null ? "–" : `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
     $("#spProg").hidden = !(follow && kv.secs && kv.sp_pos != null);
     if (!$("#spProg").hidden) {
@@ -3850,7 +3850,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spReset").hidden = !follow || Math.abs(kv.offset || 0) < 0.05;
     $("#micLvl").style.width = mic.ok ? Math.max(0, Math.min(100, (mic.level + 60) / 60 * 100)) + "%" : "0%";
     document.querySelectorAll("#micGain button").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.g - (mic.gain || 40)) < 10));
-    const dr = mic.drift ? ` · Last nudge ${mic.drift.at}: words ${Math.abs(mic.drift.secs)} s ${mic.drift.secs > 0 ? "later" : "sooner"}` : "";
+    const dr = mic.drift ? ` · ${mic.drift.video ? "🎬 Found the video's timing" : "Last nudge"} ${mic.drift.at}: words ${Math.abs(mic.drift.secs)} s ${mic.drift.secs > 0 ? "later" : "sooner"}` : "";
     $("#micLast").textContent = (mic.last ? `Last song (${mic.last.song || "?"}): heard it start at ${mic.last.at}` + (mic.last.ahead != null ? `, Spotify was ${mic.last.ahead} s ahead` : "") : "") + dr;
     $("#spStart").hidden = $("#spStart").hidden || (mic.ok && mic.sync);
     $("#spClean").checked = !!sp.clean;

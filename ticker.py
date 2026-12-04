@@ -3919,6 +3919,8 @@ class Karaoke:
         self.hold, self._song_at, self._last_pos, self._last_at = 0.0, time.time(), None, 0.0
         self.mic_wait, self.anchor = False, None        # waiting for the mic to hear the song start / it did, at this time
         self.mismatch = 0
+        if "MIC" in globals():
+            MIC.wide, MIC.pending = [], None
         self._mic_since = time.time() - 6
 
     def load(self, song_id):
@@ -4394,7 +4396,8 @@ class Mic:
         self.ok, self.device, self.card, self.err = False, None, None, ""
         self.level, self.hist, self.onsets = -90.0, deque(maxlen=250), deque(maxlen=30)   # 5 s of loudness
         self.music = deque(maxlen=30)                   # the music's loudness, once a second, for the last 30 s
-        self.env = deque(maxlen=1500)                   # (time, voice loudness in dB) every 20 ms, last 30 s
+        self.env = deque(maxlen=2500)                   # (time, voice loudness in dB) every 20 ms, last 50 s
+        self.wide = []                                  # music videos: big-shift reads waiting to agree
         self.drift = None                               # the last in-song nudge
         self.pending = None                             # a nudge it saw once, waiting to see it again
         self.last = None                                # the last sync: when, and how far Spotify was off
@@ -4504,8 +4507,42 @@ def mic_align_loop():
                 around = (sum(db[i - 15:i - 8]) + sum(db[i:i + 7])) / 14
                 rise[i] = max(0.0, around - before - 3)
             with k.lock:
-                t0, lines = k.t0, list(k.lines)
+                t0, lines, mism = k.t0, list(k.lines), k.mismatch
             now = time.time()
+            # music video (a different length than the version the words are timed to): look much further either
+            # way, over a longer stretch, and only move once three reads in a row agree
+            if abs(mism) >= 4 and len(env) >= 1500:
+                due_w = [t0 + lt for lt, words in lines if words and now - 45 < t0 + lt < now - 1]
+                if len(due_w) >= 6:
+                    W = int(min(abs(mism) + 3, 25) * 10)
+                    def score_w(shift):
+                        tot = 0.0
+                        for w in due_w:
+                            i = int((w + shift - t_first) * fps)
+                            if 2 <= i < len(rise) - 2:
+                                tot += max(rise[i - 2:i + 3])
+                        return tot
+                    sh_w = [x / 10 for x in range(-W, W + 1)]
+                    sc_w = [score_w(x) for x in sh_w]
+                    top = max(sc_w)
+                    mean = sum(sc_w) / len(sc_w)
+                    sd = (sum((x - mean) ** 2 for x in sc_w) / len(sc_w)) ** 0.5 or 1e-9
+                    near = [i for i in range(len(sh_w)) if sc_w[i] >= top * 0.97]
+                    bi = min(near, key=lambda i: abs(sh_w[i]))          # several almost as good: the smallest move
+                    conf_w, s_w = (sc_w[bi] - mean) / sd, sh_w[bi]
+                    if conf_w >= 3.0 and abs(s_w) > 1.5:
+                        MIC.wide = [x for x in MIC.wide if abs(x - s_w) <= 0.4] + [s_w]
+                        if len(MIC.wide) >= 3:
+                            MIC.wide = []
+                            with k.lock:
+                                if k.t0 is not None:
+                                    k.t0 += s_w
+                                    if k.anchor is None:
+                                        k.offset -= s_w
+                            MIC.drift = {"at": time.strftime("%H:%M:%S"), "secs": round(s_w, 1), "conf": round(conf_w, 1), "video": True}
+                            continue
+                    else:
+                        MIC.wide = []
             due = [t0 + lt for lt, words in lines if words and now - 28 < t0 + lt < now - 1]   # lines sung in the last ~28 s
             if len(due) < 4:
                 continue
