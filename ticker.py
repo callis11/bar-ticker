@@ -4272,6 +4272,36 @@ class Spotify:
                 raise ValueError("Spotify said no (reconnect Spotify on the Karaoke tab, and it needs Premium)")
             raise ValueError(f"Spotify error {e.code}")
 
+    def device(self):
+        """The id of the speaker/TV Spotify is playing on, or None."""
+        try:
+            j = self.api("GET", "/me/player")
+            return ((j or {}).get("device") or {}).get("id")
+        except Exception:
+            return None
+
+    def resume(self, dev=None):
+        """Start the music again after the pause between songs. Some TVs drop off as 'active' while paused,
+        so name the device, try a few times, and as a last resort hand playback back to it."""
+        last = None
+        for i in range(4):
+            try:
+                self.api("PUT", "/me/player/play", {"device_id": dev} if dev else None)
+                time.sleep(1.5)
+                j = self.api("GET", "/me/player")
+                if (j or {}).get("is_playing"):
+                    return True
+            except Exception as e:
+                last = e
+                time.sleep(1)
+        if dev:
+            try:
+                self.api("PUT", "/me/player", body={"device_ids": [dev], "play": True})
+                return True
+            except Exception as e:
+                last = e
+        raise ValueError(str(last or "it stayed paused"))
+
     def search(self, q):
         j = self.api("GET", "/search", {"q": q, "type": "track", "limit": 10})
         return [{"uri": t["uri"], "id": t["id"], "track": t["name"], "artist": ", ".join(a["name"] for a in t.get("artists", [])),
@@ -4650,6 +4680,7 @@ def spotify_loop():
             held = False
             if gap > 0 and had_song and p["playing"] and GAME.state == "off":
                 try:
+                    dev = SPOTIFY.device()
                     SPOTIFY.api("PUT", "/me/player/pause"); held = True
                     gap_end = time.time() + gap
                 except Exception:
@@ -4666,13 +4697,17 @@ def spotify_loop():
                 r = None
             KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
             if held:                                       # back to the top of the song, wait out the gap, then go
+                try:                                       # some players (TV apps, videos) won't jump back: that's fine
+                    SPOTIFY.api("PUT", "/me/player/seek", dict({"position_ms": 0}, **({"device_id": dev} if dev else {})))
+                except Exception:
+                    pass
+                time.sleep(max(0, gap_end - time.time()))
                 try:
-                    SPOTIFY.api("PUT", "/me/player/seek", {"position_ms": 0})
-                    time.sleep(max(0, gap_end - time.time()))
-                    SPOTIFY.api("PUT", "/me/player/play")
-                    KARAOKE.rearm_mic()
+                    SPOTIFY.resume(dev)
+                    SPOTIFY.err = None
                 except Exception as e:
-                    SPOTIFY.err = "Pause between songs: " + str(e)[:60]
+                    SPOTIFY.err = "Couldn't restart the song after the pause (" + str(e)[:50] + "). Press play, or set the pause to 0 s."
+                KARAOKE.rearm_mic()
                 continue                                   # fresh look at Spotify before lining up the words
         if SPOTIFY.sent and time.time() - SPOTIFY.sent["sent_at"] > 20 * 60:
             SPOTIFY.sent = None                            # never came up (skipped past it?): move on
