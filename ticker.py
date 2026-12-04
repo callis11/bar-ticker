@@ -3918,6 +3918,7 @@ class Karaoke:
         self.start_delay = getattr(self, "start_delay", 0.0)    # seconds to hold the words at a new song (off unless picked)
         self.hold, self._song_at, self._last_pos, self._last_at = 0.0, time.time(), None, 0.0
         self.mic_wait, self.anchor = False, None        # waiting for the mic to hear the song start / it did, at this time
+        self._mic_since = time.time() - 6
 
     def load(self, song_id):
         self.load_record(lrclib_get(f"/get/{int(song_id)}"))
@@ -3941,22 +3942,33 @@ class Karaoke:
                 self.hold, self._song_at = float(self.start_delay), time.time()
                 if "MIC" in globals() and MIC.ok and SPOTIFY.cfg.get("mic_sync", True) and SPOTIFY.follow:
                     self.mic_wait, self.hold = True, 0.0
-                    since = time.time() - 6                      # it may already have heard it while the words loaded
-                    early = [t for t in MIC.onsets if t >= since]
-                    if early:
-                        self._anchor_at(early[-1])
+                    MIC.state = "listening"
+                    if not float(SPOTIFY.cfg.get("song_gap", 4)):   # no pause between songs: it may already have started
+                        since = time.time() - 6
+                        early = [t for t in MIC.onsets if t >= since]
+                        if early:
+                            self._anchor_at(early[-1])
 
     def _anchor_at(self, t):
         """The mic heard the song begin at time t: the words start from there (plus any Early/Late)."""
         sp = self._last_pos + (t - self._last_at) if self._last_pos is not None else None
         self.t0, self.anchor, self.mic_wait, self.paused = t - self.offset, t, False, None
+        MIC.state = "synced"
         MIC.last = {"at": time.strftime("%H:%M:%S", time.localtime(t)), "ahead": round(sp, 1) if sp is not None else None,
                     "song": self.title}
 
     def mic_onset(self, t):
         with self.lock:
-            if self.mic_wait and t >= self._song_at - 6:
+            if self.mic_wait and t >= self._mic_since:
                 self._anchor_at(t)
+
+    def rearm_mic(self):
+        """Play was just pressed after the pause between songs: the start the mic hears next is the real one."""
+        with self.lock:
+            if "MIC" in globals() and MIC.ok and SPOTIFY.cfg.get("mic_sync", True):
+                self.mic_wait, self.anchor, self.t0, self.paused = True, None, time.time(), None
+                self._song_at, self._mic_since = time.time(), time.time() - 0.3
+                MIC.state = "listening"
 
     def sync(self, pos, playing):
         """Spotify says we're `pos` seconds in: line the words up (small drift is left alone so they don't jitter)."""
@@ -3976,6 +3988,7 @@ class Karaoke:
                 if self.mic_wait:
                     if now - self._song_at > 12:                 # never heard a clear start: back to Spotify's clock
                         self.mic_wait = False
+                        MIC.state = "missed"
                     else:
                         self.t0 = now                             # hold the words at the very start until the music begins
                         self._last_pos, self._last_at = pos, now
@@ -4352,6 +4365,15 @@ except ImportError:
 from collections import deque
 
 
+def _voice(buf):
+    """Loudness of the changes in the sound (cuts the bass thump, keeps voices): rms of sample-to-sample differences."""
+    if audioop:
+        return audioop.rms(audioop.add(buf[2:], audioop.mul(buf[:-2], 2, -1), 2), 2)
+    import array
+    a = array.array("h", buf)
+    return int(math.sqrt(sum((a[i] - a[i - 1]) ** 2 for i in range(1, len(a))) / max(1, len(a) - 1)))
+
+
 def _rms(buf):
     if audioop:
         return audioop.rms(buf, 2)
@@ -4366,7 +4388,11 @@ class Mic:
     def __init__(self):
         self.ok, self.device, self.card, self.err = False, None, None, ""
         self.level, self.hist, self.onsets = -90.0, deque(maxlen=250), deque(maxlen=30)   # 5 s of loudness
+        self.music = deque(maxlen=30)                   # the music's loudness, once a second, for the last 30 s
+        self.env = deque(maxlen=1500)                   # (time, voice loudness in dB) every 20 ms, last 30 s
+        self.drift = None                               # the last in-song nudge
         self.last = None                                # the last sync: when, and how far Spotify was off
+        self.state = "idle"                             # listening (for a song to start) / synced / missed
 
     @staticmethod
     def find():
@@ -4391,7 +4417,9 @@ class Mic:
                 pass
 
     def status(self):
-        return {"ok": self.ok, "device": self.device, "level": round(self.level, 1), "err": self.err,
+        return {"ok": self.ok, "device": self.device, "level": round(self.level, 1), "err": self.err, "state": self.state,
+                "drift": self.drift,
+                "offset": round(KARAOKE.offset, 1),
                 "sync": bool(SPOTIFY.cfg.get("mic_sync", True)), "gain": int(SPOTIFY.cfg.get("mic_gain", 40)), "last": self.last}
 
     def run(self):
@@ -4419,10 +4447,13 @@ class Mic:
                 t = time.time()
                 r = _rms(buf)
                 self.level = 20 * math.log10(max(r, 1) / 32768)
+                self.env.append((t, 20 * math.log10(max(_voice(buf), 1))))
                 self.hist.append(r)
-                srt = sorted(self.hist)
-                floor = srt[len(srt) // 10] if srt else 0
-                quiet_thr, loud_thr = max(floor * 2, 120), max(floor * 6, 400)
+                if len(self.hist) % 50 == 0:                      # once a second: how loud the music runs
+                    srt = sorted(self.hist)
+                    self.music.append(srt[int(len(srt) * 0.8)])
+                ref = max(self.music) if self.music else 3000     # loud parts of the songs, last 30 s
+                quiet_thr, loud_thr = max(ref * 0.15, 60), max(ref * 0.4, 300)
                 if r < quiet_thr:
                     quiet_t += 0.02
                     loud_n = 0
@@ -4443,6 +4474,58 @@ class Mic:
 
 
 MIC = Mic()
+
+
+def mic_align_loop():
+    """During a song: compare when singing starts (what the mic hears) with when each line is due, and nudge the
+    words a little sooner or later. Only when the match is clear; a steady beat with no clear vocals changes nothing."""
+    while True:
+        time.sleep(3)
+        try:
+            k = KARAOKE
+            if not (MIC.ok and SPOTIFY.cfg.get("mic_sync", True) and k.on and k.t0 is not None and not k.paused and not k.mic_wait):
+                continue
+            env = list(MIC.env)
+            if len(env) < 500:
+                continue
+            t_first, fps = env[0][0], 50.0
+            db = [e for _, e in env]
+            # rises in the voice loudness = something new started (a sung line, mostly)
+            rise = [0.0] * len(db)
+            for i in range(10, len(db)):
+                base = sum(db[i - 10:i]) / 10
+                rise[i] = max(0.0, db[i] - base - 3)
+            with k.lock:
+                t0, lines = k.t0, list(k.lines)
+            now = time.time()
+            due = [t0 + lt for lt, words in lines if words and now - 28 < t0 + lt < now - 1]   # lines sung in the last ~28 s
+            if len(due) < 4:
+                continue
+            def score(shift):
+                tot = 0.0
+                for w in due:
+                    i = int((w + shift - t_first) * fps)
+                    if 2 <= i < len(rise) - 2:
+                        tot += max(rise[i - 2:i + 3])
+                return tot
+            shifts = [x / 10 for x in range(-80, 81)]          # up to 8 s either way (music videos can have long intros)
+            scores = [score(x) for x in shifts]
+            best = max(range(len(shifts)), key=lambda i: scores[i])
+            mean = sum(scores) / len(scores)
+            sd = (sum((x - mean) ** 2 for x in scores) / len(scores)) ** 0.5 or 1e-9
+            conf = (scores[best] - mean) / sd
+            shift = shifts[best]
+            if conf < (3.0 if abs(shift) > 2 else 2.2) or abs(shift) < 0.2:
+                continue
+            step = shift * (0.8 if abs(shift) > 2 else 0.5)     # small drifts: half way each time; big ones: mostly at once
+            with k.lock:
+                if k.t0 is not None:
+                    k.t0 += step                                # singing is later than the words -> words wait (and vice versa)
+                    if k.anchor is None:
+                        k.offset -= step                        # following Spotify: keep it there
+            MIC.drift = {"at": time.strftime("%H:%M:%S"), "secs": round(step, 1), "conf": round(conf, 1)}
+        except Exception as e:
+            MIC.err = "Mic align: " + str(e)[:60]
 
 
 def lrclib_match(track, artist, album, secs):
@@ -4537,6 +4620,7 @@ def spotify_loop():
                     SPOTIFY.api("PUT", "/me/player/seek", {"position_ms": 0})
                     time.sleep(max(0, gap_end - time.time()))
                     SPOTIFY.api("PUT", "/me/player/play")
+                    KARAOKE.rearm_mic()
                 except Exception as e:
                     SPOTIFY.err = "Pause between songs: " + str(e)[:60]
                 continue                                   # fresh look at Spotify before lining up the words
@@ -5343,6 +5427,12 @@ def make_handler(ctl, feed):
                     if j.get("action") == "song_gap":
                         SPOTIFY.cfg["song_gap"] = max(0.0, min(10.0, float(j.get("secs", 4)))); SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
+                    if j.get("action") == "reset_timing":
+                        with KARAOKE.lock:
+                            if KARAOKE.t0 is not None:
+                                KARAOKE.t0 += KARAOKE.offset
+                            KARAOKE.offset = 0.0
+                        return self.send(200, KARAOKE.view())
                     if j.get("action") == "mic_sync":
                         SPOTIFY.cfg["mic_sync"] = bool(j.get("on")); SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
@@ -6089,5 +6179,6 @@ if __name__ == "__main__":
             threading.Thread(target=spotify_loop, daemon=True).start()
             threading.Thread(target=tune_loop, daemon=True).start()
             threading.Thread(target=MIC.run, daemon=True).start()
+            threading.Thread(target=mic_align_loop, daemon=True).start()
             start_web(ctl, feed, args.port or (8080 if args.sim else WEB_PORT))
             run_display(ctl, feed, SimMatrix() if args.sim else open_matrix(ctl))
