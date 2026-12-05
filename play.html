@@ -71,6 +71,11 @@
   .idea b { display:block; font-size:16px; } .idea small { color:var(--dim); font-size:13px; }
   .idea small.done { color:var(--ok); display:block; }
   .idea button { flex:none; font:inherit; font-weight:700; font-size:15px; padding:8px 12px; border-radius:10px; border:0; background:var(--gold); color:#000; }
+  .more { width:100%; margin-top:10px; font:inherit; font-weight:700; font-size:16px; padding:11px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:var(--gold); }
+  .pager { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; }
+  .pager span { color:var(--dim); font-weight:700; }
+  .pager button { font:inherit; font-weight:800; font-size:18px; width:64px; padding:9px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
+  .pager button:disabled { opacity:.3; }
   .idea button.wait { background:#262c38; color:var(--dim); }
   .song img { width:44px; height:44px; border-radius:6px; flex:none; background:#222; }
   .song b { display:block; font-size:16px; } .song small { color:var(--dim); font-size:14px; }
@@ -393,10 +398,7 @@ $("#sgQ").onkeydown = e => { if (e.key === "Enter") singFind(); };
 // ---- Song ideas: lists to pick from (tap Sing and it goes in line) ----
 const IDEAS = {
   home: {label: "🏆 Basement Top 10", note: "The 10 songs played the most down here (kept on the ticker)"},
-  top: {label: "🇺🇸 USA Top 10", note: "Most-sung karaoke songs in the US this year (Singa, 2026)", songs: [
-    ["Sweet Caroline", "Neil Diamond"], ["Lose Control", "Teddy Swims"], ["Tennessee Whiskey", "Chris Stapleton"],
-    ["Creep", "Radiohead"], ["Take On Me", "a-ha"], ["Pink Pony Club", "Chappell Roan"], ["Before He Cheats", "Carrie Underwood"],
-    ["Golden", "HUNTR/X"], ["Take Me Home, Country Roads", "John Denver"], ["I Want It That Way", "Backstreet Boys"]]},
+  top: {label: "🇺🇸 USA Top 100", note: "Most-sung karaoke songs in the US this year (Singa, 2026)", songs: [["Sweet Caroline", "Neil Diamond"], ["Lose Control", "Teddy Swims"], ["Tennessee Whiskey", "Chris Stapleton"], ["Creep", "Radiohead"], ["Take On Me", "a-ha"], ["Pink Pony Club", "Chappell Roan"], ["Before He Cheats", "Carrie Underwood"], ["Golden", "HUNTR/X"], ["Take Me Home, Country Roads", "John Denver"], ["I Want It That Way", "Backstreet Boys"], ["I Will Survive", "Gloria Gaynor"], ["Party in the U.S.A.", "Miley Cyrus"], ["In the End", "Linkin Park"], ["WAP", "Cardi B, Megan Thee Stallion"], ["Neon Moon", "Brooks & Dunn"], ["Dancing Queen", "ABBA"], ["Baby", "Justin Bieber"], ["Santeria", "Sublime"], ["Picture", "Kid Rock, Sheryl Crow"], ["What's Up?", "4 Non Blondes"], ["Valerie", "Mark Ronson, Amy Winehouse"], ["Friends in Low Places", "Garth Brooks"], ["Love", "Keyshia Cole"], ["Love Shack", "The B-52's"], ["Dreams", "Fleetwood Mac"], ["Can't Help Falling in Love", "Elvis Presley"], ["Zombie", "The Cranberries"], ["Last Christmas", "Wham!"], ["Piano Man", "Billy Joel"], ["You Oughta Know", "Alanis Morissette"], ["A Million Dreams", "The Greatest Showman Cast"], ["Mr. Brightside", "The Killers"], ["Let It Go", "Idina Menzel"], ["Fly Me to the Moon", "Frank Sinatra"], ["Teenage Dirtbag", "Wheatus"], ["Crazy", "Patsy Cline"], ["I Write Sins Not Tragedies", "Panic! At The Disco"], ["Bring Me to Life", "Evanescence"], ["No Scrubs", "TLC"], ["I Wanna Dance with Somebody (Who Loves Me)", "Whitney Houston"], ["Unwritten", "Natasha Bedingfield"], ["My Way", "Frank Sinatra"], ["(Sittin' On) The Dock of the Bay", "Otis Redding"], ["Rolling in the Deep", "Adele"], ["Wonderwall", "Oasis"], ["Ring of Fire", "Johnny Cash"], ["Something In The Orange", "Zach Bryan"], ["Choosin' Texas", "Treaty Oak Revival"], ["Wagon Wheel", "Darius Rucker"], ["Baby Got Back", "Sir Mix-a-Lot"], ["Jolene", "Dolly Parton"], ["Livin' on a Prayer", "Bon Jovi"], ["Misery Business", "Paramore"], ["Your Man", "Josh Turner"], ["Careless Whisper", "George Michael"], ["Landslide", "Fleetwood Mac"], ["Iris", "Goo Goo Dolls"], ["Man I Need", "Olivia Dean"], ["Strawberry Wine", "Deana Carter"], ["...Baby One More Time", "Britney Spears"], ["If I Ain't Got You", "Alicia Keys"], ["Stay", "Rihanna, Mikky Ekko"], ["Kryptonite", "3 Doors Down"], ["Bohemian Rhapsody", "Queen"], ["All of Me", "John Legend"], ["Shallow", "Lady Gaga, Bradley Cooper"], ["Don't Stop Believin'", "Journey"], ["Santa Baby", "Eartha Kitt"], ["Mama's Broken Heart", "Miranda Lambert"], ["Under the Bridge", "Red Hot Chili Peppers"], ["Since U Been Gone", "Kelly Clarkson"], ["White Christmas", "Bing Crosby"], ["Tequila", "The Champs"], ["Need You Now", "Lady A"], ["Have You Ever Seen the Rain?", "Creedence Clearwater Revival"], ["From The Start", "Laufey"], ["A Whole New World", "Lea Salonga, Brad Kane"], ["Hallelujah", "Jeff Buckley"], ["Goodbye Earl", "The Chicks"], ["New York, New York", "Frank Sinatra"], ["Back to Black", "Amy Winehouse"], ["When I Was Your Man", "Bruno Mars"], ["Feeling Good", "Michael Bublé"], ["Crazy Rap", "Afroman"], ["Ain't No Mountain High Enough", "Marvin Gaye, Tammi Terrell"], ["Bad Romance", "Lady Gaga"], ["Take It Easy", "Eagles"], ["When We Were Young", "Adele"], ["At Last", "Etta James"], ["My Own Worst Enemy", "Lit"], ["All the Small Things", "blink-182"], ["Ironic", "Alanis Morissette"], ["Como La Flor", "Selena"], ["Lips of an Angel", "Hinder"], ["The Climb", "Miley Cyrus"], ["Let Me Love You", "Mario"], ["Ain't It Fun", "Paramore"], ["Closing Time", "Semisonic"], ["A Thousand Miles", "Vanessa Carlton"], ["Still Into You", "Paramore"]]},
   faves: {label: "🏠 More faves", note: "Basement favorites, 11 to 25"},
   tonight: {label: "🌙 Sung tonight", note: "Already played tonight, newest first"},
   country: {label: "🤠 Country", note: "Country songs everyone knows", songs: [
@@ -434,7 +436,7 @@ const IDEAS = {
     ["These Boots Are Made for Walkin'", "Nancy Sinatra"], ["Should I Stay or Should I Go", "The Clash"], ["Mamma Mia", "ABBA"]]},
   random: {label: "🎲 Surprise me", note: "Five random picks. Tap again for more"},
 };
-let ideaTab = "home", ideaRandom = [], ideaBusy = false;
+let ideaTab = "home", ideaRandom = [], ideaBusy = false, ideaPage = -1;   // -1 = just the first 10
 try { ideaTab = localStorage.getItem("idea_tab") || "home"; } catch (e) {}
 if (!IDEAS[ideaTab]) ideaTab = "home";
 const norm = s => (s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]| - .*$/g, "").replace(/[^a-z0-9]/g, "");
@@ -462,16 +464,29 @@ function ideasPaint() {
   $("#sgTabNote").textContent = IDEAS[ideaTab].note;
   const sung = new Set((SG.tonight || []).map(s => norm(s.track)));
   const waiting = new Set((SG.requests || []).map(r => norm(r.track)));
-  const L = ideaList();
+  const ALL = ideaList(), PER = 20;
+  const pages = Math.ceil(ALL.length / PER);
+  if (ideaPage >= pages) ideaPage = pages - 1;
+  const from = ideaPage < 0 ? 0 : ideaPage * PER;
+  const L = ALL.slice(from, ideaPage < 0 ? 10 : from + PER);
   const empty = ideaTab === "home" ? "Nothing yet. Every song played down here gets counted on the ticker, so this fills up as you go."
     : ideaTab === "faves" ? "Not enough songs yet. Once more than 10 have been played, the rest show here."
     : ideaTab === "tonight" ? "Nothing played yet tonight." : "Nothing here.";
   $("#sgIdeas").innerHTML = L.length ? L.map((s, i) => {
     const w = waiting.has(norm(s.track)), done = ideaTab !== "tonight" && sung.has(norm(s.track));
-    return `<div class="idea"><span class="n">${i + 1}</span><span class="t"><b>${esc(s.track)}</b><small>${esc(s.artist)}${s.sub ? " · " + esc(s.sub) : ""}</small>${done ? '<small class="done">✓ sung tonight</small>' : ""}</span>
+    return `<div class="idea"><span class="n">${from + i + 1}</span><span class="t"><b>${esc(s.track)}</b><small>${esc(s.artist)}${s.sub ? " · " + esc(s.sub) : ""}</small>${done ? '<small class="done">✓ sung tonight</small>' : ""}</span>
       <button data-i="${i}" class="${w ? "wait" : ""}" ${w ? "disabled" : ""}>${w ? "In line" : "🎤 Sing"}</button></div>`;
   }).join("") : `<p class="dim" style="margin:8px 0 0">${empty}</p>`;
+  if (ALL.length > 10) $("#sgIdeas").innerHTML += ideaPage < 0
+    ? `<button class="more" data-p="0">Show all ${ALL.length} ▾</button>`
+    : `<div class="pager"><button data-p="${ideaPage - 1}" ${ideaPage ? "" : "disabled"}>◀</button>
+        <span>${from + 1}–${Math.min(from + PER, ALL.length)} of ${ALL.length}</span>
+        <button data-p="${ideaPage + 1}" ${ideaPage < pages - 1 ? "" : "disabled"}>▶</button></div>
+       <button class="more" data-p="-1">Show just the top 10 ▴</button>`;
   $("#sgIdeas").onclick = async e => {
+    const pg = e.target.closest("button[data-p]");
+    if (pg) { if (pg.disabled) return; ideaPage = +pg.dataset.p; ideasPaint();
+      $("#sgTabs").scrollIntoView({block: "start", behavior: "smooth"}); return; }
     const b = e.target.closest("button[data-i]"); if (!b || b.disabled) return;
     const s = L[+b.dataset.i];
     let pick = s.uri ? s : null;
@@ -498,7 +513,7 @@ function ideasPaint() {
 }
 $("#sgTabs").onclick = e => { const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.k === "random") ideaRandom = [];
-  ideaTab = b.dataset.k; try { localStorage.setItem("idea_tab", ideaTab); } catch (e) {} ideasPaint(); };
+  ideaTab = b.dataset.k; ideaPage = -1; try { localStorage.setItem("idea_tab", ideaTab); } catch (e) {} ideasPaint(); };
 // ---- Pick'em: pick tonight's winners, a point for each one you get right ----
 let PK = null;
 function pickPaint() {
