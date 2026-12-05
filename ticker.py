@@ -4226,7 +4226,62 @@ try:                                                        # which version is r
 except Exception:
     CODE_VER = ""
 SPOTIFY_FILE = os.path.join(HERE, "spotify.json")
-REQ_FILE = os.path.join(HERE, "requests.json")          # client id + refresh token (kept out of git)
+REQ_FILE = os.path.join(HERE, "requests.json")
+PLAYS_FILE = os.path.join(HERE, "plays.json")       # every song played in the basement, for "Basement faves"
+
+
+class Plays:
+    """Counts songs that get played (for at least 40 s) so guests can see the basement's favorites and what's
+    already been sung tonight."""
+
+    def __init__(self):
+        try:
+            self.d = json.load(open(PLAYS_FILE))
+        except (OSError, ValueError):
+            self.d = {"songs": {}, "log": []}
+        self.cur = None                                  # (id, started, who) of the song on now
+        self.lock = threading.Lock()
+
+    def save(self):
+        try:
+            tmp = PLAYS_FILE + ".tmp"
+            json.dump(self.d, open(tmp, "w"))
+            os.replace(tmp, PLAYS_FILE)
+        except OSError:
+            pass
+
+    def seen(self, p, who):
+        """Called whenever Spotify reports a song; counts it once it has played 40 s."""
+        if not p:
+            return
+        with self.lock:
+            if not self.cur or self.cur[0] != p["id"]:
+                self.cur = [p["id"], time.time(), who, False]
+            if not self.cur[3] and p["playing"] and p["pos"] >= 40:
+                self.cur[3] = True
+                song = self.d["songs"].setdefault(p["id"], {"track": p["track"], "artist": p["artist"], "n": 0})
+                song["n"] += 1
+                song["last"] = time.time()
+                self.d["log"] = (self.d["log"] + [{"id": p["id"], "track": p["track"], "artist": p["artist"],
+                                                   "who": who or "", "at": time.time()}])[-300:]
+                if len(self.d["songs"]) > 3000:          # keep the file small: drop the one-offs
+                    self.d["songs"] = {k: v for k, v in self.d["songs"].items() if v["n"] > 1}
+                self.save()
+
+    def faves(self, n=25):
+        with self.lock:
+            top = sorted(self.d["songs"].items(), key=lambda kv: (-kv[1]["n"], -kv[1].get("last", 0)))[:n]
+            return [{"uri": "spotify:track:" + k, "track": v["track"], "artist": v["artist"], "n": v["n"]} for k, v in top]
+
+    def tonight(self):
+        with self.lock:
+            since = time.time() - 8 * 3600
+            return [{"uri": "spotify:track:" + e["id"], "track": e["track"], "artist": e["artist"], "who": e["who"],
+                     "at": time.strftime("%I:%M", time.localtime(e["at"])).lstrip("0")}
+                    for e in reversed(self.d["log"]) if e["at"] > since]
+
+
+PLAYS = Plays()          # client id + refresh token (kept out of git)
 SPOTIFY_RETURN = "https://callis11.github.io/bar-ticker/spotify.html"
 SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state user-modify-playback-state"
 REQUESTS_EACH = 2        # songs one person can have waiting in the queue
@@ -4254,6 +4309,7 @@ class Spotify:
         self._req_saved = None
         self.auto_on, self.quiet_since = False, None       # sing-along started by itself / when the music stopped
         self.last_dev, self.last_music, self.filled_at = None, 0.0, 0.0   # keep-the-music-going
+        self.idle_since = None                           # when the music stopped (a request waiting starts after 15 s)
 
     def save_requests(self):
         snap = json.dumps({"requests": self.requests, "sent": self.sent, "sung": self.sung})
@@ -4451,8 +4507,21 @@ class Spotify:
         self.requests.remove(nxt)
         self.sent = dict(nxt, sent_at=time.time())
 
+    def play_now(self, req):
+        """Start a request straight away on the TV (instead of waiting in Spotify's queue)."""
+        dev = self.device() or self.last_dev
+        self.api("PUT", "/me/player/play", {"device_id": dev} if dev else None, body={"uris": [req["uri"]]})
+        if req in self.requests:
+            self.requests.remove(req)
+        self.sent = dict(req, sent_at=time.time())
+
     def skip(self):
-        self.api("POST", "/me/player/next")
+        """Skip: if someone's waiting in line and their song isn't in Spotify's queue yet, play it right now;
+        otherwise go to the next song in Spotify's queue."""
+        if not self.sent and self.requests:
+            self.play_now(self.fair(self.singer)[0])
+        else:
+            self.api("POST", "/me/player/next")
 
     def playing(self):
         """(track, artist, album, secs, position, is_playing) for what's on Spotify now, or None."""
@@ -4952,10 +5021,14 @@ def fill_loop():
     while True:
         time.sleep(10)
         try:
-            if not (SPOTIFY.cfg.get("refresh") and SPOTIFY.cfg.get("fill", True)):
-                quiet_since = None
+            if not SPOTIFY.cfg.get("refresh"):
                 continue
             p = SPOTIFY.playing()
+            if not SPOTIFY.follow:                       # (while following, the karaoke loop counts plays)
+                PLAYS.seen(p, None)
+            if not SPOTIFY.cfg.get("fill", True):
+                quiet_since = None
+                continue
             now = time.time()
             if p and p["playing"]:
                 SPOTIFY.last_music, quiet_since = now, None
@@ -5088,12 +5161,22 @@ def _spotify_loop():
         SPOTIFY.save_requests()
         if SPOTIFY.sent and time.time() - SPOTIFY.sent["sent_at"] > 20 * 60:
             SPOTIFY.sent = None                            # never came up (skipped past it?): move on
+        if p and p["playing"]:
+            SPOTIFY.idle_since = None
+        elif SPOTIFY.idle_since is None:
+            SPOTIFY.idle_since = time.time()
+        if not SPOTIFY.sent and SPOTIFY.requests and SPOTIFY.idle_since and time.time() - SPOTIFY.idle_since > 15:
+            try:                                           # nothing on: don't queue it behind silence, start it
+                SPOTIFY.play_now(SPOTIFY.fair(SPOTIFY.singer)[0])
+            except Exception as e:
+                SPOTIFY.note = ("Couldn't start the next request: " + str(e)[:60], time.time())
         if not SPOTIFY.sent and SPOTIFY.requests:
             try:
                 SPOTIFY.pump()
             except Exception as e:
                 SPOTIFY.err = str(e)[:80]
         if p:
+            PLAYS.seen(p, SPOTIFY.singer)
             KARAOKE.sync(p["pos"] + (time.time() - p["at"]), p["playing"])
         elif KARAOKE.on and KARAOKE.title:
             KARAOKE.sync(None, False)
@@ -5670,7 +5753,8 @@ def make_handler(ctl, feed):
                 SPOTIFY.peek_until = time.time() + 30
                 st = SPOTIFY.status()
                 self.send(200, {"ok": st["connected"] and st["can_queue"], "requests": st["requests"],
-                                "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH})
+                                "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH,
+                                "faves": PLAYS.faves(), "tonight": PLAYS.tonight()})
             elif path == "/api/mic":                     # mic check, for Setup → Advanced
                 info = MIC.status()
                 try:
