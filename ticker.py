@@ -4280,7 +4280,10 @@ class Spotify:
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 body = r.read()
+            try:                                           # play/pause/next/queue sometimes answer with plain text, not JSON
                 return json.loads(body) if body.strip() else {}
+            except ValueError:
+                return {}
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 raise ValueError("Nothing's playing on the bar's Spotify. Start some music first.")
