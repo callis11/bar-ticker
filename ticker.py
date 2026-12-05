@@ -3920,6 +3920,7 @@ class Karaoke:
         self.mic_wait, self.anchor = False, None        # waiting for the mic to hear the song start / it did, at this time
         self.mismatch = 0
         self.shift = 0.0                                 # this song only: how far the mic/words/tap moved it (videos)
+        self.intro = None                                # a request coming up: who, song, and when it starts
         if abs(getattr(self, "offset", 0.0)) > 5:        # Sooner/Later is for speaker delay: never more than a few s
             self.offset = 0.0
         if "MIC" in globals():
@@ -4111,7 +4112,31 @@ def note_text(d, text, f, color, cx, cy, notes=(True, True)):
         draw_note(d, x, cy, h, color)
 
 
+INTRO_SECS = 6          # a request: how long to show "NEXT UP" and count down before the song starts
+
+
+def intro_frame(it):
+    """A requested song is next: say who's singing, the song, and count them in."""
+    img = Image.new("RGB", (W, ROWS))
+    d = ImageDraw.Draw(img)
+    left = max(0, it["until"] - time.time())
+    num = str(int(math.ceil(left))) if left > 0.05 else "GO!"
+    nf = font(44)
+    nw = max(nf.getlength("GO!"), nf.getlength("8")) + 16
+    d.text((W - nw / 2 - 4, ROWS // 2 + 2), num, font=nf, fill=KARAOKE_SUNG, anchor="mm")
+    area = W - nw - 16
+    who = f"{it['who'].upper()}, YOU'RE UP!"
+    note_text(d, who, font(fit_size(who, area - 20, 24, lo=12)), KARAOKE_COLOR, 8 + area // 2, 18, (True, False))
+    song = f"{it['track']}  ·  {it['artist']}"
+    f = font(fit_size(song, area, 18, lo=10))
+    d.text((8 + area // 2, 46), song, font=f, fill=(220, 220, 220), anchor="mm")
+    return img
+
+
 def karaoke_frame():
+    it = KARAOKE.intro
+    if it and time.time() < it["until"] + 0.8:
+        return intro_frame(it)
     with KARAOKE.lock:
         k = KARAOKE
         p, lines = k.pos(), k.lines
@@ -4200,7 +4225,8 @@ try:                                                        # which version is r
                               capture_output=True, text=True, timeout=5).stdout.strip()
 except Exception:
     CODE_VER = ""
-SPOTIFY_FILE = os.path.join(HERE, "spotify.json")          # client id + refresh token (kept out of git)
+SPOTIFY_FILE = os.path.join(HERE, "spotify.json")
+REQ_FILE = os.path.join(HERE, "requests.json")          # client id + refresh token (kept out of git)
 SPOTIFY_RETURN = "https://callis11.github.io/bar-ticker/spotify.html"
 SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state user-modify-playback-state"
 REQUESTS_EACH = 2        # songs one person can have waiting in the queue
@@ -4219,7 +4245,25 @@ class Spotify:
         self.sung = {}                                   # songs each person has had tonight (for a fair order)
         self.held = None                                 # the device we paused between songs, until it plays again
         self.note = ("", 0.0)                            # a problem worth showing for a few minutes
-        self.auto_on, self.quiet_since = False, None       # sing-along started by itself / when the music stopped                              # someone has the request page open: keep "now playing" fresh             # [{who, track, artist, uri, id, at}], who's singing now
+        try:                                             # tonight's requests survive an update/restart
+            j = json.load(open(REQ_FILE))
+            if time.time() - j.get("at", 0) < 6 * 3600:
+                self.requests, self.sent, self.sung = j.get("requests", []), j.get("sent"), j.get("sung", {})
+        except (OSError, ValueError):
+            pass
+        self._req_saved = None
+        self.auto_on, self.quiet_since = False, None       # sing-along started by itself / when the music stopped
+
+    def save_requests(self):
+        snap = json.dumps({"requests": self.requests, "sent": self.sent, "sung": self.sung})
+        if snap != self._req_saved:
+            try:
+                j = json.loads(snap); j["at"] = time.time()
+                with open(REQ_FILE, "w") as fh:
+                    json.dump(j, fh)
+                self._req_saved = snap
+            except OSError:
+                pass
 
     def save(self):
         tmp = SPOTIFY_FILE + ".tmp"
@@ -4942,8 +4986,11 @@ def _spotify_loop():
             had_song, last_id = last_id is not None, p["id"]
             # a short pause between songs: the TV catches up, the mic gets a clean start, the next singer gets ready
             gap = float(SPOTIFY.cfg.get("song_gap", 4))
+            hit = SPOTIFY.sent if SPOTIFY.sent and SPOTIFY.sent["id"] == p["id"] else None
+            if hit:
+                gap = max(gap, INTRO_SECS)                 # someone's request: show who's up and count them in
             held = False
-            if gap > 0 and had_song and p["playing"] and GAME.state == "off":
+            if gap > 0 and (had_song or hit) and p["playing"] and GAME.state == "off":
                 try:
                     dev = SPOTIFY.device()
                     SPOTIFY.api("PUT", "/me/player/pause"); held = True
@@ -4951,7 +4998,6 @@ def _spotify_loop():
                     gap_end = time.time() + gap
                 except Exception:
                     held = False
-            hit = SPOTIFY.sent if SPOTIFY.sent and SPOTIFY.sent["id"] == p["id"] else None
             SPOTIFY.singer = hit["who"] if hit else None
             if hit:                                        # it's up: hand Spotify the next one so it plays right after
                 SPOTIFY.sent = None
@@ -4962,6 +5008,8 @@ def _spotify_loop():
             except Exception:
                 r = None
             KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
+            if held and hit:
+                KARAOKE.intro = {"who": hit["who"], "track": p["track"], "artist": p["artist"], "until": gap_end}
             if held:                                       # back to the top of the song, wait out the gap, then go
                 try:                                       # some players (TV apps, videos) won't jump back: that's fine
                     SPOTIFY.api("PUT", "/me/player/seek", dict({"position_ms": 0}, **({"device_id": dev} if dev else {})))
@@ -4974,8 +5022,10 @@ def _spotify_loop():
                     SPOTIFY.err = ""
                 except Exception as e:
                     SPOTIFY.note = ("Couldn't restart the song after the pause (" + str(e)[:60] + "). Press play, or set the pause to 0 s.", time.time())
+                KARAOKE.intro = None
                 KARAOKE.rearm_mic()
                 continue                                   # fresh look at Spotify before lining up the words
+        SPOTIFY.save_requests()
         if SPOTIFY.sent and time.time() - SPOTIFY.sent["sent_at"] > 20 * 60:
             SPOTIFY.sent = None                            # never came up (skipped past it?): move on
         if not SPOTIFY.sent and SPOTIFY.requests:
