@@ -60,6 +60,18 @@
   .sw button.on { background:var(--gold); color:#000; border-color:var(--gold); }
   .song { display:flex; gap:10px; align-items:center; width:100%; text-align:left; font:inherit; color:#fff; background:#0b0d12;
           border:1px solid var(--line); border-radius:12px; padding:8px; margin-top:8px; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding:10px 0 6px; margin:0 -4px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chips button { flex:none; font:inherit; font-size:15px; font-weight:700; padding:9px 12px; border-radius:999px; border:1px solid var(--line); background:#0b0d12; color:var(--dim); }
+  .chips button.on { background:var(--gold); color:#000; border-color:var(--gold); }
+  .idea { display:flex; align-items:center; gap:10px; padding:9px 2px; border-bottom:1px solid var(--line); }
+  .idea:last-child { border:0; }
+  .idea .n { width:22px; color:var(--dim); font-weight:700; text-align:right; flex:none; }
+  .idea span.t { flex:1; min-width:0; }
+  .idea b { display:block; font-size:16px; } .idea small { color:var(--dim); font-size:13px; }
+  .idea small.done { color:var(--ok); display:block; }
+  .idea button { flex:none; font:inherit; font-weight:700; font-size:15px; padding:8px 12px; border-radius:10px; border:0; background:var(--gold); color:#000; }
+  .idea button.wait { background:#262c38; color:var(--dim); }
   .song img { width:44px; height:44px; border-radius:6px; flex:none; background:#222; }
   .song b { display:block; font-size:16px; } .song small { color:var(--dim); font-size:14px; }
   .pg { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px; margin-bottom:10px; }
@@ -107,6 +119,12 @@
       <div style="display:flex;gap:8px;margin-top:8px"><input id="sgQ" placeholder="Song or artist" enterkeyhint="search" style="font-size:18px;text-align:left"><button class="go" id="sgFind" style="width:auto;margin:0;padding:0 18px">Find</button></div>
       <div id="sgRes"></div>
       <p class="dim center" id="sgMsg" style="margin:10px 0 0"></p>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="cat">Need an idea?</div>
+      <div class="chips" id="sgTabs"></div>
+      <p class="dim" id="sgTabNote" style="margin:4px 0 6px;font-size:14px"></p>
+      <div id="sgIdeas"></div>
     </div>
     <div class="card" style="margin-top:12px"><div class="cat">Up next</div><div id="sgLine"></div>
       <p style="margin:10px 0 0" class="center"><a class="change" href="#" id="sgChg">Change name</a></p></div>
@@ -178,12 +196,17 @@
     }
     if (u.startsWith("/api/songs")) {
       const q = u.includes("?q=") ? decodeURIComponent(u.split("?q=")[1]).toLowerCase() : null;
+      if (q != null && !SONGS.some(s => s.toLowerCase().includes(q)) && q.length >= 3)
+        return json({results: [{uri: "spotify:track:demoq", id: "dq", track: decodeURIComponent(u.split("?q=")[1]).replace(/\+/g, " "), artist: "", secs: 210, art: ""}]});
       if (q != null) return json({results: SONGS.filter(s => s.toLowerCase().includes(q) || q.length < 3).concat(SONGS).slice(0, 6).map((s, i) => {
         const [track, artist] = s.split(" · "); return {uri: "spotify:track:demo" + i, id: "d" + i, track, artist, secs: 200 + i * 7, art: ""}; })});
       if (body && body.uri) {
         if (K.requests.filter(r => r.who.toLowerCase() === String(body.who).toLowerCase()).length >= 2) return json({error: "You've got 2 songs waiting. Sing those first!"});
         K.requests.push({who: body.who, track: body.track, artist: body.artist}); return json({ok: true, requests: K.requests}); }
-      return json({ok: true, requests: K.requests, now: {track: "Sweet Caroline", artist: "Neil Diamond", playing: true}, singer: "Mike", each: 2});
+      return json({ok: true, requests: K.requests, now: {track: "Sweet Caroline", artist: "Neil Diamond", playing: true}, singer: "Mike", each: 2,
+        faves: [{uri: "spotify:track:f1", track: "Friends in Low Places", artist: "Garth Brooks", n: 9}, {uri: "spotify:track:f2", track: "Tennessee Whiskey", artist: "Chris Stapleton", n: 7},
+                {uri: "spotify:track:f3", track: "Ain't No Love In Oklahoma", artist: "Luke Combs", n: 5}, {uri: "spotify:track:f4", track: "happier", artist: "Olivia Rodrigo", n: 3}],
+        tonight: [{uri: "spotify:track:t1", track: "Sweet Caroline", artist: "Neil Diamond", who: "Mike", at: "8:12"}, {uri: "spotify:track:t2", track: "Tennessee Whiskey", artist: "Chris Stapleton", who: "", at: "7:58"}]});
     }
     if (u.startsWith("/api/pickem")) {
       const name = decodeURIComponent((u.split("name=")[1] || "")).toLowerCase();
@@ -335,6 +358,7 @@ function singPaint() {
   $("#sgLine").innerHTML = line.length ? line.map((r, i) =>
     `<div class="row ${r.who.toLowerCase() === name.toLowerCase() ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}</span><span>${esc(r.who)}</span></div>`).join("")
     : '<p class="dim" style="margin:8px 0 0">Nobody in line. You could be first.</p>';
+  if (typeof ideasPaint === "function") ideasPaint();
 }
 async function singPoll() {
   if (view !== "sing") return;
@@ -366,6 +390,110 @@ async function singFind() {
 }
 $("#sgFind").onclick = singFind;
 $("#sgQ").onkeydown = e => { if (e.key === "Enter") singFind(); };
+// ---- Song ideas: lists to pick from (tap Sing and it goes in line) ----
+const IDEAS = {
+  top: {label: "🔥 Top 10", note: "Most-sung karaoke songs in the US this year (Singa, 2026)", songs: [
+    ["Sweet Caroline", "Neil Diamond"], ["Lose Control", "Teddy Swims"], ["Tennessee Whiskey", "Chris Stapleton"],
+    ["Creep", "Radiohead"], ["Take On Me", "a-ha"], ["Pink Pony Club", "Chappell Roan"], ["Before He Cheats", "Carrie Underwood"],
+    ["Golden", "HUNTR/X"], ["Take Me Home, Country Roads", "John Denver"], ["I Want It That Way", "Backstreet Boys"]]},
+  faves: {label: "🏠 Basement faves", note: "Played the most down here"},
+  tonight: {label: "🌙 Sung tonight", note: "Already played tonight, newest first"},
+  country: {label: "🤠 Country", note: "Country songs everyone knows", songs: [
+    ["Friends in Low Places", "Garth Brooks"], ["Tennessee Whiskey", "Chris Stapleton"], ["Before He Cheats", "Carrie Underwood"],
+    ["Neon Moon", "Brooks & Dunn"], ["Wagon Wheel", "Darius Rucker"], ["Man! I Feel Like A Woman!", "Shania Twain"],
+    ["Jolene", "Dolly Parton"], ["Fast Car", "Luke Combs"], ["Chicken Fried", "Zac Brown Band"], ["Strawberry Wine", "Deana Carter"],
+    ["Fancy Like", "Walker Hayes"], ["Ain't No Love In Oklahoma", "Luke Combs"], ["Boot Scootin' Boogie", "Brooks & Dunn"],
+    ["Gunpowder & Lead", "Miranda Lambert"], ["Whiskey Glasses", "Morgan Wallen"]]},
+  duets: {label: "👯 Duets", note: "Grab a partner", songs: [
+    ["Picture", "Kid Rock, Sheryl Crow"], ["Islands in the Stream", "Kenny Rogers, Dolly Parton"], ["Shallow", "Lady Gaga, Bradley Cooper"],
+    ["Don't Go Breaking My Heart", "Elton John, Kiki Dee"], ["You're The One That I Want", "John Travolta, Olivia Newton-John"],
+    ["Summer Nights", "John Travolta, Olivia Newton-John"], ["Leather and Lace", "Stevie Nicks, Don Henley"],
+    ["Ain't No Mountain High Enough", "Marvin Gaye, Tammi Terrell"], ["Jackson", "Johnny Cash, June Carter Cash"],
+    ["Don't You Want Me", "The Human League"], ["I Got You Babe", "Sonny & Cher"], ["Endless Love", "Diana Ross, Lionel Richie"]]},
+  room: {label: "🙌 Everyone sings", note: "The whole room will join in", songs: [
+    ["Bohemian Rhapsody", "Queen"], ["Don't Stop Believin'", "Journey"], ["Livin' On A Prayer", "Bon Jovi"],
+    ["Mr. Brightside", "The Killers"], ["Piano Man", "Billy Joel"], ["Wonderwall", "Oasis"], ["Africa", "Toto"],
+    ["Love Shack", "The B-52's"], ["Wannabe", "Spice Girls"], ["All Star", "Smash Mouth"], ["Shout", "The Isley Brothers"],
+    ["Friends in Low Places", "Garth Brooks"], ["Sweet Caroline", "Neil Diamond"], ["Hey Jude", "The Beatles"]]},
+  xmas: {label: "🎄 Christmas", note: "'Tis the season", songs: [
+    ["All I Want for Christmas Is You", "Mariah Carey"], ["Last Christmas", "Wham!"], ["Jingle Bell Rock", "Bobby Helms"],
+    ["Rockin' Around The Christmas Tree", "Brenda Lee"], ["Feliz Navidad", "José Feliciano"], ["Santa Tell Me", "Ariana Grande"],
+    ["Baby, It's Cold Outside", "Michael Bublé, Idina Menzel"], ["It's Beginning to Look a Lot Like Christmas", "Michael Bublé"],
+    ["A Holly Jolly Christmas", "Burl Ives"], ["Run Rudolph Run", "Chuck Berry"], ["Underneath the Tree", "Kelly Clarkson"],
+    ["Christmas (Baby Please Come Home)", "Darlene Love"]]},
+  decades: {label: "📼 90s & 2000s", note: "Throwbacks", songs: [
+    ["No Scrubs", "TLC"], ["...Baby One More Time", "Britney Spears"], ["Bye Bye Bye", "NSYNC"], ["Hey Ya!", "OutKast"],
+    ["Since U Been Gone", "Kelly Clarkson"], ["Torn", "Natalie Imbruglia"], ["Semi-Charmed Life", "Third Eye Blind"],
+    ["Gangsta's Paradise", "Coolio"], ["Sk8er Boi", "Avril Lavigne"], ["Hips Don't Lie", "Shakira"], ["Umbrella", "Rihanna"],
+    ["Livin' la Vida Loca", "Ricky Martin"], ["Wannabe", "Spice Girls"], ["Mr. Brightside", "The Killers"]]},
+  easy: {label: "😌 Easy first song", note: "Easy to sing, short notes, everyone knows them", songs: [
+    ["Sweet Caroline", "Neil Diamond"], ["Take Me Home, Country Roads", "John Denver"], ["Margaritaville", "Jimmy Buffett"],
+    ["Brown Eyed Girl", "Van Morrison"], ["Achy Breaky Heart", "Billy Ray Cyrus"], ["Ring of Fire", "Johnny Cash"],
+    ["Twist And Shout", "The Beatles"], ["I Love Rock 'N Roll", "Joan Jett & the Blackhearts"], ["Stand By Me", "Ben E. King"],
+    ["These Boots Are Made for Walkin'", "Nancy Sinatra"], ["Should I Stay or Should I Go", "The Clash"], ["Mamma Mia", "ABBA"]]},
+  random: {label: "🎲 Surprise me", note: "Five random picks. Tap again for more"},
+};
+let ideaTab = "top", ideaRandom = [], ideaBusy = false;
+try { ideaTab = localStorage.getItem("idea_tab") || "top"; } catch (e) {}
+const norm = s => (s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]| - .*$/g, "").replace(/[^a-z0-9]/g, "");
+function ideaList() {
+  if (ideaTab === "faves") return (SG.faves || []).map(s => ({track: s.track, artist: s.artist, uri: s.uri, sub: `played ${s.n}×`}));
+  if (ideaTab === "tonight") return (SG.tonight || []).map(s => ({track: s.track, artist: s.artist, uri: s.uri, sub: (s.who ? s.who + " · " : "") + s.at}));
+  if (ideaTab === "random") {
+    if (!ideaRandom.length) {
+      const all = [].concat(...Object.values(IDEAS).filter(l => l.songs).map(l => l.songs));
+      const seen = new Set(); const pool = all.filter(([t, a]) => !seen.has(t) && seen.add(t));
+      for (let i = 0; i < 5 && pool.length; i++) ideaRandom.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    return ideaRandom.map(([track, artist]) => ({track, artist}));
+  }
+  return (IDEAS[ideaTab].songs || []).map(([track, artist]) => ({track, artist}));
+}
+function ideasPaint() {
+  if (!SG) return;
+  if (ideaBusy) return;                                   // looking a song up: don't redraw under their finger
+  if (!$("#sgTabs").children.length)
+    $("#sgTabs").innerHTML = Object.entries(IDEAS).map(([k, l]) => `<button data-k="${k}">${l.label}</button>`).join("");
+  $("#sgTabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === ideaTab));
+  $("#sgTabNote").textContent = IDEAS[ideaTab].note;
+  const sung = new Set((SG.tonight || []).map(s => norm(s.track)));
+  const waiting = new Set((SG.requests || []).map(r => norm(r.track)));
+  const L = ideaList();
+  const empty = ideaTab === "faves" ? "Nothing yet. Songs played down here show up after a night or two."
+    : ideaTab === "tonight" ? "Nothing played yet tonight." : "Nothing here.";
+  $("#sgIdeas").innerHTML = L.length ? L.map((s, i) => {
+    const w = waiting.has(norm(s.track)), done = ideaTab !== "tonight" && sung.has(norm(s.track));
+    return `<div class="idea"><span class="n">${i + 1}</span><span class="t"><b>${esc(s.track)}</b><small>${esc(s.artist)}${s.sub ? " · " + esc(s.sub) : ""}</small>${done ? '<small class="done">✓ sung tonight</small>' : ""}</span>
+      <button data-i="${i}" class="${w ? "wait" : ""}" ${w ? "disabled" : ""}>${w ? "In line" : "🎤 Sing"}</button></div>`;
+  }).join("") : `<p class="dim" style="margin:8px 0 0">${empty}</p>`;
+  $("#sgIdeas").onclick = async e => {
+    const b = e.target.closest("button[data-i]"); if (!b || b.disabled) return;
+    const s = L[+b.dataset.i];
+    let pick = s.uri ? s : null;
+    ideaBusy = true;
+    if (!pick) {
+      b.textContent = "…";
+      try {
+        const r = await (await fetch("/api/songs?q=" + encodeURIComponent(`${s.track} ${s.artist.split(",")[0]}`))).json();
+        pick = (r.results || []).find(x => norm(x.track) === norm(s.track)) || (r.results || [])[0];
+      } catch (err) {}
+      b.textContent = "🎤 Sing";
+      if (!pick) { ideaBusy = false; $("#sgMsg").textContent = "Couldn't find that one on Spotify. Try searching above."; return; }
+    }
+    const ok = confirm(`Sing "${pick.track}" by ${pick.artist}?`);
+    ideaBusy = false;
+    if (!ok) return;
+    const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({who: name, uri: pick.uri, track: pick.track, artist: pick.artist})})).json();
+    if (a.error) { alert(a.error); return; }
+    if (navigator.vibrate) navigator.vibrate(20);
+    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> The words show on the ticker when your song comes on.`;
+    singPoll();
+  };
+}
+$("#sgTabs").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.k === "random") ideaRandom = [];
+  ideaTab = b.dataset.k; try { localStorage.setItem("idea_tab", ideaTab); } catch (e) {} ideasPaint(); };
 // ---- Pick'em: pick tonight's winners, a point for each one you get right ----
 let PK = null;
 function pickPaint() {
