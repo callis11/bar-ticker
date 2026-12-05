@@ -4253,6 +4253,7 @@ class Spotify:
             pass
         self._req_saved = None
         self.auto_on, self.quiet_since = False, None       # sing-along started by itself / when the music stopped
+        self.last_dev, self.last_music, self.filled_at = None, 0.0, 0.0   # keep-the-music-going
 
     def save_requests(self):
         snap = json.dumps({"requests": self.requests, "sent": self.sent, "sung": self.sung})
@@ -4274,7 +4275,7 @@ class Spotify:
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
                 "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.line()], "singer": self.singer,
-                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", ["country", "90s", "2000s"]), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -4341,12 +4342,39 @@ class Spotify:
             raise ValueError(f"Spotify error {e.code}")
 
     def device(self):
-        """The id of the speaker/TV Spotify is playing on, or None."""
+        """The id of the speaker/TV Spotify is playing on, or None. Remembers it for keeping the music going."""
         try:
             j = self.api("GET", "/me/player")
-            return ((j or {}).get("device") or {}).get("id")
+            dev = ((j or {}).get("device") or {}).get("id")
+            if dev:
+                self.last_dev = dev
+            return dev
         except Exception:
             return None
+
+    FILL = {"country": ["genre:country"],
+            "90s": ["year:1990-1999", "genre:pop year:1990-1999", "genre:rock year:1990-1999", "genre:hip-hop year:1990-1999"],
+            "2000s": ["year:2000-2009", "genre:pop year:2000-2009", "genre:rock year:2000-2009", "genre:hip-hop year:2000-2009"]}
+
+    def fill(self):
+        """Nothing playing and nobody's asked for anything: start a handful of random songs."""
+        kinds = [k for k in self.cfg.get("fill_kinds", ["country", "90s", "2000s"]) if k in self.FILL] or ["country"]
+        uris = []
+        for _ in range(4):
+            q = random.choice(self.FILL[random.choice(kinds)])
+            j = self.api("GET", "/search", {"q": q, "type": "track", "limit": 10, "offset": random.randint(0, 400)})
+            for t in (j.get("tracks") or {}).get("items", []):
+                if t.get("uri") and not (self.cfg.get("clean") and t.get("explicit")) and t["uri"] not in uris:
+                    uris.append(t["uri"])
+        random.shuffle(uris)
+        if not uris:
+            raise ValueError("couldn't find songs")
+        dev = self.last_dev
+        if not dev:
+            ds = self.api("GET", "/me/player/devices").get("devices", [])
+            dev = next((d["id"] for d in ds if d.get("is_active")), ds[0]["id"] if ds else None)
+        self.api("PUT", "/me/player/play", {"device_id": dev} if dev else None, body={"uris": uris[:20]})
+        self.filled_at = time.time()
 
     def resume(self, dev=None):
         """Start the music again after the pause between songs. Some TVs drop off as 'active' while paused,
@@ -4914,6 +4942,36 @@ def lrclib_match(track, artist, album, secs):
     return rows[0] if rows else None
 
 
+FILL_QUIET = 60          # seconds of no music (and no requests) before it starts random songs
+FILL_WINDOW = 2 * 3600   # ...only if music was on within the last 2 hours (so it never starts by itself at 3 am)
+
+
+def fill_loop():
+    """Keep the music going: if the bar goes quiet for a minute with nothing requested, play random songs."""
+    quiet_since = None
+    while True:
+        time.sleep(10)
+        try:
+            if not (SPOTIFY.cfg.get("refresh") and SPOTIFY.cfg.get("fill", True)):
+                quiet_since = None
+                continue
+            p = SPOTIFY.playing()
+            now = time.time()
+            if p and p["playing"]:
+                SPOTIFY.last_music, quiet_since = now, None
+                continue
+            if now - SPOTIFY.last_music > FILL_WINDOW or SPOTIFY.requests or SPOTIFY.sent or SPOTIFY.held or GAME.state != "off":
+                quiet_since = None
+                continue
+            quiet_since = quiet_since or now
+            if now - quiet_since >= FILL_QUIET and now - SPOTIFY.filled_at > FILL_QUIET:
+                SPOTIFY.fill()
+                SPOTIFY.last_music, quiet_since = now, None
+        except Exception as e:
+            SPOTIFY.note = ("Keep the music going: " + str(e)[:60], time.time())
+            time.sleep(50)
+
+
 def spotify_loop():
     """Runs the follow loop forever: if anything in it ever goes wrong, note it, make sure a song we paused
     gets started again, and carry on (before, one error stopped it for good, leaving the song paused)."""
@@ -4990,6 +5048,8 @@ def _spotify_loop():
             if hit:
                 gap = max(gap, INTRO_SECS)                 # someone's request: show who's up and count them in
             held = False
+            if not SPOTIFY.last_dev:
+                SPOTIFY.device()
             if gap > 0 and (had_song or hit) and p["playing"] and GAME.state == "off":
                 try:
                     dev = SPOTIFY.device()
@@ -5826,6 +5886,13 @@ def make_handler(ctl, feed):
                             SPOTIFY.now["playing"] = cmd != "pause"
                         SPOTIFY.peek_until = time.time() + 30          # refresh "now playing" right away
                         return self.send(200, KARAOKE.view())
+                    if j.get("action") == "fill":
+                        if "on" in j:
+                            SPOTIFY.cfg["fill"] = bool(j["on"])
+                        if "kinds" in j:
+                            SPOTIFY.cfg["fill_kinds"] = [k for k in j["kinds"] if k in Spotify.FILL]
+                        SPOTIFY.save()
+                        return self.send(200, KARAOKE.view())
                     if j.get("action") == "song_gap":
                         SPOTIFY.cfg["song_gap"] = max(0.0, min(10.0, float(j.get("secs", 4)))); SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
@@ -6579,6 +6646,7 @@ if __name__ == "__main__":
         else:
             threading.Thread(target=watch_alerts_file, args=(ctl,), daemon=True).start()
             threading.Thread(target=spotify_loop, daemon=True).start()
+            threading.Thread(target=fill_loop, daemon=True).start()
             threading.Thread(target=tune_loop, daemon=True).start()
             threading.Thread(target=MIC.run, daemon=True).start()
             threading.Thread(target=mic_align_loop, daemon=True).start()
