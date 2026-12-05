@@ -4509,9 +4509,21 @@ class Spotify:
         self.requests.remove(nxt)
         self.sent = dict(nxt, sent_at=time.time())
 
+    def any_device(self):
+        """The TV even when Spotify has dropped it as 'active' (paused a while): playing, remembered, or listed."""
+        dev = self.device() or self.last_dev
+        if not dev:
+            try:
+                ds = self.api("GET", "/me/player/devices").get("devices", [])
+                dev = next((d["id"] for d in ds if d.get("is_active")), ds[0]["id"] if ds else None)
+                self.last_dev = dev or self.last_dev
+            except Exception:
+                dev = None
+        return dev
+
     def play_now(self, req):
         """Start a request straight away on the TV (instead of waiting in Spotify's queue)."""
-        dev = self.device() or self.last_dev
+        dev = self.any_device()
         self.api("PUT", "/me/player/play", {"device_id": dev} if dev else None, body={"uris": [req["uri"]]})
         if req in self.requests:
             self.requests.remove(req)
@@ -4520,10 +4532,11 @@ class Spotify:
     def skip(self):
         """Skip: if someone's waiting in line and their song isn't in Spotify's queue yet, play it right now;
         otherwise go to the next song in Spotify's queue."""
-        if not self.sent and self.requests:
+        if self.requests:
             self.play_now(self.fair(self.singer)[0])
         else:
-            self.api("POST", "/me/player/next")
+            dev = self.any_device()
+            self.api("POST", "/me/player/next", {"device_id": dev} if dev else None)
 
     def playing(self):
         """(track, artist, album, secs, position, is_playing) for what's on Spotify now, or None."""
@@ -5167,16 +5180,16 @@ def _spotify_loop():
             SPOTIFY.idle_since = None
         elif SPOTIFY.idle_since is None:
             SPOTIFY.idle_since = time.time()
-        if not SPOTIFY.sent and SPOTIFY.requests and SPOTIFY.idle_since and time.time() - SPOTIFY.idle_since > 15:
+        if SPOTIFY.requests and SPOTIFY.idle_since and time.time() - SPOTIFY.idle_since > 15:
             try:                                           # nothing on: don't queue it behind silence, start it
                 SPOTIFY.play_now(SPOTIFY.fair(SPOTIFY.singer)[0])
             except Exception as e:
                 SPOTIFY.note = ("Couldn't start the next request: " + str(e)[:60], time.time())
-        if not SPOTIFY.sent and SPOTIFY.requests:
-            try:
-                SPOTIFY.pump()
+        if SPOTIFY.requests and p and p["playing"] and p["secs"] and p["secs"] - (p["pos"] + time.time() - p["at"]) < 3:
+            try:                                           # song's ending and someone's waiting: their song is next
+                SPOTIFY.play_now(SPOTIFY.fair(SPOTIFY.singer)[0])
             except Exception as e:
-                SPOTIFY.err = str(e)[:80]
+                SPOTIFY.note = ("Couldn't start the next request: " + str(e)[:60], time.time())
         if p:
             PLAYS.seen(p, SPOTIFY.singer)
             KARAOKE.sync(p["pos"] + (time.time() - p["at"]), p["playing"])
@@ -5965,7 +5978,11 @@ def make_handler(ctl, feed):
                         if not call:
                             return self.send(400, {"error": "Unknown button"})
                         try:
-                            SPOTIFY.api(*call)
+                            if cmd == "next":
+                                SPOTIFY.skip()
+                            else:
+                                dev = SPOTIFY.any_device()
+                                SPOTIFY.api(*call, params={"device_id": dev} if dev else None)
                         except ValueError as e:
                             return self.send(400, {"error": str(e)})
                         if SPOTIFY.now:
