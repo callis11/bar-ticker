@@ -4275,6 +4275,13 @@ class Plays:
             top = sorted(self.d["songs"].items(), key=lambda kv: (-kv[1]["n"], -kv[1].get("last", 0)))[:n]
             return [{"uri": "spotify:track:" + k, "track": v["track"], "artist": v["artist"], "n": v["n"], "sung": v.get("sung", 0)} for k, v in top]
 
+    def asked(self, n=25):
+        """Songs guests have requested the most."""
+        with self.lock:
+            top = sorted(((k, v) for k, v in self.d["songs"].items() if v.get("sung")),
+                         key=lambda kv: (-kv[1]["sung"], -kv[1].get("last", 0)))[:n]
+            return [{"uri": "spotify:track:" + k, "track": v["track"], "artist": v["artist"], "n": v["sung"]} for k, v in top]
+
     def tonight(self):
         with self.lock:
             since = time.time() - 8 * 3600
@@ -4311,7 +4318,8 @@ class Spotify:
         self._req_saved = None
         self.auto_on, self.quiet_since = False, None       # sing-along started by itself / when the music stopped
         self.last_dev, self.last_music, self.filled_at = None, 0.0, 0.0   # keep-the-music-going
-        self.idle_since = None                           # when the music stopped (a request waiting starts after 15 s)
+        self.idle_since = None
+        self._genre_cache = {}                           # when the music stopped (a request waiting starts after 15 s)
 
     def save_requests(self):
         snap = json.dumps({"requests": self.requests, "sent": self.sent, "sung": self.sung})
@@ -4333,7 +4341,7 @@ class Spotify:
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
                 "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.line()], "singer": self.singer,
-                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "mode": self.cfg.get("mode", "karaoke"), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", ["country", "90s", "2000s"]), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "mode": self.cfg.get("mode", "karaoke"), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -4410,20 +4418,31 @@ class Spotify:
         except Exception:
             return None
 
-    FILL = {"country": ["genre:country"],
-            "90s": ["year:1990-1999", "genre:pop year:1990-1999", "genre:rock year:1990-1999", "genre:hip-hop year:1990-1999"],
+    FILL = {"newcountry": ["genre:country year:2022-2026", "genre:country year:2019-2026"],
+            "country": ["genre:country", "genre:country year:2000-2018"],
+            "oldcountry": ["genre:country year:1970-1999", "genre:classic-country"],
+            "90s": ["year:1990-1999", "genre:pop year:1990-1999", "genre:rock year:1990-1999", "genre:r-n-b year:1990-1999"],
+            "grunge": ["genre:grunge", "genre:grunge year:1990-1999", "genre:alt-rock year:1990-1999"],
+            "rap": ["genre:hip-hop", "genre:hip-hop year:1995-2015", "genre:rap"],
             "2000s": ["year:2000-2009", "genre:pop year:2000-2009", "genre:rock year:2000-2009", "genre:hip-hop year:2000-2009"]}
+    FILL_DEFAULT = ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"]
+    NO_SWEARING = {"rap"}                                    # these skip explicit songs even when Clean words is off
 
     def fill(self):
         """Nothing playing and nobody's asked for anything: start a handful of random songs."""
-        kinds = [k for k in self.cfg.get("fill_kinds", ["country", "90s", "2000s"]) if k in self.FILL] or ["country"]
+        kinds = [k for k in self.cfg.get("fill_kinds", self.FILL_DEFAULT) if k in self.FILL] or ["country"]
+        per = max(3, 24 // len(kinds))                          # an even mix of every style picked
         uris = []
-        for _ in range(4):
-            q = random.choice(self.FILL[random.choice(kinds)])
-            j = self.api("GET", "/search", {"q": q, "type": "track", "limit": 10, "offset": random.randint(0, 400)})
-            for t in (j.get("tracks") or {}).get("items", []):
-                if t.get("uri") and not (self.cfg.get("clean") and t.get("explicit")) and t["uri"] not in uris:
-                    uris.append(t["uri"])
+        for k in kinds:
+            got = []
+            for q in random.sample(self.FILL[k], min(2, len(self.FILL[k]))):
+                j = self.api("GET", "/search", {"q": q, "type": "track", "limit": 10, "offset": random.randint(0, 200)})
+                for t in (j.get("tracks") or {}).get("items", []):
+                    no_swear = self.cfg.get("clean") or k in self.NO_SWEARING
+                    if t.get("uri") and not (no_swear and t.get("explicit")) and t["uri"] not in uris and t["uri"] not in got:
+                        got.append(t["uri"])
+            random.shuffle(got)
+            uris += got[:per]
         random.shuffle(uris)
         if not uris:
             raise ValueError("couldn't find songs")
@@ -4431,7 +4450,7 @@ class Spotify:
         if not dev:
             ds = self.api("GET", "/me/player/devices").get("devices", [])
             dev = next((d["id"] for d in ds if d.get("is_active")), ds[0]["id"] if ds else None)
-        self.api("PUT", "/me/player/play", {"device_id": dev} if dev else None, body={"uris": uris[:20]})
+        self.api("PUT", "/me/player/play", {"device_id": dev} if dev else None, body={"uris": uris[:30]})
         self.filled_at = time.time()
 
     def resume(self, dev=None):
@@ -4457,10 +4476,31 @@ class Spotify:
                 last = e
         raise ValueError(str(last or "it stayed paused"))
 
-    def search(self, q):
-        j = self.api("GET", "/search", {"q": q, "type": "track", "limit": 10})
+    GENRES = {"country": "genre:country", "newcountry": "genre:country year:2022-2026", "rock": "genre:rock",
+              "pop": "genre:pop year:2020-2026", "hiphop": "genre:hip-hop", "90s": "year:1990-1999", "2000s": "year:2000-2009",
+              "80s": "year:1980-1989", "classic": "genre:classic-rock", "party": "genre:party"}
+
+    def genre(self, key):
+        """About 20 well-known songs in a style, from Spotify search (kept 15 minutes)."""
+        q = self.GENRES.get(key)
+        if not q:
+            raise ValueError("Unknown style")
+        hit = self._genre_cache.get(key)
+        if hit and time.time() - hit[0] < 900:
+            return hit[1]
+        out, seen = [], set()
+        for off in (0, 10):
+            for r in self.search(q, offset=off):
+                k = (r["track"].lower(), r["artist"].split(",")[0].lower())
+                if k not in seen and not (self.cfg.get("clean") and r.get("explicit")):
+                    seen.add(k); out.append(r)
+        self._genre_cache[key] = (time.time(), out)
+        return out
+
+    def search(self, q, offset=0):
+        j = self.api("GET", "/search", {"q": q, "type": "track", "limit": 10, "offset": offset})
         return [{"uri": t["uri"], "id": t["id"], "track": t["name"], "artist": ", ".join(a["name"] for a in t.get("artists", [])),
-                 "secs": int(t.get("duration_ms", 0) / 1000),
+                 "secs": int(t.get("duration_ms", 0) / 1000), "explicit": bool(t.get("explicit")),
                  "art": ((t.get("album") or {}).get("images") or [{}])[-1].get("url", "")}
                 for t in (j.get("tracks") or {}).get("items", [])]
 
@@ -4472,7 +4512,7 @@ class Spotify:
             raise ValueError("Pick a song from the list")
         waiting = self.line()
         if len([r for r in waiting if r["who"].lower() == who.lower()]) >= REQUESTS_EACH:
-            raise ValueError(f"You've got {REQUESTS_EACH} songs waiting. Sing those first!")
+            raise ValueError(f"You've got {REQUESTS_EACH} songs waiting. " + ("Wait for those to play first!" if self.jukebox() else "Sing those first!"))
         if any(r["uri"] == uri for r in waiting):
             raise ValueError("That one's already in line")
         if not self.sent and not self.now and not self.requests:
@@ -5121,16 +5161,16 @@ def _spotify_loop():
             continue
         if not SPOTIFY.follow:
             last_id = None
-            if time.time() < SPOTIFY.peek_until or PARTY.get("nowplaying"):   # request page / crawl's "Now playing"
+            if time.time() < SPOTIFY.peek_until or PARTY.get("nowplaying") or SPOTIFY.jukebox():   # request page / crawl's "Now playing"
                 try:
                     p = SPOTIFY.playing()
                     SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
-                    key = (SPOTIFY.now or {}).get("track"), (SPOTIFY.now or {}).get("playing")
+                    key = (SPOTIFY.now or {}).get("track"), (SPOTIFY.now or {}).get("playing"), SPOTIFY.singer
                     if key != NOWPLAY["last"]:
                         NOWPLAY["last"], NOWPLAY["dirty"] = key, True
                 except Exception:
                     pass
-                time.sleep(5 if PARTY.get("nowplaying") and time.time() >= SPOTIFY.peek_until else 3)
+                time.sleep(5 if (PARTY.get("nowplaying") or SPOTIFY.jukebox()) and time.time() >= SPOTIFY.peek_until else 3)
             else:
                 time.sleep(1)
             continue
@@ -5535,12 +5575,13 @@ NOWPLAY = {"last": None}
 
 
 def nowplaying_segments():
-    if not PARTY.get("nowplaying") or KARAOKE.on:
+    if not (PARTY.get("nowplaying") or SPOTIFY.jukebox()) or KARAOKE.on:   # jukebox: always show what's on
         return []
     n = SPOTIFY.now
     if not n or not n.get("playing"):
         return []
-    return [(f"   NOW PLAYING:  {n['track']}  ·  {n['artist']}   ", (30, 215, 96)), DOT]
+    who = f"  ·  {SPOTIFY.singer.upper()}'S PICK" if SPOTIFY.singer and SPOTIFY.jukebox() else ""
+    return [(f"   NOW PLAYING:  {n['track']}  ·  {n['artist']}{who}   ", (30, 215, 96)), DOT]
 
 
 def standings_frame(data):
@@ -5784,6 +5825,11 @@ def make_handler(ctl, feed):
                 self.send(200, {"games": games, "board": board})
             elif path == "/api/songs":                   # song requests: search Spotify / see the line
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
+                if q.get("genre"):
+                    try:
+                        return self.send(200, {"results": SPOTIFY.genre(q["genre"])})
+                    except Exception as e:
+                        return self.send(400, {"error": str(e)})
                 if q.get("q"):
                     try:
                         return self.send(200, {"results": SPOTIFY.search(urllib.parse.unquote_plus(q["q"]))})
@@ -5793,7 +5839,7 @@ def make_handler(ctl, feed):
                 st = SPOTIFY.status()
                 self.send(200, {"ok": st["connected"] and st["can_queue"], "requests": st["requests"],
                                 "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH, "mode": st["mode"],
-                                "faves": PLAYS.faves(), "tonight": PLAYS.tonight()})
+                                "faves": PLAYS.faves(), "tonight": PLAYS.tonight(), "asked": PLAYS.asked()})
             elif path == "/api/mic":                     # mic check, for Setup → Advanced
                 info = MIC.status()
                 try:

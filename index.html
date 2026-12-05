@@ -289,6 +289,10 @@
   .progress { height:4px; background:#1d222b; border-radius:2px; overflow:hidden; margin:8px 0 0; }
   .progress i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
   body.juke .karaOnly { display:none !important; }
+  .fillKinds { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin:4px 0 6px; }
+  .fillKinds button { font:inherit; font-size:14px; font-weight:700; padding:10px 6px; border-radius:10px; border:1px solid var(--line, #2a2f3a); background:#0b0d12; color:#9aa3b5; }
+  .fillKinds button small { font-weight:500; opacity:.8; }
+  .fillKinds button.on { background:#1db954; color:#000; border-color:#1db954; }
 </style>
 </head>
 <body>
@@ -597,9 +601,9 @@
         <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:3px"><span id="spProgT"></span><span id="spProgW"></span><span id="spProgD"></span></div></div>
       <div class="player" id="spPlayer"><button data-c="prev" aria-label="Previous">⏮</button><button data-c="toggle" id="spPP" aria-label="Play or pause">⏸</button><button data-c="next" aria-label="Next">⏭</button></div>
       <div class="switch karaOnly" style="margin-top:10px"><span>✨ Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto" class="karaOnly"></div>
-      <div class="switch"><span>🎶 Show what's playing in the crawl <small class="dim">(NOW PLAYING: song · artist)</small></span><input type="checkbox" id="spNowPlay"></div>
+      <div class="switch karaOnly"><span>🎶 Show what's playing in the crawl <small class="dim">(NOW PLAYING: song · artist)</small></span><input type="checkbox" id="spNowPlay"></div>
       <div class="switch"><span>🎲 Keep the music going <small class="dim">(nothing playing and no requests for 1 minute: random songs start)</small></span><input type="checkbox" id="spFill"></div>
-      <div class="seg" id="spFillKinds" style="margin-top:4px"><span class="segLabel">Play</span><button data-k="country">🤠 Country</button><button data-k="90s">📼 90s</button><button data-k="2000s">💿 2000s</button></div>
+      <div class="fillKinds" id="spFillKinds"><button data-k="newcountry">🆕 Today's country</button><button data-k="country">🤠 Country hits</button><button data-k="oldcountry">🎻 Old country</button><button data-k="90s">📼 90s</button><button data-k="grunge">🎸 90s grunge</button><button data-k="rap">🎤 Rap <small>(no explicit)</small></button><button data-k="2000s">💿 2000s</button></div>
       <div class="switch"><span>🧼 Clean words <small class="dim">(swear words and slurs show as f***)</small></span><input type="checkbox" id="spClean"></div>
       <p class="hint" id="spReconnect" hidden style="color:#ffbe00;margin:8px 0 0">To let guests request songs, reconnect Spotify once (open Spotify settings below and tap Connect again).</p>
       <div id="spReqBox" style="margin-top:12px">
@@ -897,7 +901,7 @@
     const L = kline();
     return {on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
             line: K.on ? L.cur : "", next_line: K.on ? L.next : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
-            spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "karaoke", song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["country", "90s", "2000s"], auto: K.auto, clean: K.clean, error: "", seen: "",
+            spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "karaoke", song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"], auto: K.auto, clean: K.clean, error: "", seen: "",
                       now: {track: "Demo Song", artist: "The House Band", playing: !K.paused}, requests: K.requests, singer: K.singer,
                       client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"},
             mic: {ok: true, words: {state: "ready", heard: "carry every lantern that we found", fix: {at: "8:41:07 PM", secs: 6.6}}, sync: K.mic !== false, level: -28 + Math.random() * 14, gain: K.gain || 40, err: "",
@@ -3839,7 +3843,7 @@ $("#panelCheckBtn").onclick = async () => {
     document.body.classList.toggle("juke", juke);
     $("#spFill").checked = sp.fill !== false;
     $("#spFillKinds").hidden = sp.fill === false;
-    document.querySelectorAll("#spFillKinds button").forEach(b => b.classList.toggle("on", (sp.fill_kinds || ["country", "90s", "2000s"]).includes(b.dataset.k)));
+    document.querySelectorAll("#spFillKinds button").forEach(b => b.classList.toggle("on", (sp.fill_kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"]).includes(b.dataset.k)));
     $("#spPlayer").hidden = !sp.can_queue;
     $("#spMismatch").hidden = !(follow && kv.mismatch);
     $("#spMismatch").textContent = kv.mismatch ? `🎬 Video / different version: ${Math.abs(kv.mismatch)} s ${kv.mismatch > 0 ? "longer" : "shorter"} than the one the words are timed to. The mic will find where the singing really is after a few lines (about 30 s). To fix it right away, use 👆 Tap.` : "";
@@ -3957,10 +3961,10 @@ $("#panelCheckBtn").onclick = async () => {
   $("#spFill").onchange = async e => { kv = await kcall({action: "fill", on: e.target.checked}); kpaint();
     toast(e.target.checked ? "Random songs after a quiet minute" : "Music only when you play it"); };
   $("#spFillKinds").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
-    const now = new Set((kv.spotify || {}).fill_kinds || ["country", "90s", "2000s"]);
+    const now = new Set((kv.spotify || {}).fill_kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"]);
     now.has(b.dataset.k) ? now.delete(b.dataset.k) : now.add(b.dataset.k);
     if (!now.size) { toast("Pick at least one"); return; }
-    kv = await kcall({action: "fill", kinds: [...now]}); kpaint(); toast("Random songs: " + [...now].join(", ")); };
+    kv = await kcall({action: "fill", kinds: [...now]}); kpaint(); toast("Random mix: " + [...document.querySelectorAll("#spFillKinds button")].filter(x => now.has(x.dataset.k)).map(x => x.textContent.replace(/\(.*\)/, "").trim()).join(", ")); };
   $("#spAuto").onchange = async e => { kv = await kcall({action: "spotify_auto", on: e.target.checked}); kpaint();
     toast(e.target.checked ? "Words will come up when Spotify plays" : "Words only when you tap Sing along"); };
   $("#spSkip").onclick = async () => {
