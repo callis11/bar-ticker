@@ -4622,6 +4622,9 @@ class Mic:
         except (OSError, subprocess.SubprocessError):
             return None, None
         cards = re.findall(r"^card (\d+): (.+)$", out, re.M)
+        for n, name in cards:                         # a line-in box wired to the TV beats the mic: prefer it
+            if re.search(r"codec|uca|line|capture", name, re.I):
+                return f"plughw:{n},0", n
         for n, name in cards:
             if re.search(r"usb|device|mic", name, re.I):
                 return f"plughw:{n},0", n
