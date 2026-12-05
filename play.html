@@ -94,7 +94,7 @@
 </head>
 <body>
 <div class="top"><h1>BAR <b>NIGHT</b></h1><span id="ttl" hidden></span><div class="pill" id="me" hidden></div></div>
-<div class="sw" id="sw"><button data-v="trivia">🧠 Trivia</button><button data-v="sing">🎤 Karaoke</button><button data-v="pick">🏈 Pick'em</button></div>
+<div class="sw" id="sw"><button data-v="trivia">🧠 Trivia</button><button data-v="sing">🎵 Music</button><button data-v="pick">🏈 Pick'em</button></div>
 <div id="app"><div class="card center dim">Loading…</div></div>
 <div id="pick" hidden>
   <div class="card" id="pkName" hidden>
@@ -134,7 +134,7 @@
     <div class="card" style="margin-top:12px"><div class="cat">Up next</div><div id="sgLine"></div>
       <p style="margin:10px 0 0" class="center"><a class="change" href="#" id="sgChg">Change name</a></p></div>
   </div>
-  <div class="card center" id="sgOff" hidden><div class="big">Karaoke isn't set up yet</div><p class="dim">The ticker's owner connects Spotify on the Karaoke tab first.</p></div>
+  <div class="card center" id="sgOff" hidden><div class="big">Song requests aren't set up yet</div><p class="dim">The ticker's owner connects Spotify on the Music tab first.</p></div>
 </div>
 
 <script>
@@ -357,7 +357,7 @@ function singPaint() {
   if (!named || !SG) return;
   const n = SG.now;
   $("#sgNow").innerHTML = n ? `<div class="cat">Now playing</div><div style="font-size:19px;font-weight:700;margin-top:4px">${esc(n.track)}</div>
-      <div class="dim">${esc(n.artist)}${SG.singer ? ` · <b style="color:var(--gold)">${esc(SG.singer)}</b> is singing` : ""}</div>`
+      <div class="dim">${esc(n.artist)}${SG.singer ? ` · <b style="color:var(--gold)">${esc(SG.singer)}</b> ${SG.mode === "jukebox" ? "picked it" : "is singing"}` : ""}</div>`
     : `<div class="cat">Now playing</div><div class="dim" style="margin-top:4px">Nothing yet. Pick a song!</div>`;
   const line = SG.requests || [];
   $("#sgLine").innerHTML = line.length ? line.map((r, i) =>
@@ -389,7 +389,7 @@ async function singFind() {
       body: JSON.stringify({who: name, uri: s.uri, track: s.track, artist: s.artist})})).json();
     if (a.error) { $("#sgMsg").textContent = a.error; return; }
     $("#sgRes").innerHTML = ""; $("#sgQ").value = "";
-    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> The words show on the ticker when your song comes on.`;
+    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> ${SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on."}`;
     singPoll();
   };
 }
@@ -507,7 +507,7 @@ function ideasPaint() {
       body: JSON.stringify({who: name, uri: pick.uri, track: pick.track, artist: pick.artist})})).json();
     if (a.error) { alert(a.error); return; }
     if (navigator.vibrate) navigator.vibrate(20);
-    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> The words show on the ticker when your song comes on.`;
+    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> ${SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on."}`;
     singPoll();
   };
 }

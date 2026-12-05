@@ -288,6 +288,7 @@
   select { width:100%; background:#0e1116; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:12px; font-size:16px; margin-bottom:8px; }
   .progress { height:4px; background:#1d222b; border-radius:2px; overflow:hidden; margin:8px 0 0; }
   .progress i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
+  body.juke .karaOnly { display:none !important; }
 </style>
 </head>
 <body>
@@ -307,7 +308,7 @@
   <button data-mode="scroll">Ticker</button>
   <button data-mode="shows" hidden>Shows</button>
   <button data-mode="game">Trivia</button>
-  <button data-mode="sing">Karaoke</button>
+  <button data-mode="sing">Music</button>
   <button data-mode="alerts" hidden>Alerts</button>
   <button data-mode="setup">Setup</button>
 </div>
@@ -581,29 +582,33 @@
 </div>
 
 <div class="card panel" data-panel="sing" id="karaCard">
-  <h2>🎤 Karaoke</h2>
-  <p class="hint" style="margin:0 0 10px">Play any song on Spotify and the words light up on the ticker, in time with the music.</p>
+  <h2>🎵 Music</h2>
+  <p class="hint" style="margin:0 0 10px">Guests pick songs at ticker.local/play. Pick how requests work:</p>
+  <div class="ptiles" id="spMode" style="margin-bottom:10px;grid-template-columns:repeat(2,1fr)">
+    <button data-m="karaoke"><span class="ico">🎤</span><b>Karaoke</b><i>Words on the ticker, "you're up!" countdown</i></button>
+    <button data-m="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>Requests just play; ticker keeps scores</i></button>
+  </div>
   <div id="spBox">
     <div id="spOn" hidden>
-      <button class="btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">🎤 Sing along with Spotify</button>
+      <button class="karaOnly btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">🎤 Sing along with Spotify</button>
       <p class="hint" id="spNow" style="margin:6px 0 0"></p>
       <p class="hint" id="spMismatch" hidden style="margin:6px 0 0;color:#ffbe00"></p>
       <div id="spProg" hidden><div class="micmeter" style="background:#2a2f3a"><i id="spProgBar" style="background:#1db954"></i></div>
         <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:3px"><span id="spProgT"></span><span id="spProgW"></span><span id="spProgD"></span></div></div>
       <div class="player" id="spPlayer"><button data-c="prev" aria-label="Previous">⏮</button><button data-c="toggle" id="spPP" aria-label="Play or pause">⏸</button><button data-c="next" aria-label="Next">⏭</button></div>
-      <div class="switch" style="margin-top:10px"><span>✨ Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto"></div>
+      <div class="switch karaOnly" style="margin-top:10px"><span>✨ Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto" class="karaOnly"></div>
       <div class="switch"><span>🎶 Show what's playing in the crawl <small class="dim">(NOW PLAYING: song · artist)</small></span><input type="checkbox" id="spNowPlay"></div>
       <div class="switch"><span>🎲 Keep the music going <small class="dim">(nothing playing and no requests for 1 minute: random songs start)</small></span><input type="checkbox" id="spFill"></div>
       <div class="seg" id="spFillKinds" style="margin-top:4px"><span class="segLabel">Play</span><button data-k="country">🤠 Country</button><button data-k="90s">📼 90s</button><button data-k="2000s">💿 2000s</button></div>
       <div class="switch"><span>🧼 Clean words <small class="dim">(swear words and slurs show as f***)</small></span><input type="checkbox" id="spClean"></div>
       <p class="hint" id="spReconnect" hidden style="color:#ffbe00;margin:8px 0 0">To let guests request songs, reconnect Spotify once (open Spotify settings below and tap Connect again).</p>
       <div id="spReqBox" style="margin-top:12px">
-        <div class="lbl" style="margin:0 0 4px">🙋 Song requests <small class="dim">(guests: ticker.local/play → Karaoke)</small></div>
+        <div class="lbl" style="margin:0 0 4px">🙋 Song requests <small class="dim">(guests: ticker.local/play → Music)</small></div>
         <div id="spReq" class="hint"></div>
         <button class="btn ghost" id="spSkip" style="margin-top:8px">⏭️ Skip this song</button>
       </div>
-      <div class="seg" id="spGap" style="margin-top:10px"><span class="segLabel">⏸️ Pause between songs</span><button data-s="0">Off</button><button data-s="2">2 s</button><button data-s="4">4 s</button><button data-s="6">6 s</button></div>
-      <div id="micBox" style="margin-top:12px;padding:10px 12px;border:1px solid var(--line, #2a2f3a);border-radius:12px">
+      <div class="karaOnly seg" id="spGap" style="margin-top:10px"><span class="segLabel">⏸️ Pause between songs</span><button data-s="0">Off</button><button data-s="2">2 s</button><button data-s="4">4 s</button><button data-s="6">6 s</button></div>
+      <div id="micBox" class="karaOnly" style="margin-top:12px;padding:10px 12px;border:1px solid var(--line, #2a2f3a);border-radius:12px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
           <span><b>🎙️ Mic sync</b><br><small class="dim" id="micStat"></small></span>
           <input type="checkbox" id="micSync" class="micsw">
@@ -613,11 +618,11 @@
         <p class="hint" id="micLast" style="margin:6px 0 0"></p>
         <p class="hint" id="micWords" hidden style="margin:6px 0 0"></p>
       </div>
-      <button class="btn" id="spTap" style="width:100%;margin-top:12px;padding:14px;background:#ff46c8;color:#000;font-weight:700;line-height:1.25">
+      <button class="karaOnly btn" id="spTap" style="width:100%;margin-top:12px;padding:14px;background:#ff46c8;color:#000;font-weight:700;line-height:1.25">
         👆 Tap the moment this line starts<br><span id="spTapLine" style="font-weight:500;font-size:15px"></span></button>
-      <div class="seg" id="spNudge" style="margin-top:10px"><span class="segLabel">Words are</span><button data-by="-0.5">🐢 Early (wait)</button><button data-by="0.5">🐇 Late (hurry)</button></div>
-      <p class="hint center" id="spOffset" style="margin:6px 0 0;font-weight:600"></p>
-      <button class="btn ghost" id="spReset" style="margin-top:6px">↺ Reset timing to zero</button>
+      <div class="karaOnly seg" id="spNudge" style="margin-top:10px"><span class="segLabel">Words are</span><button data-by="-0.5">🐢 Early (wait)</button><button data-by="0.5">🐇 Late (hurry)</button></div>
+      <p class="karaOnly hint center" id="spOffset" style="margin:6px 0 0;font-weight:600"></p>
+      <button class="karaOnly btn ghost" id="spReset" style="margin-top:6px">↺ Reset timing to zero</button>
       <div class="seg" id="spStart" style="margin-top:10px"><span class="segLabel">New song: words wait</span><button data-s="0">Off</button><button data-s="3">3 s</button><button data-s="5">5 s</button><button data-s="7">7 s</button></div>
       <p class="hint" style="margin:4px 0 0">Your TV starts the sound a few seconds after Spotify says the song started. The words hold back that long, then lock on when Spotify catches up.</p>
     </div>
@@ -738,7 +743,7 @@
 <div class="card panel" data-panel="alerts" id="hornCard">
   <h2>📯 Goal horn on Spotify</h2>
   <p class="hint" style="margin:0 0 8px">When your team scores (touchdown, goal, run, home run) or wins, the ticker plays a song you pick on the bar's Spotify, then goes back to what was playing. Not during karaoke or a trivia game.</p>
-  <p class="hint" id="hornOff" hidden style="color:#ffbe00">Connect Spotify on the Karaoke tab first (and reconnect once if it asks).</p>
+  <p class="hint" id="hornOff" hidden style="color:#ffbe00">Connect Spotify on the Music tab first (and reconnect once if it asks).</p>
   <div id="hornBox">
     <div class="switch"><span style="font-weight:600">Goal horn</span><input type="checkbox" id="hornOn"></div>
     <div class="seg" id="hornSecs"><span class="segLabel">Plays for</span><button data-s="10">10 s</button><button data-s="15">15 s</button><button data-s="20">20 s</button><button data-s="30">30 s</button></div>
@@ -892,7 +897,7 @@
     const L = kline();
     return {on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
             line: K.on ? L.cur : "", next_line: K.on ? L.next : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
-            spotify: {connected: true, can_queue: true, follow: K.follow, song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["country", "90s", "2000s"], auto: K.auto, clean: K.clean, error: "", seen: "",
+            spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "karaoke", song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["country", "90s", "2000s"], auto: K.auto, clean: K.clean, error: "", seen: "",
                       now: {track: "Demo Song", artist: "The House Band", playing: !K.paused}, requests: K.requests, singer: K.singer,
                       client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"},
             mic: {ok: true, words: {state: "ready", heard: "carry every lantern that we found", fix: {at: "8:41:07 PM", secs: 6.6}}, sync: K.mic !== false, level: -28 + Math.random() * 14, gain: K.gain || 40, err: "",
@@ -929,6 +934,7 @@
         else if (body.action === "clean") K.clean = !!body.on;
         else if (body.action === "mic_sync") K.mic = !!body.on;
         else if (body.action === "song_gap") K.gap = +body.secs;
+        else if (body.action === "mode") { K.mode = body.mode; if (K.mode === "jukebox") K.follow = false; }
         else if (body.action === "fill") { if ("on" in body) K.fill = body.on; if (body.kinds) K.kinds = body.kinds; }
         else if (body.action === "player") K.paused = body.cmd === "pause" ? true : body.cmd === "play" ? false : K.paused;
         else if (body.action === "mic_gain") K.gain = +body.pct;
@@ -3828,6 +3834,9 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spTap").hidden = !follow || !kv.next_line;
     $("#spTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
     $("#spAuto").checked = !!sp.auto;
+    const juke = sp.mode === "jukebox";
+    document.querySelectorAll("#spMode button").forEach(b => b.classList.toggle("on", b.dataset.m === (sp.mode || "karaoke")));
+    document.body.classList.toggle("juke", juke);
     $("#spFill").checked = sp.fill !== false;
     $("#spFillKinds").hidden = sp.fill === false;
     document.querySelectorAll("#spFillKinds button").forEach(b => b.classList.toggle("on", (sp.fill_kinds || ["country", "90s", "2000s"]).includes(b.dataset.k)));
@@ -3888,7 +3897,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spErr").textContent = sp.error || "";
     $("#spFollow").textContent = follow ? "⏹️ Stop Spotify sing-along" : "🎤 Sing along with Spotify";
     $("#spFollow").style.background = follow ? "#444" : "#1db954";
-    $("#spNow").textContent = !follow ? "The ticker follows whatever's playing on your Spotify, words in time, no GO needed."
+    $("#spNow").textContent = (sp.mode === "jukebox") ? "🎵 Jukebox: guests' songs play one after another. The ticker keeps showing scores." : !follow ? "The ticker follows whatever's playing on your Spotify, words in time, no GO needed."
       : sp.error ? "⚠️ " + sp.error
       : sp.now ? `${sp.now.playing ? "Playing" : "Paused"}: ${sp.now.track} · ${sp.now.artist}` : (sp.seen || "Waiting for Spotify…");
     $("#karaManual").hidden = $("#karaFind").hidden = kv.on || follow;
@@ -3942,6 +3951,9 @@ $("#panelCheckBtn").onclick = async () => {
     kv = await kcall({action: "start_delay", secs: +b.dataset.s}); kpaint(); toast(+b.dataset.s ? `New songs: words wait ${b.dataset.s} s` : "No wait at new songs"); };
   $("#spClean").onchange = async e => { kv = await kcall({action: "clean", on: e.target.checked}); kpaint();
     toast(e.target.checked ? "Clean words on" : "Clean words off"); };
+  $("#spMode").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
+    kv = await kcall({action: "mode", mode: b.dataset.m}); kpaint();
+    toast(b.dataset.m === "jukebox" ? "🎵 Jukebox: requests just play, no words" : "🎤 Karaoke: words and countdowns"); };
   $("#spFill").onchange = async e => { kv = await kcall({action: "fill", on: e.target.checked}); kpaint();
     toast(e.target.checked ? "Random songs after a quiet minute" : "Music only when you play it"); };
   $("#spFillKinds").onclick = async e => { const b = e.target.closest("button"); if (!b) return;

@@ -4333,7 +4333,7 @@ class Spotify:
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
                 "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.line()], "singer": self.singer,
-                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", ["country", "90s", "2000s"]), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "mode": self.cfg.get("mode", "karaoke"), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", ["country", "90s", "2000s"]), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -4396,7 +4396,7 @@ class Spotify:
             if e.code == 404:
                 raise ValueError("Nothing's playing on the bar's Spotify. Start some music first.")
             if e.code == 403:
-                raise ValueError("Spotify said no (reconnect Spotify on the Karaoke tab, and it needs Premium)")
+                raise ValueError("Spotify said no (reconnect Spotify on the Music tab, and it needs Premium)")
             raise ValueError(f"Spotify error {e.code}")
 
     def device(self):
@@ -4508,6 +4508,10 @@ class Spotify:
         self.api("POST", "/me/player/queue", {"uri": nxt["uri"]})
         self.requests.remove(nxt)
         self.sent = dict(nxt, sent_at=time.time())
+
+    def jukebox(self):
+        """Jukebox mode: requests just play, one after another; no countdown, no words, the ticker keeps its scores."""
+        return self.cfg.get("mode") == "jukebox"
 
     def any_device(self):
         """The TV even when Spotify has dropped it as 'active' (paused a while): playing, remembered, or listed."""
@@ -5035,13 +5039,26 @@ FILL_WINDOW = 2 * 3600   # ...only if music was on within the last 2 hours (so i
 
 def fill_loop():
     """Keep the music going: if the bar goes quiet for a minute with nothing requested, play random songs."""
-    quiet_since = None
+    quiet_since, idle_since = None, None
     while True:
-        time.sleep(10)
+        juke = SPOTIFY.jukebox() and SPOTIFY.requests
+        time.sleep(2 if juke else 10)
         try:
             if not SPOTIFY.cfg.get("refresh"):
                 continue
             p = SPOTIFY.playing()
+            if SPOTIFY.jukebox():                      # jukebox: the next request starts when a song ends, or after 15 s of quiet
+                SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
+                if p and p["playing"]:
+                    idle_since = None
+                else:
+                    idle_since = idle_since or time.time()
+                SPOTIFY.singer = SPOTIFY.sent["who"] if SPOTIFY.sent and p and SPOTIFY.sent["id"] == p["id"] else None
+                if SPOTIFY.requests and ((p and p["playing"] and p["secs"] and p["secs"] - (p["pos"] + time.time() - p["at"]) < 3)
+                                         or (idle_since and time.time() - idle_since > 15)):
+                    SPOTIFY.play_now(SPOTIFY.fair(SPOTIFY.singer)[0])
+                    idle_since = None
+                    continue
             if not SPOTIFY.follow:                       # (while following, the karaoke loop counts plays)
                 PLAYS.seen(p, None)
             if not SPOTIFY.cfg.get("fill", True):
@@ -5085,7 +5102,11 @@ def _spotify_loop():
     """While 'Sing along with Spotify' is on: keep the karaoke words on whatever's playing, in time."""
     last_id = None
     while True:
-        if not SPOTIFY.follow and SPOTIFY.cfg.get("auto") and SPOTIFY.cfg.get("refresh"):
+        if SPOTIFY.jukebox() and SPOTIFY.follow:          # switched to jukebox: no words, back to the ticker
+            SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.singer = False, False, None
+            KARAOKE.act("stop")
+            last_id = None
+        if not SPOTIFY.follow and SPOTIFY.cfg.get("auto") and SPOTIFY.cfg.get("refresh") and not SPOTIFY.jukebox():
             try:                                           # auto: start the words when Spotify starts playing
                 p = SPOTIFY.playing()
                 SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
@@ -5771,7 +5792,7 @@ def make_handler(ctl, feed):
                 SPOTIFY.peek_until = time.time() + 30
                 st = SPOTIFY.status()
                 self.send(200, {"ok": st["connected"] and st["can_queue"], "requests": st["requests"],
-                                "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH,
+                                "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH, "mode": st["mode"],
                                 "faves": PLAYS.faves(), "tonight": PLAYS.tonight()})
             elif path == "/api/mic":                     # mic check, for Setup → Advanced
                 info = MIC.status()
@@ -5992,6 +6013,10 @@ def make_handler(ctl, feed):
                             SPOTIFY.now["playing"] = cmd != "pause"
                         SPOTIFY.peek_until = time.time() + 30          # refresh "now playing" right away
                         return self.send(200, KARAOKE.view())
+                    if j.get("action") == "mode":
+                        SPOTIFY.cfg["mode"] = "jukebox" if j.get("mode") == "jukebox" else "karaoke"
+                        SPOTIFY.save()
+                        return self.send(200, KARAOKE.view())
                     if j.get("action") == "fill":
                         if "on" in j:
                             SPOTIFY.cfg["fill"] = bool(j["on"])
@@ -6072,7 +6097,7 @@ def make_handler(ctl, feed):
                         except ValueError as e:
                             return self.send(400, {"error": str(e)})
                         if len(pool) < 3:
-                            return self.send(400, {"error": "Couldn't get songs from Spotify. Is it connected on the Karaoke tab?"})
+                            return self.send(400, {"error": "Couldn't get songs from Spotify. Is it connected on the Music tab?"})
                         GAME.start(pool, j.get("rounds"), j.get("secs"), j.get("sets"))
                     elif act == "start":
                         need = max(3, min(30, int(j.get("rounds") or 10))) * max(1, min(5, int(j.get("sets") or 1)))
