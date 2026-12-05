@@ -592,6 +592,8 @@
     <button data-m="karaoke"><span class="ico">🎤</span><b>Karaoke</b><i>Words on the ticker, "you're up!" countdown</i></button>
     <button data-m="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>Requests just play; ticker keeps scores</i></button>
   </div>
+  <button class="btn" id="spMusic" style="width:100%;font-size:19px;padding:15px;margin-bottom:6px"></button>
+  <p class="hint" id="spMusicNote" style="margin:0 0 12px"></p>
   <div id="spBox">
     <div id="spOn" hidden>
       <button class="karaOnly btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">🎤 Sing along with Spotify</button>
@@ -901,7 +903,7 @@
     const L = kline();
     return {on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
             line: K.on ? L.cur : "", next_line: K.on ? L.next : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
-            spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "karaoke", song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"], auto: K.auto, clean: K.clean, error: "", seen: "",
+            spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "karaoke", music_on: K.music !== false, song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"], auto: K.auto, clean: K.clean, error: "", seen: "",
                       now: {track: "Demo Song", artist: "The House Band", playing: !K.paused}, requests: K.requests, singer: K.singer,
                       client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"},
             mic: {ok: true, words: {state: "ready", heard: "carry every lantern that we found", fix: {at: "8:41:07 PM", secs: 6.6}}, sync: K.mic !== false, level: -28 + Math.random() * 14, gain: K.gain || 40, err: "",
@@ -938,6 +940,7 @@
         else if (body.action === "clean") K.clean = !!body.on;
         else if (body.action === "mic_sync") K.mic = !!body.on;
         else if (body.action === "song_gap") K.gap = +body.secs;
+        else if (body.action === "music") K.music = body.on;
         else if (body.action === "mode") { K.mode = body.mode; if (K.mode === "jukebox") K.follow = false; }
         else if (body.action === "fill") { if ("on" in body) K.fill = body.on; if (body.kinds) K.kinds = body.kinds; }
         else if (body.action === "player") K.paused = body.cmd === "pause" ? true : body.cmd === "play" ? false : K.paused;
@@ -3838,6 +3841,13 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spTap").hidden = !follow || !kv.next_line;
     $("#spTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
     $("#spAuto").checked = !!sp.auto;
+    const mon = sp.music_on !== false;
+    $("#spMusic").textContent = mon ? "⏹ Stop the music" : "▶️ Start the music";
+    $("#spMusic").style.background = mon ? "#3a2328" : "#1db954";
+    $("#spMusic").style.color = mon ? "#ff8a8a" : "#000";
+    $("#spMusicNote").textContent = mon
+      ? "Music is on: requests and the random mix start by themselves, but only on a TV that's already on."
+      : "Music is off: nothing starts by itself, not even requests (guests can still add songs to the line).";
     const juke = sp.mode === "jukebox";
     document.querySelectorAll("#spMode button").forEach(b => b.classList.toggle("on", b.dataset.m === (sp.mode || "karaoke")));
     document.body.classList.toggle("juke", juke);
@@ -3955,6 +3965,12 @@ $("#panelCheckBtn").onclick = async () => {
     kv = await kcall({action: "start_delay", secs: +b.dataset.s}); kpaint(); toast(+b.dataset.s ? `New songs: words wait ${b.dataset.s} s` : "No wait at new songs"); };
   $("#spClean").onchange = async e => { kv = await kcall({action: "clean", on: e.target.checked}); kpaint();
     toast(e.target.checked ? "Clean words on" : "Clean words off"); };
+  $("#spMusic").onclick = async () => {
+    const on = !((kv.spotify || {}).music_on !== false);
+    $("#spMusic").textContent = on ? "Starting…" : "Stopping…";
+    try { kv = await kcall({action: "music", on}); } catch (e) {}
+    kpaint(); toast(on ? "▶️ Music on" : "⏹ Music stopped. Nothing will start by itself.");
+  };
   $("#spMode").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     kv = await kcall({action: "mode", mode: b.dataset.m}); kpaint();
     toast(b.dataset.m === "jukebox" ? "🎵 Jukebox: requests just play, no words" : "🎤 Karaoke: words and countdowns"); };

@@ -4341,7 +4341,7 @@ class Spotify:
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
                 "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.line()], "singer": self.singer,
-                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "mode": self.cfg.get("mode", "karaoke"), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "mode": self.cfg.get("mode", "karaoke"), "music_on": self.music_on(), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -4428,8 +4428,24 @@ class Spotify:
     FILL_DEFAULT = ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"]
     NO_SWEARING = set()                                      # styles that skip explicit songs even when Clean words is off
 
-    def fill(self):
+    def music_on(self):
+        """The Stop music button: while it's off, the ticker never starts music by itself."""
+        return self.cfg.get("music_on", True)
+
+    def active_device(self):
+        """The speaker/TV Spotify is on right now, or None. Things the ticker starts by itself only use this,
+        so it never wakes up (turns on) a TV that's off."""
+        try:
+            ds = self.api("GET", "/me/player/devices").get("devices", [])
+        except Exception:
+            return None
+        return next((d["id"] for d in ds if d.get("is_active")), None)
+
+    def fill(self, auto=True):
         """Nothing playing and nobody's asked for anything: start a handful of random songs."""
+        dev = self.active_device() if auto else self.any_device()
+        if auto and not dev:
+            return False                                         # TV's off / nothing active: leave it alone
         kinds = [k for k in self.cfg.get("fill_kinds", self.FILL_DEFAULT) if k in self.FILL] or ["country"]
         per = max(3, 24 // len(kinds))                          # an even mix of every style picked
         uris = []
@@ -4446,12 +4462,10 @@ class Spotify:
         random.shuffle(uris)
         if not uris:
             raise ValueError("couldn't find songs")
-        dev = self.last_dev
-        if not dev:
-            ds = self.api("GET", "/me/player/devices").get("devices", [])
-            dev = next((d["id"] for d in ds if d.get("is_active")), ds[0]["id"] if ds else None)
         self.api("PUT", "/me/player/play", {"device_id": dev} if dev else None, body={"uris": uris[:30]})
         self.filled_at = time.time()
+        self.sent = None
+        return True
 
     def resume(self, dev=None):
         """Start the music again after the pause between songs. Some TVs drop off as 'active' while paused,
@@ -4566,22 +4580,34 @@ class Spotify:
                 dev = None
         return dev
 
-    def play_now(self, req):
-        """Start a request straight away on the TV (instead of waiting in Spotify's queue)."""
-        dev = self.any_device()
+    def play_now(self, req, auto=False):
+        """Start a request straight away on the TV (instead of waiting in Spotify's queue). When the ticker does
+        it by itself (auto), only on a TV that's already on."""
+        dev = self.active_device() if auto else self.any_device()
+        if auto and not dev:
+            return False
         self.api("PUT", "/me/player/play", {"device_id": dev} if dev else None, body={"uris": [req["uri"]]})
         if req in self.requests:
             self.requests.remove(req)
         self.sent = dict(req, sent_at=time.time())
+        return True
 
     def skip(self):
         """Skip: if someone's waiting in line and their song isn't in Spotify's queue yet, play it right now;
         otherwise go to the next song in Spotify's queue."""
         if self.requests:
             self.play_now(self.fair(self.singer)[0])
-        else:
-            dev = self.any_device()
+            return
+        before = self.playing()
+        dev = self.any_device()
+        try:
             self.api("POST", "/me/player/next", {"device_id": dev} if dev else None)
+        except ValueError:
+            pass
+        time.sleep(1.5)
+        after = self.playing()
+        if not after or not after["playing"] or (before and after["id"] == before["id"]):
+            self.fill(auto=False)                                # nothing after it: start the random mix
 
     def playing(self):
         """(track, artist, album, secs, position, is_playing) for what's on Spotify now, or None."""
@@ -5095,27 +5121,29 @@ def fill_loop():
                 else:
                     idle_since = idle_since or time.time()
                 SPOTIFY.singer = SPOTIFY.sent["who"] if SPOTIFY.sent and p and SPOTIFY.sent["id"] == p["id"] else None
-                if SPOTIFY.requests and ((p and p["playing"] and p["secs"] and p["secs"] - (p["pos"] + time.time() - p["at"]) < 3)
+                if SPOTIFY.music_on() and SPOTIFY.requests and ((p and p["playing"] and p["secs"] and p["secs"] - (p["pos"] + time.time() - p["at"]) < 3)
                                          or (idle_since and time.time() - idle_since > 15)):
-                    SPOTIFY.play_now(SPOTIFY.fair(SPOTIFY.singer)[0])
+                    SPOTIFY.play_now(SPOTIFY.fair(SPOTIFY.singer)[0], auto=True)
                     idle_since = None
                     continue
             if not SPOTIFY.follow:                       # (while following, the karaoke loop counts plays)
                 PLAYS.seen(p, None)
-            if not SPOTIFY.cfg.get("fill", True):
+            if not (SPOTIFY.cfg.get("fill", True) and SPOTIFY.music_on()):
                 quiet_since = None
                 continue
             now = time.time()
             if p and p["playing"]:
                 SPOTIFY.last_music, quiet_since = now, None
                 continue
-            if now - SPOTIFY.last_music > FILL_WINDOW or SPOTIFY.requests or SPOTIFY.sent or SPOTIFY.held or GAME.state != "off":
+            if now - SPOTIFY.last_music > FILL_WINDOW or SPOTIFY.requests or SPOTIFY.held or GAME.state != "off":
                 quiet_since = None
                 continue
             quiet_since = quiet_since or now
-            if now - quiet_since >= FILL_QUIET and now - SPOTIFY.filled_at > FILL_QUIET:
-                SPOTIFY.fill()
-                SPOTIFY.last_music, quiet_since = now, None
+            wait = 6 if SPOTIFY.sent else FILL_QUIET         # a request just finished: go straight into the mix
+            if now - quiet_since >= wait and now - SPOTIFY.filled_at > 20:
+                if SPOTIFY.fill():
+                    SPOTIFY.last_music = now
+                quiet_since = None
         except Exception as e:
             SPOTIFY.note = ("Keep the music going: " + str(e)[:60], time.time())
             time.sleep(50)
@@ -5245,14 +5273,15 @@ def _spotify_loop():
             SPOTIFY.idle_since = None
         elif SPOTIFY.idle_since is None:
             SPOTIFY.idle_since = time.time()
-        if SPOTIFY.requests and SPOTIFY.idle_since and time.time() - SPOTIFY.idle_since > 15:
+        if SPOTIFY.music_on() and SPOTIFY.requests and SPOTIFY.idle_since and time.time() - SPOTIFY.idle_since > 15:
             try:                                           # nothing on: don't queue it behind silence, start it
-                SPOTIFY.play_now(SPOTIFY.fair(SPOTIFY.singer)[0])
+                if SPOTIFY.play_now(SPOTIFY.fair(SPOTIFY.singer)[0], auto=True) is False:
+                    SPOTIFY.idle_since = time.time()       # TV's off: try again later, don't wake it
             except Exception as e:
                 SPOTIFY.note = ("Couldn't start the next request: " + str(e)[:60], time.time())
-        if SPOTIFY.requests and p and p["playing"] and p["secs"] and p["secs"] - (p["pos"] + time.time() - p["at"]) < 3:
+        if SPOTIFY.music_on() and SPOTIFY.requests and p and p["playing"] and p["secs"] and p["secs"] - (p["pos"] + time.time() - p["at"]) < 3:
             try:                                           # song's ending and someone's waiting: their song is next
-                SPOTIFY.play_now(SPOTIFY.fair(SPOTIFY.singer)[0])
+                SPOTIFY.play_now(SPOTIFY.fair(SPOTIFY.singer)[0], auto=True)
             except Exception as e:
                 SPOTIFY.note = ("Couldn't start the next request: " + str(e)[:60], time.time())
         if p:
@@ -5839,7 +5868,7 @@ def make_handler(ctl, feed):
                 SPOTIFY.peek_until = time.time() + 30
                 st = SPOTIFY.status()
                 self.send(200, {"ok": st["connected"] and st["can_queue"], "requests": st["requests"],
-                                "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH, "mode": st["mode"],
+                                "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH, "mode": st["mode"], "music_on": st["music_on"],
                                 "faves": PLAYS.faves(), "tonight": PLAYS.tonight(), "asked": PLAYS.asked()})
             elif path == "/api/mic":                     # mic check, for Setup → Advanced
                 info = MIC.status()
@@ -6048,6 +6077,8 @@ def make_handler(ctl, feed):
                                 "next": ("POST", "/me/player/next"), "prev": ("POST", "/me/player/previous")}.get(cmd)
                         if not call:
                             return self.send(400, {"error": "Unknown button"})
+                        if cmd in ("play", "next"):
+                            SPOTIFY.cfg["music_on"] = True; SPOTIFY.save()   # pressing play means music's back on
                         try:
                             if cmd == "next":
                                 SPOTIFY.skip()
@@ -6059,6 +6090,28 @@ def make_handler(ctl, feed):
                         if SPOTIFY.now:
                             SPOTIFY.now["playing"] = cmd != "pause"
                         SPOTIFY.peek_until = time.time() + 30          # refresh "now playing" right away
+                        return self.send(200, KARAOKE.view())
+                    if j.get("action") == "music":           # ⏹ Stop the music / ▶️ Start the music
+                        on = bool(j.get("on"))
+                        SPOTIFY.cfg["music_on"] = on
+                        SPOTIFY.save()
+                        try:
+                            if not on:
+                                dev = SPOTIFY.device()
+                                if dev:
+                                    SPOTIFY.api("PUT", "/me/player/pause", {"device_id": dev})
+                            else:
+                                p = SPOTIFY.playing()
+                                if SPOTIFY.requests:
+                                    SPOTIFY.play_now(SPOTIFY.fair(SPOTIFY.singer)[0])
+                                elif p and not p["playing"]:
+                                    SPOTIFY.resume(SPOTIFY.any_device())
+                                elif not p:
+                                    SPOTIFY.fill(auto=False)
+                                SPOTIFY.last_music = time.time()
+                        except Exception as e:
+                            return self.send(400, {"error": str(e)[:100]})
+                        SPOTIFY.peek_until = time.time() + 30
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "mode":
                         SPOTIFY.cfg["mode"] = "jukebox" if j.get("mode") == "jukebox" else "karaoke"

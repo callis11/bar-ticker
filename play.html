@@ -395,7 +395,7 @@ async function singFind() {
       body: JSON.stringify({who: name, uri: s.uri, track: s.track, artist: s.artist})})).json();
     if (a.error) { $("#sgMsg").textContent = a.error; return; }
     $("#sgRes").innerHTML = ""; $("#sgQ").value = "";
-    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> ${SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on."}`;
+    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> ${SG.music_on === false ? "The music's stopped right now. Your song plays when it's back on." : SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on."}`;
     singPoll();
   };
 }
@@ -560,7 +560,7 @@ function ideasPaint() {
       body: JSON.stringify({who: name, uri: pick.uri, track: pick.track, artist: pick.artist})})).json();
     if (a.error) { alert(a.error); return; }
     if (navigator.vibrate) navigator.vibrate(20);
-    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> ${SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on."}`;
+    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> ${SG.music_on === false ? "The music's stopped right now. Your song plays when it's back on." : SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on."}`;
     singPoll();
   };
 }
