@@ -4426,7 +4426,7 @@ class Spotify:
             "rap": ["genre:hip-hop", "genre:hip-hop year:1995-2015", "genre:rap"],
             "2000s": ["year:2000-2009", "genre:pop year:2000-2009", "genre:rock year:2000-2009", "genre:hip-hop year:2000-2009"]}
     FILL_DEFAULT = ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"]
-    NO_SWEARING = {"rap"}                                    # these skip explicit songs even when Clean words is off
+    NO_SWEARING = set()                                      # styles that skip explicit songs even when Clean words is off
 
     def fill(self):
         """Nothing playing and nobody's asked for anything: start a handful of random songs."""
