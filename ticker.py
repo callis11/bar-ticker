@@ -4061,7 +4061,7 @@ class Karaoke:
                     "lines": len(self.lines),
                     "next_line": (lambda j: (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[j][1]) if j is not None else "")(self.next_index(p) if p is not None else None),
                     "offset": round(self.offset, 2), "mismatch": self.mismatch, "start_delay": self.start_delay, "holding": round(self.hold, 1),
-                    "spotify": SPOTIFY.status(), "mic": MIC.status()}
+                    "spotify": SPOTIFY.status(), "mic": MIC.status(), "ver": CODE_VER}
 
     def next_index(self, p):
         """The line about to be sung (or the one that just started, within 1.5 s)."""
@@ -4195,6 +4195,11 @@ def mask_text(layer, mask):
 # ---------------------------------------------------------------------------------------------------------------
 # Spotify: follow what's playing (song + how far in) so karaoke words stay in time by themselves
 
+try:                                                        # which version is running (to tell if an update landed)
+    CODE_VER = subprocess.run(["git", "-C", HERE, "log", "-1", "--format=%h %cd", "--date=format:%m-%d %H:%M"],
+                              capture_output=True, text=True, timeout=5).stdout.strip()
+except Exception:
+    CODE_VER = ""
 SPOTIFY_FILE = os.path.join(HERE, "spotify.json")          # client id + refresh token (kept out of git)
 SPOTIFY_RETURN = "https://callis11.github.io/bar-ticker/spotify.html"
 SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state user-modify-playback-state"
