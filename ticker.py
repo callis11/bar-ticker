@@ -4140,36 +4140,47 @@ def karaoke_frame():
         i = k.index(p)
         nxt_t = lines[i + 1][0] if i + 1 < len(lines) else None
         cur = lines[i][1] if i >= 0 else ""
-        if SPOTIFY.cfg.get("clean"):
-            cur = clean_words(cur)
-        if i < 0 or not cur:                                   # before the first words, or an instrumental break
+        clean = clean_words if SPOTIFY.cfg.get("clean") else (lambda x: x)
+        sung = [j for j, (_, t) in enumerate(lines) if t.strip()]      # lines with words, in order
+        if i < 0 or not cur.strip():                           # before the first words, or an instrumental break
             wait = (nxt_t - p) if nxt_t is not None else 0
             if nxt_t is None:
                 note_text(d, "THE END", font(26), KARAOKE_SUNG, W // 2, 36)
             elif wait > 3:
                 note_text(d, str(int(math.ceil(wait))), font(26), KARAOKE_COLOR, W // 2, 34)
-            else:
-                centered(d, "GET READY…", font(22), KARAOKE_SUNG, cy=34)
+            else:                                              # nearly time: show the next two lines to get ready
+                nxt_j = next((j for j in sung if j > i), None)
+                if nxt_j is None:
+                    centered(d, "GET READY…", font(22), KARAOKE_SUNG, cy=34)
+                else:
+                    pg = sung.index(nxt_j) // 2
+                    pair = [clean(lines[j][1]) for j in sung[pg * 2:pg * 2 + 2]]
+                    f = font(min(fit_size(t, W - 12, 24, lo=11) for t in pair))
+                    for t, y in zip(pair, (27, 50) if len(pair) > 1 else (36,)):
+                        d.text((W // 2, y), t, font=f, fill=(200, 200, 200), anchor="mm")
         else:
+            # two lines at a time, karaoke style: sing the top one, then the bottom one, then the next two
             t_cur = lines[i][0]
             span = max(1.0, min((nxt_t or t_cur + 4) - t_cur, 8.0))
             frac = max(0.0, min(1.0, (p - t_cur) / (span * 0.9)))   # how far through the line we are
-            nxt = next((t for _, t in lines[i + 1:] if t), "")
-            if SPOTIFY.cfg.get("clean"):
-                nxt = clean_words(nxt)
-            # two lines, karaoke style: this one on top lighting up, the next one underneath in white
-            size = min(fit_size(cur, W - 12, 24, lo=11), fit_size(nxt, W - 12, 24, lo=11) if nxt else 24)
-            f = font(size)
-            y1, y2 = (27, 50) if nxt else (36, None)
-            w = f.getlength(cur)
-            x = (W - w) / 2
-            d.text((x, y1), cur, font=f, fill=KARAOKE_COLOR, anchor="lm")
-            if frac > 0:
-                layer = Image.new("RGB", (W, ROWS)); ImageDraw.Draw(layer).text((x, y1), cur, font=f, fill=KARAOKE_SUNG, anchor="lm")
-                mask = Image.new("L", (W, ROWS)); ImageDraw.Draw(mask).rectangle([0, 0, int(x + w * frac), ROWS], fill=255)
-                img.paste(layer, (0, 0), mask_text(layer, mask))
-            if nxt:
-                d.text((W // 2, y2), nxt, font=f, fill=(200, 200, 200), anchor="mm")
+            pg = sung.index(i) // 2
+            page = sung[pg * 2:pg * 2 + 2]
+            texts = [clean(lines[j][1]) for j in page]
+            f = font(min(fit_size(t, W - 12, 24, lo=11) for t in texts))
+            ys = (27, 50) if len(page) > 1 else (36,)
+            for j, t, y in zip(page, texts, ys):
+                w = f.getlength(t)
+                x = (W - w) / 2
+                if j < i:                                      # already sung
+                    d.text((x, y), t, font=f, fill=KARAOKE_SUNG, anchor="lm")
+                elif j > i:                                    # coming up
+                    d.text((x, y), t, font=f, fill=(200, 200, 200), anchor="lm")
+                else:                                          # singing now: lights up as it goes
+                    d.text((x, y), t, font=f, fill=KARAOKE_COLOR, anchor="lm")
+                    if frac > 0:
+                        layer = Image.new("RGB", (W, ROWS)); ImageDraw.Draw(layer).text((x, y), t, font=f, fill=KARAOKE_SUNG, anchor="lm")
+                        mask = Image.new("L", (W, ROWS)); ImageDraw.Draw(mask).rectangle([0, 0, int(x + w * frac), ROWS], fill=255)
+                        img.paste(layer, (0, 0), mask_text(layer, mask))
         if k.paused is not None:
             d.text((W - 4, 7), "PAUSED", font=font(11), fill=RED, anchor="rm")
         return img
