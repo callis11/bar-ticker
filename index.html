@@ -3891,7 +3891,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spReconnect").hidden = !sp.connected || sp.can_queue;
     $("#spReqBox").hidden = !sp.can_queue;
     const rq = sp.requests || [];
-    $("#spReq").innerHTML = (sp.singer && sp.now ? `<div>Singing now: <b>${esc(sp.singer)}</b> · ${esc(sp.now.track)}</div>` : "") +
+    $("#spReq").innerHTML = (sp.singer && sp.now ? (sp.mode === "jukebox" ? `<div>Playing now: <b>${esc(sp.singer)}</b>'s pick · ${esc(sp.now.track)}</div>` : `<div>Singing now: <b>${esc(sp.singer)}</b> · ${esc(sp.now.track)}</div>`) : "") +
       (rq.length ? rq.map((r, i) => `<div>${i + 1}. ${esc(r.track)} · <b>${esc(r.who)}</b></div>`).join("") : "<div>No requests waiting.</div>");
     if (!sp.connected && !$("#spSetup").dataset.opened) { $("#spSetup").open = true; $("#spSetup").dataset.opened = 1; }
     $("#spSetup").hidden = false; $("#spOff").hidden = !sp.connected;

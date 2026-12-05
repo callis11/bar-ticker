@@ -4537,8 +4537,9 @@ class Spotify:
         return out
 
     def line(self):
-        """Everyone waiting, in the order they'll sing (the one already handed to Spotify first)."""
-        return ([self.sent] if self.sent else []) + self.fair(self.sent["who"] if self.sent else self.singer)
+        """Everyone still waiting, in the order they'll go. (The ticker starts each request itself now, so the
+        last one sent is the song that's on, not someone waiting.)"""
+        return self.fair(self.sent["who"] if self.sent else self.singer)
 
     def pump(self):
         """Hand Spotify one request at a time (Spotify's queue can't be reordered, so ours does the ordering)."""
