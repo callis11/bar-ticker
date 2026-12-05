@@ -204,7 +204,7 @@
         if (K.requests.filter(r => r.who.toLowerCase() === String(body.who).toLowerCase()).length >= 2) return json({error: "You've got 2 songs waiting. Sing those first!"});
         K.requests.push({who: body.who, track: body.track, artist: body.artist}); return json({ok: true, requests: K.requests}); }
       return json({ok: true, requests: K.requests, now: {track: "Sweet Caroline", artist: "Neil Diamond", playing: true}, singer: "Mike", each: 2,
-        faves: [{uri: "spotify:track:f1", track: "Friends in Low Places", artist: "Garth Brooks", n: 9}, {uri: "spotify:track:f2", track: "Tennessee Whiskey", artist: "Chris Stapleton", n: 7},
+        faves: [{uri: "spotify:track:f1", track: "Friends in Low Places", artist: "Garth Brooks", n: 9, sung: 4}, {uri: "spotify:track:f2", track: "Tennessee Whiskey", artist: "Chris Stapleton", n: 7},
                 {uri: "spotify:track:f3", track: "Ain't No Love In Oklahoma", artist: "Luke Combs", n: 5}, {uri: "spotify:track:f4", track: "happier", artist: "Olivia Rodrigo", n: 3}],
         tonight: [{uri: "spotify:track:t1", track: "Sweet Caroline", artist: "Neil Diamond", who: "Mike", at: "8:12"}, {uri: "spotify:track:t2", track: "Tennessee Whiskey", artist: "Chris Stapleton", who: "", at: "7:58"}]});
     }
@@ -392,11 +392,12 @@ $("#sgFind").onclick = singFind;
 $("#sgQ").onkeydown = e => { if (e.key === "Enter") singFind(); };
 // ---- Song ideas: lists to pick from (tap Sing and it goes in line) ----
 const IDEAS = {
-  top: {label: "🔥 Top 10", note: "Most-sung karaoke songs in the US this year (Singa, 2026)", songs: [
+  home: {label: "🏆 Basement Top 10", note: "The 10 songs played the most down here (kept on the ticker)"},
+  top: {label: "🇺🇸 USA Top 10", note: "Most-sung karaoke songs in the US this year (Singa, 2026)", songs: [
     ["Sweet Caroline", "Neil Diamond"], ["Lose Control", "Teddy Swims"], ["Tennessee Whiskey", "Chris Stapleton"],
     ["Creep", "Radiohead"], ["Take On Me", "a-ha"], ["Pink Pony Club", "Chappell Roan"], ["Before He Cheats", "Carrie Underwood"],
     ["Golden", "HUNTR/X"], ["Take Me Home, Country Roads", "John Denver"], ["I Want It That Way", "Backstreet Boys"]]},
-  faves: {label: "🏠 Basement faves", note: "Played the most down here"},
+  faves: {label: "🏠 More faves", note: "Basement favorites, 11 to 25"},
   tonight: {label: "🌙 Sung tonight", note: "Already played tonight, newest first"},
   country: {label: "🤠 Country", note: "Country songs everyone knows", songs: [
     ["Friends in Low Places", "Garth Brooks"], ["Tennessee Whiskey", "Chris Stapleton"], ["Before He Cheats", "Carrie Underwood"],
@@ -433,11 +434,14 @@ const IDEAS = {
     ["These Boots Are Made for Walkin'", "Nancy Sinatra"], ["Should I Stay or Should I Go", "The Clash"], ["Mamma Mia", "ABBA"]]},
   random: {label: "🎲 Surprise me", note: "Five random picks. Tap again for more"},
 };
-let ideaTab = "top", ideaRandom = [], ideaBusy = false;
-try { ideaTab = localStorage.getItem("idea_tab") || "top"; } catch (e) {}
+let ideaTab = "home", ideaRandom = [], ideaBusy = false;
+try { ideaTab = localStorage.getItem("idea_tab") || "home"; } catch (e) {}
+if (!IDEAS[ideaTab]) ideaTab = "home";
 const norm = s => (s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]| - .*$/g, "").replace(/[^a-z0-9]/g, "");
 function ideaList() {
-  if (ideaTab === "faves") return (SG.faves || []).map(s => ({track: s.track, artist: s.artist, uri: s.uri, sub: `played ${s.n}×`}));
+  const fav = s => ({track: s.track, artist: s.artist, uri: s.uri, sub: `played ${s.n}×` + (s.sung ? ` · sung ${s.sung}×` : "")});
+  if (ideaTab === "home") return (SG.faves || []).slice(0, 10).map(fav);
+  if (ideaTab === "faves") return (SG.faves || []).slice(10).map(fav);
   if (ideaTab === "tonight") return (SG.tonight || []).map(s => ({track: s.track, artist: s.artist, uri: s.uri, sub: (s.who ? s.who + " · " : "") + s.at}));
   if (ideaTab === "random") {
     if (!ideaRandom.length) {
@@ -459,7 +463,8 @@ function ideasPaint() {
   const sung = new Set((SG.tonight || []).map(s => norm(s.track)));
   const waiting = new Set((SG.requests || []).map(r => norm(r.track)));
   const L = ideaList();
-  const empty = ideaTab === "faves" ? "Nothing yet. Songs played down here show up after a night or two."
+  const empty = ideaTab === "home" ? "Nothing yet. Every song played down here gets counted on the ticker, so this fills up as you go."
+    : ideaTab === "faves" ? "Not enough songs yet. Once more than 10 have been played, the rest show here."
     : ideaTab === "tonight" ? "Nothing played yet tonight." : "Nothing here.";
   $("#sgIdeas").innerHTML = L.length ? L.map((s, i) => {
     const w = waiting.has(norm(s.track)), done = ideaTab !== "tonight" && sung.has(norm(s.track));

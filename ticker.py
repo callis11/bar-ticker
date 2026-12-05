@@ -4262,6 +4262,8 @@ class Plays:
                 song = self.d["songs"].setdefault(p["id"], {"track": p["track"], "artist": p["artist"], "n": 0})
                 song["n"] += 1
                 song["last"] = time.time()
+                if who:
+                    song["sung"] = song.get("sung", 0) + 1     # it was someone's karaoke request
                 self.d["log"] = (self.d["log"] + [{"id": p["id"], "track": p["track"], "artist": p["artist"],
                                                    "who": who or "", "at": time.time()}])[-300:]
                 if len(self.d["songs"]) > 3000:          # keep the file small: drop the one-offs
@@ -4271,7 +4273,7 @@ class Plays:
     def faves(self, n=25):
         with self.lock:
             top = sorted(self.d["songs"].items(), key=lambda kv: (-kv[1]["n"], -kv[1].get("last", 0)))[:n]
-            return [{"uri": "spotify:track:" + k, "track": v["track"], "artist": v["artist"], "n": v["n"]} for k, v in top]
+            return [{"uri": "spotify:track:" + k, "track": v["track"], "artist": v["artist"], "n": v["n"], "sung": v.get("sung", 0)} for k, v in top]
 
     def tonight(self):
         with self.lock:
