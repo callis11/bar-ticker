@@ -1448,7 +1448,7 @@ document.querySelectorAll("details.sec").forEach(d => {
   try { if (localStorage.getItem("open_" + d.dataset.sec) === "1") d.open = true; } catch (e) {}
   d.addEventListener("toggle", () => { try { localStorage.setItem("open_" + d.dataset.sec, d.open ? "1" : "0"); } catch (e) {} });
 });
-var TRIVIA_CATS = ["LIONS","NFL","PISTONS","NBA","MSU","COLLEGE","RED WINGS","NHL","TIGERS","MLB","GOLF","SOCCER","OLYMPICS"];
+var TRIVIA_CATS = ["LIONS","NFL","PISTONS","NBA","MSU","COLLEGE","RED WINGS","NHL","TIGERS","MLB","GOLF","SOCCER","OLYMPICS","SPORTS TRIVIA"];
 var titleCase = c => c === "NFL" || c === "NBA" || c === "NHL" || c === "MLB" || c === "MSU" ? c : c.split(" ").map(w => w[0] + w.slice(1).toLowerCase()).join(" ");
 $("#triviaCats").onclick = e => { const b = e.target.closest("button"); if (!b) return;
   if (!b.dataset.c) return save({trivia_cats: []}, "Trivia: every category");

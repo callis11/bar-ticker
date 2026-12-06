@@ -15,7 +15,7 @@ Try it on a PC:     python3 ticker.py --sim --demo        (control page at http:
 Scroll GIF:         python3 ticker.py --preview
 Alert GIF:          python3 ticker.py --test-alert td     (td / win / close)
 """
-import argparse, colorsys, io, json, math, os, random, re, subprocess, sys, tempfile, time, threading, urllib.parse, urllib.request
+import argparse, colorsys, html, io, json, math, os, random, re, subprocess, sys, tempfile, time, threading, urllib.parse, urllib.request
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageSequence
@@ -162,7 +162,7 @@ WHITE, GOLD, GREEN, RED, GRAY = (255,255,255), (255,190,0), (0,230,80), (255,40,
 ODDS_COLOR, DOT = (0, 200, 200), ("  •  ", (60, 60, 60))
 
 EXTRAS = ["trivia", "lastnight", "standings", "countdown", "leaders", "pickem"]   # what the Extras screens can show
-TRIVIA_CATS = ["LIONS", "NFL", "PISTONS", "NBA", "MSU", "COLLEGE", "RED WINGS", "NHL", "TIGERS", "MLB", "GOLF", "SOCCER", "OLYMPICS"]
+TRIVIA_CATS = ["LIONS", "NFL", "PISTONS", "NBA", "MSU", "COLLEGE", "RED WINGS", "NHL", "TIGERS", "MLB", "GOLF", "SOCCER", "OLYMPICS", "SPORTS TRIVIA"]
 
 # ------------------------------------------------------------------ control state (set from the phone)
 class Control:
@@ -2914,6 +2914,8 @@ class Feed:
         self.standings, self.last_night, self.trivia, self.lines = [], [], load_trivia(), {}   # Extras
         threading.Thread(target=self.loop, daemon=True).start()
         threading.Thread(target=self.extras_loop, daemon=True).start()   # own thread: a slow quote never stalls the scores
+        if not self.demo:
+            threading.Thread(target=self.web_trivia_loop, daemon=True).start()
 
     def loop(self):
         """Hot leagues (my team or the pinned game live) every FAST_SEC, everything else every ctl.refresh."""
@@ -2947,6 +2949,17 @@ class Feed:
                     self.update_next_games(); last_next = now
             self.build_strip()
             time.sleep(1)
+
+    def web_trivia_loop(self):
+        """Every 6 hours, pull more sports questions from free trivia sites so the crawl's trivia keeps fresh."""
+        time.sleep(90)
+        while True:
+            try:
+                if fetch_web_trivia():
+                    self.trivia = load_trivia()
+            except Exception as e:
+                print("web trivia", e)
+            time.sleep(6 * 3600)
 
     def extras_loop(self):
         """Stocks and weather, in their own thread. Only fetches what's switched on, and again when you change
@@ -3168,22 +3181,27 @@ class Feed:
         """A different question every round: works through a shuffled deck of the picked categories, so nothing
         repeats until they've all been shown."""
         now = time.time()
-        key = tuple(sorted({q.get("cat", "") for q in pool}))
+        key = (len(pool), tuple(sorted({q.get("cat", "") for q in pool})))
         if getattr(self, "_deck_key", None) != key:
             self._deck_key, self._deck, self._deck_q = key, [], None
-        if self._deck_q is None or now - self._deck_at > 30:        # (the round can be asked for more than once)
+        if self._deck_q is None or self._deck_q >= len(pool):       # a new question only after the last one was shown
             if not self._deck:
                 self._deck = list(range(len(pool)))
                 random.shuffle(self._deck)
             self._deck_q = self._deck.pop() % len(pool)
-            self._deck_at = now
         return pool[self._deck_q]
+
+    def trivia_done(self):
+        """The trivia question just finished on screen: the next round gets a new one."""
+        self._deck_q = None
 
     def trivia_pool(self):
         """The questions from the categories picked on the phone (all of them when none are picked)."""
         cats = set(self.ctl.trivia_cats)
         sports = [q for q in self.trivia if not q.get("game")]          # history questions are for the game only
-        return [q for q in sports if not cats or q.get("cat") in cats] or sports
+        pool = [q for q in sports if not cats or q.get("cat") in cats] or sports
+        random.Random(datetime.now().strftime("%Y%m%d")).shuffle(pool)   # mixed-up order (same all day), not by category
+        return pool
 
     def game_pool(self, kinds, level="mix", kids=False, need=10):
         """Questions for a game, by topic and difficulty (1 easy, 2 medium, 3 hard). Kids = only the kid-friendly ones.
@@ -3572,13 +3590,69 @@ TRIVIA_FILE = os.path.join(HERE, "trivia.json")
 STANDINGS_SEC, LASTNIGHT_SEC = 1800, 1800
 LINE_MOVE = {"spread": 1.5, "total": 2.0}               # line-move alert when a spread / total moves this much
 
+TRIVIA_WEB_FILE = os.path.join(HERE, "trivia_web.json")   # sports questions pulled from free trivia sites (grows over time)
+TRIVIA_WEB_MAX = 1500
+
+
 def load_trivia():
     try:
         qs = [q for q in json.load(open(TRIVIA_FILE)) if q.get("q") and q.get("a")]
     except (OSError, ValueError):
         qs = []
+    try:
+        qs += [q for q in json.load(open(TRIVIA_WEB_FILE)) if q.get("q") and q.get("a")]
+    except (OSError, ValueError):
+        pass
     random.Random(int(time.time() // 86400)).shuffle(qs)   # a new order every day
     return qs
+
+def _web_q(cat, q, right, wrong, diff):
+    q, right = html.unescape(q).strip(), html.unescape(right).strip()
+    wrong = [html.unescape(w).strip() for w in wrong][:3]
+    if not q or not right or len(q) > 160 or len(right) > 40 or len(wrong) < 3:
+        return None                                          # too long for the ticker / not multiple choice
+    choices = [right] + wrong
+    random.shuffle(choices)
+    return {"cat": cat, "q": q, "a": right, "choices": choices, "lvl": {"easy": 1, "medium": 2, "hard": 3}.get(diff, 2), "web": True}
+
+
+def fetch_web_trivia():
+    """More sports questions from free trivia sites (Open Trivia DB, The Trivia API), saved on the Pi so the
+    pool keeps growing and the crawl's trivia rarely repeats. Returns how many new ones it added."""
+    try:
+        have = json.load(open(TRIVIA_WEB_FILE))
+    except (OSError, ValueError):
+        have = []
+    seen = {q["q"].lower() for q in have}
+    new = []
+    def add(item):
+        if item and item["q"].lower() not in seen:
+            seen.add(item["q"].lower()); new.append(item)
+    for i in range(2):                                       # Open Trivia DB: Sports, 50 at a time, one call per 5 s
+        try:
+            j = get_json("https://opentdb.com/api.php?amount=50&category=21&type=multiple")
+            for r in j.get("results", []):
+                add(_web_q("SPORTS TRIVIA", r.get("question", ""), r.get("correct_answer", ""), r.get("incorrect_answers", []), r.get("difficulty")))
+        except Exception as e:
+            print("opentdb", e)
+        time.sleep(6)
+    try:                                                     # The Trivia API: sport & leisure
+        j = get_json("https://the-trivia-api.com/v2/questions?categories=sport_and_leisure&limit=50")
+        for r in (j if isinstance(j, list) else []):
+            qt = r.get("question")
+            add(_web_q("SPORTS TRIVIA", qt.get("text", "") if isinstance(qt, dict) else str(qt or ""),
+                       r.get("correctAnswer", ""), r.get("incorrectAnswers", []), r.get("difficulty")))
+    except Exception as e:
+        print("the-trivia-api", e)
+    if new:
+        try:
+            tmp = TRIVIA_WEB_FILE + ".tmp"
+            json.dump((have + new)[-TRIVIA_WEB_MAX:], open(tmp, "w"))
+            os.replace(tmp, TRIVIA_WEB_FILE)
+        except OSError:
+            pass
+    return len(new)
+
 
 def wrap_fit(text, max_w, max_h, start=30, lo=12, lines_max=2):
     """Biggest font where the text fits in max_w x max_h on 1-2 lines: (font, [lines])."""
@@ -6604,6 +6678,8 @@ def run_display(ctl, feed, matrix):
                     t = time.time() - scr_inter["start"]
                     length = item_len(kind, data)
                     if t >= length:
+                        if kind == "extra" and data[0] == "trivia":
+                            feed.trivia_done()
                         scr_inter["i"] += 1
                         scr_inter["start"], scr_inter["from"] = time.time(), frame.copy()
                         continue
