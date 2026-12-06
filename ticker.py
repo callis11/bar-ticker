@@ -3995,6 +3995,130 @@ def clean_words(text):
     return _CLEAN_RE.sub(lambda m: m.group(0)[0] + "*" * (len(m.group(0)) - 1), text or "")
 
 
+SYNC_FILE = os.path.join(HERE, "sync_log.json")     # how well karaoke lined up, song by song (for the weekly check)
+
+
+class SyncLog:
+    """Keeps score of how well the karaoke words lined up on every song: how the start was found, every
+    correction the ticker made by itself (words heard, singing rhythm, music video), and every time someone had
+    to fix it by hand (👆 Tap, Sooner/Later). Once a week it looks back over the songs, writes a report for the
+    Music tab, and if the hand fixes keep pointing the same way it moves the words by that much for good."""
+
+    def __init__(self):
+        try:
+            self.d = json.load(open(SYNC_FILE))
+        except (OSError, ValueError):
+            self.d = {"songs": [], "reports": [], "checked": 0}
+        self.cur = None
+        self.lock = threading.Lock()
+
+    def save(self):
+        try:
+            tmp = SYNC_FILE + ".tmp"
+            json.dump(self.d, open(tmp, "w"))
+            os.replace(tmp, SYNC_FILE)
+        except OSError:
+            pass
+
+    def begin(self, title, artist, mismatch=0):
+        with self.lock:
+            self._close()
+            self.cur = {"title": title, "artist": artist, "at": time.time(), "source": "other", "start": "spotify",
+                        "mismatch": mismatch, "auto": [], "hand": [], "restart": ""}
+
+    def note(self, key, value):
+        with self.lock:
+            if self.cur is not None:
+                self.cur[key] = value
+
+    def event(self, kind, secs):
+        """kind: words / rhythm / video (the ticker fixed it) or tap / nudge (someone fixed it by hand)."""
+        with self.lock:
+            if self.cur is None:
+                return
+            when = round(time.time() - self.cur["at"])
+            (self.cur["hand"] if kind in ("tap", "nudge") else self.cur["auto"]).append([kind, round(float(secs), 2), when])
+
+    def _close(self):
+        c = self.cur
+        self.cur = None
+        if not c or time.time() - c["at"] < 40:          # skipped right away: says nothing about the timing
+            return
+        c["secs"] = round(time.time() - c["at"])
+        self.d["songs"] = (self.d["songs"] + [c])[-600:]
+        self.save()
+
+    def report(self, days=7):
+        since = time.time() - days * 86400
+        songs = [s for s in self.d["songs"] if s["at"] >= since]
+        n = len(songs)
+        def share(f):
+            return round(100 * sum(1 for s in songs if f(s)) / n) if n else 0
+        hand_secs = [h[1] for s in songs for h in s["hand"]]
+        auto_secs = [a[1] for s in songs for a in s["auto"]]
+        by_src = {}
+        for s in songs:
+            b = by_src.setdefault(s["source"], [0, 0])
+            b[0] += 1
+            b[1] += 1 if s["hand"] else 0
+        worst = sorted((s for s in songs if s["hand"]), key=lambda s: -sum(abs(h[1]) for h in s["hand"]))[:5]
+        return {
+            "days": days, "songs": n,
+            "good": share(lambda s: not s["hand"] and not s["auto"]),          # lined up with no help at all
+            "self_fixed": share(lambda s: not s["hand"] and s["auto"]),       # the ticker fixed it by itself
+            "needed_you": share(lambda s: bool(s["hand"])),                   # someone had to tap / nudge
+            "mic_start": share(lambda s: s["start"] == "mic"),
+            "start_ignored": share(lambda s: s["start"] == "ignored"),
+            "start_missed": share(lambda s: s["start"] == "missed"),
+            "videos": share(lambda s: s["mismatch"]),
+            "restart_seek": share(lambda s: s["restart"] == "seek"),
+            "hand_median": round(sorted(hand_secs)[len(hand_secs) // 2], 2) if hand_secs else 0,
+            "auto_median": round(sorted(auto_secs)[len(auto_secs) // 2], 2) if auto_secs else 0,
+            "by_source": {k: {"songs": v[0], "needed_you": round(100 * v[1] / v[0])} for k, v in by_src.items()},
+            "worst": [{"title": s["title"], "artist": s["artist"], "fixes": len(s["hand"]),
+                       "secs": round(sum(h[1] for h in s["hand"]), 1)} for s in worst],
+        }
+
+    def weekly(self):
+        """Once a week: write the report, and if the hand fixes lean the same way, fix that for good."""
+        with self.lock:
+            if time.time() - self.d.get("checked", 0) < 7 * 86400:
+                return
+            self.d["checked"] = time.time()
+        r = self.report(7)
+        r["at"] = time.strftime("%Y-%m-%d")
+        r["change"] = ""
+        since = time.time() - 7 * 86400
+        # the first hand fix in each song is the honest one (later ones may undo an over-correction)
+        first = [s["hand"][0][1] for s in self.d["songs"] if s["at"] >= since and s["hand"]]
+        if len(first) >= 6:
+            med = sorted(first)[len(first) // 2]
+            same = sum(1 for x in first if x * med > 0) / len(first)
+            if abs(med) >= 0.4 and same >= 0.7:
+                step = max(-2.0, min(2.0, med * 0.7))      # move most of the way, never more than 2 s a week
+                with KARAOKE.lock:
+                    KARAOKE.offset = max(-5.0, min(5.0, KARAOKE.offset + step))
+                SPOTIFY.cfg["karaoke_offset"] = KARAOKE.offset
+                SPOTIFY.save()
+                r["change"] = (f"Words now come {abs(step):.1f} s {'sooner' if step > 0 else 'later'} on every song: "
+                               f"{round(same * 100)}% of the fixes last week went that way.")
+        with self.lock:
+            self.d["reports"] = (self.d.get("reports", []) + [r])[-12:]
+            self.save()
+
+
+SYNCLOG = SyncLog()
+
+
+def synclog_loop():
+    while True:
+        time.sleep(3600)
+        try:
+            SYNCLOG.weekly()
+        except Exception as e:
+            print("sync report:", e)
+
+
 class Karaoke:
     def __init__(self):
         self.lock = threading.Lock()
@@ -4060,6 +4184,7 @@ class Karaoke:
             # live take, radio edit), say so, because the words won't line up all the way through
             self.mismatch = round(float(secs) - float(r["duration"])) if secs and r.get("duration") and abs(float(secs) - float(r["duration"])) > 4 else 0
             if new_song:
+                SYNCLOG.begin(self.title, self.artist, self.mismatch)
                 self.shift = float(self.fixes().get(self.song_key(), 0.0))   # tapped into line before: start lined up
                 self.hold, self._song_at = float(self.start_delay), time.time()
                 if "MIC" in globals() and MIC.ok and SPOTIFY.cfg.get("mic_sync", True) and SPOTIFY.follow:
@@ -4079,9 +4204,11 @@ class Karaoke:
             # wasn't the song starting (talking, or the TV wouldn't jump back to the start). Trust Spotify instead.
             self.mic_wait = False
             MIC.state = "spotify"
+            SYNCLOG.note("start", "ignored")
             MIC.last = {"at": time.strftime("%H:%M:%S", time.localtime(t)), "ahead": round(sp, 1), "song": self.title, "ignored": True}
             return
         self.t0, self.anchor, self.mic_wait, self.paused = t - self.offset, t, False, None
+        SYNCLOG.note("start", "mic")
         MIC.state = "synced"
         MIC.last = {"at": time.strftime("%H:%M:%S", time.localtime(t)), "ahead": round(sp, 1) if sp is not None else None,
                     "song": self.title}
@@ -4118,6 +4245,7 @@ class Karaoke:
                     if now - self._song_at > 12:                 # never heard a clear start: back to Spotify's clock
                         self.mic_wait = False
                         MIC.state = "missed"
+                        SYNCLOG.note("start", "missed")
                     else:
                         self.t0 = now                             # hold the words at the very start until the music begins
                         self._last_pos, self._last_at = pos, now
@@ -4151,14 +4279,18 @@ class Karaoke:
                 self.t0 += now - self.paused
                 self.paused = None
             elif action == "nudge" and self.t0 is not None:
+                SYNCLOG.event("nudge", float(val))
                 self.t0 -= float(val)                     # +0.5 = words come sooner
                 self.offset = max(-5.0, min(5.0, self.offset + float(val)))   # (remembered for later songs: speaker delay)
+                if "SPOTIFY" in globals():
+                    SPOTIFY.cfg["karaoke_offset"] = self.offset; SPOTIFY.save()
             elif action == "tapsync" and self.t0 is not None and self.lines:
                 # "the singer just started THIS line": line its time up with right now, and keep that for later songs
                 p = self.pos()
                 j = self.next_index(p)
                 if j is not None:
                     delta = self.lines[j][0] - p
+                    SYNCLOG.event("tap", delta)
                     self.t0 -= delta
                     self.shift += delta                  # this song only (a video's intro shouldn't carry over)
                     self.hold = 0.0
@@ -4808,6 +4940,7 @@ class Spotify:
 
 SPOTIFY = Spotify()
 KARAOKE.start_delay = float(SPOTIFY.cfg.get("start_delay", 0))
+KARAOKE.offset = max(-5.0, min(5.0, float(SPOTIFY.cfg.get("karaoke_offset", 0))))   # speaker delay, kept between restarts
 
 # ---------------------------------------------------------------------------------------------------------------
 # Mic sync: a little USB mic taped to the TV speaker hears when each song really starts, and the karaoke words
@@ -5119,6 +5252,7 @@ class Words:
                 k.shift -= shift
         self.fixed_at = now
         self.fix = {"at": time.strftime("%H:%M:%S", time.localtime(now)), "secs": round(shift, 1)}
+        SYNCLOG.event("words", -shift)
         self.heard.clear()                                                 # start fresh from the new timing
 
     def run(self):
@@ -5214,6 +5348,7 @@ def mic_align_loop():
                                     k.t0 += s_w
                                     k.shift -= s_w
                             MIC.drift = {"at": time.strftime("%H:%M:%S"), "secs": round(s_w, 1), "conf": round(conf_w, 1), "video": True}
+                            SYNCLOG.event("video", -s_w)
                             continue
                     else:
                         MIC.wide = []
@@ -5247,6 +5382,7 @@ def mic_align_loop():
                     k.t0 += step                                # singing is later than the words -> words wait (and vice versa)
                     k.shift -= step                         # keep it there for the rest of this song
             MIC.drift = {"at": time.strftime("%H:%M:%S"), "secs": round(step, 1), "conf": round(conf, 1)}
+            SYNCLOG.event("rhythm", -step)
         except Exception as e:
             MIC.err = "Mic align: " + str(e)[:60]
 
@@ -5415,12 +5551,14 @@ def _spotify_loop():
             except Exception:
                 r = None
             KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
+            SYNCLOG.note("source", "request" if hit else "mix" if p.get("uri") in SPOTIFY.mix else "other")
             if held and hit:
                 KARAOKE.intro = {"who": hit["who"], "track": p["track"], "artist": p["artist"], "until": gap_end}
             if held:                                       # wait out the gap, then start the song from the very top
                 time.sleep(max(0, gap_end - time.time()))
                 try:
                     SPOTIFY.restart(p, dev)                # (plays it again from 0:00: TVs that ignore "seek" still start clean)
+                    SYNCLOG.note("restart", "play")
                     time.sleep(1.0)
                     q = SPOTIFY.playing()
                     if not (q and q["playing"]):
@@ -5428,6 +5566,7 @@ def _spotify_loop():
                     SPOTIFY.held = None
                     SPOTIFY.err = ""
                 except Exception:
+                    SYNCLOG.note("restart", "seek")
                     try:
                         SPOTIFY.api("PUT", "/me/player/seek", dict({"position_ms": 0}, **({"device_id": dev} if dev else {})))
                     except Exception:
@@ -6059,6 +6198,11 @@ def make_handler(ctl, feed):
                     info["usb"] = ""
                 info["user"] = os.environ.get("USER") or str(os.getuid())
                 self.send(200, info)
+            elif path == "/api/synclog":                  # how well karaoke lined up (Music tab report)
+                q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
+                days = max(1, min(60, int(q.get("days", "7") or 7)))
+                self.send(200, {"now": SYNCLOG.report(days), "weekly": SYNCLOG.d.get("reports", [])[-4:],
+                                "recent": SYNCLOG.d["songs"][-15:]})
             elif path == "/api/karaoke":
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
                 if q.get("q"):
@@ -6311,6 +6455,7 @@ def make_handler(ctl, feed):
                             if KARAOKE.t0 is not None:
                                 KARAOKE.t0 += KARAOKE.offset + KARAOKE.shift
                             KARAOKE.offset, KARAOKE.shift = 0.0, 0.0
+                            SPOTIFY.cfg["karaoke_offset"] = 0.0; SPOTIFY.save()
                             KARAOKE.save_fix()               # forget this song's remembered tap fix too
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "mic_sync":
@@ -7064,5 +7209,6 @@ if __name__ == "__main__":
             threading.Thread(target=MIC.run, daemon=True).start()
             threading.Thread(target=mic_align_loop, daemon=True).start()
             threading.Thread(target=WORDS.run, daemon=True).start()
+            threading.Thread(target=synclog_loop, daemon=True).start()
             start_web(ctl, feed, args.port or (8080 if args.sim else WEB_PORT))
             run_display(ctl, feed, SimMatrix() if args.sim else open_matrix(ctl))

@@ -615,7 +615,10 @@
         <button class="btn ghost" id="spSkip" style="margin-top:8px">⏭️ Skip this song</button>
       </div>
       <div class="karaOnly seg" id="spGap" style="margin-top:10px"><span class="segLabel">⏸️ Pause between songs</span><button data-s="0">Off</button><button data-s="2">2 s</button><button data-s="4">4 s</button><button data-s="6">6 s</button></div>
-      <div id="micBox" class="karaOnly" style="margin-top:12px;padding:10px 12px;border:1px solid var(--line, #2a2f3a);border-radius:12px">
+      <details class="sec karaOnly" id="syncCard" style="margin:10px 0"><summary><span>📊 How well the words line up <small class="dim">(last 7 days)</small></span></summary>
+    <div id="syncRep" class="hint" style="margin-top:8px">Loading…</div>
+  </details>
+  <div id="micBox" class="karaOnly" style="margin-top:12px;padding:10px 12px;border:1px solid var(--line, #2a2f3a);border-radius:12px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
           <span><b>🎙️ Mic sync</b><br><small class="dim" id="micStat"></small></span>
           <input type="checkbox" id="micSync" class="micsw">
@@ -933,6 +936,9 @@
       }
       return json(gview());
     }
+    if (u.includes("/api/synclog")) return json({now: {songs: 23, good: 52, self_fixed: 30, needed_you: 18, mic_start: 61, start_ignored: 22, start_missed: 17, videos: 9,
+        by_source: {request: {songs: 8, needed_you: 12}, mix: {songs: 15, needed_you: 20}}, worst: [{title: "House Again", artist: "Hudson Westbrook", fixes: 2, secs: 3.1}]},
+        weekly: [{at: "2026-12-06", change: "Words now come 0.6 s sooner on every song: 80% of the fixes last week went that way."}], recent: []});
     if (u.startsWith("/api/karaoke")) {
       if (u.includes("?q=")) return json({results: []});
       if (body) {
@@ -3968,6 +3974,20 @@ $("#panelCheckBtn").onclick = async () => {
     kv = await kcall({action: "start_delay", secs: +b.dataset.s}); kpaint(); toast(+b.dataset.s ? `New songs: words wait ${b.dataset.s} s` : "No wait at new songs"); };
   $("#spClean").onchange = async e => { kv = await kcall({action: "clean", on: e.target.checked}); kpaint();
     toast(e.target.checked ? "Clean words on" : "Clean words off"); };
+  $("#syncCard").addEventListener("toggle", async () => {
+    if (!$("#syncCard").open) return;
+    let d; try { d = await fetch("/api/synclog").then(r => r.json()); } catch (e) { $("#syncRep").textContent = "Couldn't load the report."; return; }
+    const r = d.now, w = (d.weekly || []).slice(-1)[0];
+    if (!r.songs) { $("#syncRep").textContent = "No songs yet. After a karaoke night this shows how often the words lined up by themselves."; return; }
+    const src = Object.entries(r.by_source || {}).map(([k, v]) => `${{request: "Requests", mix: "Random mix", other: "Your own"}[k] || k}: ${v.needed_you}% needed a fix (${v.songs} songs)`).join("<br>");
+    $("#syncRep").innerHTML = `<b>${r.songs} songs.</b><br>
+      ✅ Lined up by itself: <b>${r.good}%</b><br>🔧 The ticker fixed it: <b>${r.self_fixed}%</b><br>👆 Needed your tap: <b>${r.needed_you}%</b><br>
+      <div style="margin-top:6px">Start found by the mic: ${r.mic_start}% · ignored (Spotify was ahead): ${r.start_ignored}% · missed: ${r.start_missed}%</div>
+      ${r.videos ? `<div>Music videos / other versions: ${r.videos}%</div>` : ""}
+      ${src ? `<div style="margin-top:6px">${src}</div>` : ""}
+      ${r.worst.length ? `<div style="margin-top:6px"><b>Off the most:</b><br>${r.worst.map(x => `${esc(x.title)} · ${esc(x.artist)} (${x.fixes} fix${x.fixes > 1 ? "es" : ""})`).join("<br>")}</div>` : ""}
+      ${w ? `<div style="margin-top:8px"><b>Weekly check ${esc(w.at)}:</b> ${w.change ? esc(w.change) : "no change needed."}</div>` : `<div style="margin-top:8px">The weekly check runs by itself once a week.</div>`}`;
+  });
   $("#spMusic").onclick = async () => {
     const on = !((kv.spotify || {}).music_on !== false);
     $("#spMusic").textContent = on ? "Starting…" : "Stopping…";
