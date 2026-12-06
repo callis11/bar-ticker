@@ -4663,7 +4663,8 @@ class Spotify:
         self.last_dev, self.last_music, self.filled_at = None, 0.0, 0.0   # keep-the-music-going
         self.idle_since = None
         self._genre_cache = {}
-        self.mix = []                                    # the random mix that's playing (Spotify uris)                           # when the music stopped (a request waiting starts after 15 s)
+        self.mix = []                                    # the random mix that's playing (Spotify uris)
+        self._skip_song, self._skip_votes = None, set()  # jukebox 👎 votes for the song that's on                           # when the music stopped (a request waiting starts after 15 s)
 
     def save_requests(self):
         snap = json.dumps({"requests": self.requests, "sent": self.sent, "sung": self.sung})
@@ -4686,7 +4687,7 @@ class Spotify:
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
                 "requests": [dict({k: r[k] for k in ("who", "track", "artist", "uri")}, votes=len(r.get("votes", [])),
                                   voters=r.get("votes", []), next=bool(r.get("boost"))) for r in self.line()], "singer": self.singer,
-                "skip_votes": len(self._skip_votes) if getattr(self, "_skip_song", None) == (self.now or {}).get("track") else 0,
+                "skip_votes": len(self._skip_votes) if self._skip_song and self._skip_song == (self.now or {}).get("track") else 0,
                 "skip_need": self.SKIP_VOTES,
                 "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "mode": self.cfg.get("mode", "karaoke"), "music_on": self.music_on(), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
@@ -4782,6 +4783,9 @@ class Spotify:
     def active_device(self):
         """The speaker/TV Spotify is on right now, or None. Things the ticker starts by itself only use this,
         so it never wakes up (turns on) a TV that's off."""
+        dev = self.device()                                      # what's playing right now (only an active device shows)
+        if dev:
+            return dev
         try:
             ds = self.api("GET", "/me/player/devices").get("devices", [])
         except Exception:

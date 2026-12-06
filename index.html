@@ -308,7 +308,7 @@
   </button>
 </h1>
 
-<div class="demo" id="demoBar">Demo mode: this is a pretend ticker so you can try the controls. On the real one, this page runs on the Pi and controls the LEDs.</div>
+<div class="demo" id="demoBar">🧪 Demo: a pretend ticker to try the controls.</div>
 <div class="screen"><img id="frame" alt="What the ticker is showing now"><canvas id="sim" width="640" height="64" hidden></canvas></div>
 <div class="warn" id="warn"></div>
 
@@ -337,6 +337,8 @@
     <button data-sc="chill"><span class="ico">🛋️</span><b>Chill</b><i>Scores, weather, extras</i></button>
     <button data-sc="trivia"><span class="ico">🧠</span><b>Trivia night</b><i>Join screen up</i></button>
     <button data-sc="karaoke"><span class="ico">🎤</span><b>Karaoke night</b><i>Words follow Spotify</i></button>
+    <button data-sc="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>Guests pick the music</i></button>
+    <button data-sc="closing"><span class="ico">🌙</span><b>Closing time</b><i>Music off, dim, scores</i></button>
   </div>
 </div>
 
@@ -4288,6 +4290,8 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   function activeScene() {
     if (GV && GV.state && GV.state !== "off") return "trivia";
     if (KV && KV.on) return "karaoke";
+    if (KV && KV.spotify && KV.spotify.music_on === false && (S.brightness || 0) <= 30) return "closing";
+    if (KV && KV.spotify && KV.spotify.mode === "jukebox" && KV.spotify.music_on !== false && !(S.pin && S.pin !== "off")) return "jukebox";
     for (const [k, v] of Object.entries(SCENES)) {
       if (Object.entries(v).every(([kk, vv]) => kk === "pin_last" || (S[kk] ?? (kk.endsWith("_on") ? true : undefined)) === vv)) return k;
     }
@@ -4354,9 +4358,13 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
       save(SCENES[sc], NAMES[sc]);
     } else if (sc === "trivia") {
       await post("/api/game", {action: "open"}); toast("Join screen is up: ticker.local/play"); goPanel("game");
-    } else if (sc === "karaoke") {
-      try { await post("/api/karaoke", {action: "spotify_auto", on: true}); await post("/api/karaoke", {action: "spotify_follow", on: true}); } catch (x) {}
-      toast("Karaoke on: play something on Spotify"); goPanel("sing");
+    } else if (sc === "karaoke" || sc === "jukebox") {
+      try { await post("/api/karaoke", {action: "mode", mode: sc}); } catch (x) {}
+      toast(sc === "karaoke" ? "🎤 Karaoke on: play something on Spotify" : "🎵 Jukebox on: guests add songs at ticker.local/play"); goPanel("sing");
+    } else if (sc === "closing") {                 // one tap at the end of the night
+      if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"});
+      try { await post("/api/karaoke", {action: "mode", mode: "off"}); } catch (x) {}
+      save({mode: "scroll", pin: "off", bottom_on: true, sports_on: true, brightness: 20}, "🌙 Closing time: music off, dimmed, scores");
     }
     setTimeout(poll, 600);
   };
