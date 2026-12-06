@@ -4681,6 +4681,22 @@ class Spotify:
         self.sent = dict(req, sent_at=time.time())
         return True
 
+    def spotify_queue(self, n=5):
+        """What Spotify itself will play next (songs added in the Spotify app, the rest of the mix). Kept 10 s."""
+        hit = getattr(self, "_q_cache", None)
+        if hit and time.time() - hit[0] < 10:
+            return hit[1]
+        out = []
+        try:
+            j = self.api("GET", "/me/player/queue")
+            for t in (j.get("queue") or [])[:n]:
+                if t and t.get("type") == "track":
+                    out.append({"track": t.get("name", ""), "artist": ", ".join(a["name"] for a in t.get("artists", []))})
+        except Exception:
+            pass
+        self._q_cache = (time.time(), out)
+        return out
+
     def skip_soon(self):
         """Skip in the background, so the phone hears back right away (finding a new mix can take a few seconds)."""
         if getattr(self, "_skipping", False):
@@ -5971,7 +5987,7 @@ def make_handler(ctl, feed):
                 SPOTIFY.peek_until = time.time() + 30
                 st = SPOTIFY.status()
                 self.send(200, {"ok": st["connected"] and st["can_queue"], "requests": st["requests"],
-                                "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH, "mode": st["mode"], "music_on": st["music_on"],
+                                "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH, "mode": st["mode"], "music_on": st["music_on"], "spq": SPOTIFY.spotify_queue() if st["connected"] else [],
                                 "faves": PLAYS.faves(), "tonight": PLAYS.tonight(), "asked": PLAYS.asked()})
             elif path == "/api/mic":                     # mic check, for Setup → Advanced
                 info = MIC.status()
@@ -5994,7 +6010,10 @@ def make_handler(ctl, feed):
                     except Exception as e:
                         return self.send(502, {"error": "Couldn't reach the lyrics site: " + str(e)})
                 SPOTIFY.peek_until = time.time() + 30          # the Karaoke tab is open: keep "now playing" fresh
-                self.send(200, KARAOKE.view())
+                v = KARAOKE.view()
+                if v.get("spotify", {}).get("connected"):
+                    v["spotify"]["spq"] = SPOTIFY.spotify_queue()
+                self.send(200, v)
             elif path == "/api/game":
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
                 self.send(200, GAME.view(q.get("pid")))

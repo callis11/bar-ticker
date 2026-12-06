@@ -3903,7 +3903,9 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spReqBox").hidden = !sp.can_queue;
     const rq = sp.requests || [];
     $("#spReq").innerHTML = (sp.singer && sp.now ? (sp.mode === "jukebox" ? `<div>Playing now: <b>${esc(sp.singer)}</b>'s pick · ${esc(sp.now.track)}</div>` : `<div>Singing now: <b>${esc(sp.singer)}</b> · ${esc(sp.now.track)}</div>`) : "") +
-      (rq.length ? rq.map((r, i) => `<div>${i + 1}. ${esc(r.track)} · <b>${esc(r.who)}</b></div>`).join("") : "<div>No requests waiting.</div>");
+      (rq.length ? rq.map((r, i) => `<div>${i + 1}. ${esc(r.track)} · <b>${esc(r.who)}</b></div>`).join("") : "<div>No requests waiting.</div>") +
+      ((sp.spq || []).length ? `<div style="margin-top:8px"><b>Next on Spotify</b>${rq.length ? " (after the requests)" : ""}:</div>` +
+        sp.spq.map(t => `<div class="dim">• ${esc(t.track)} · ${esc(t.artist)}</div>`).join("") : "");
     if (!sp.connected && !$("#spSetup").dataset.opened) { $("#spSetup").open = true; $("#spSetup").dataset.opened = 1; }
     $("#spSetup").hidden = false; $("#spOff").hidden = !sp.connected;
     $("#spSetup").querySelector("summary").textContent = sp.connected ? "Spotify settings" : "Connect Spotify (one time, needs Premium)";

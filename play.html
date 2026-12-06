@@ -369,6 +369,8 @@ function singPaint() {
   $("#sgLine").innerHTML = line.length ? line.map((r, i) =>
     `<div class="row ${r.who.toLowerCase() === name.toLowerCase() ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}</span><span>${esc(r.who)}</span></div>`).join("")
     : '<p class="dim" style="margin:8px 0 0">Nobody in line. You could be first.</p>';
+  if ((SG.spq || []).length) $("#sgLine").innerHTML += `<p class="dim" style="margin:12px 0 2px;font-size:14px">${line.length ? "Then" : "Coming up"} on Spotify:</p>` +
+    SG.spq.map(t => `<div class="row" style="opacity:.75"><span>${esc(t.track)}</span><span>${esc(t.artist.split(",")[0])}</span></div>`).join("");
   if (typeof ideasPaint === "function") ideasPaint();
 }
 async function singPoll() {
