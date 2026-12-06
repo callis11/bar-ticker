@@ -4593,7 +4593,10 @@ class Spotify:
     def status(self):
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
-                "requests": [{k: r[k] for k in ("who", "track", "artist")} for r in self.line()], "singer": self.singer,
+                "requests": [dict({k: r[k] for k in ("who", "track", "artist", "uri")}, votes=len(r.get("votes", [])),
+                                  voters=r.get("votes", []), next=bool(r.get("boost"))) for r in self.line()], "singer": self.singer,
+                "skip_votes": len(self._skip_votes) if getattr(self, "_skip_song", None) == (self.now or {}).get("track") else 0,
+                "skip_need": self.SKIP_VOTES,
                 "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "mode": self.cfg.get("mode", "karaoke"), "music_on": self.music_on(), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
@@ -4786,20 +4789,60 @@ class Spotify:
         if not self.sent and not self.now and not self.requests:
             self.api("GET", "/me/player")                # nothing playing at all: say so now, not later
         self.requests.append({"who": who, "uri": uri, "id": uri.split(":")[-1], "track": str(track)[:80],
-                              "artist": str(artist)[:80], "at": time.time()})
-        self.follow = True                               # the words come up when it plays
-        self.pump()
+                              "artist": str(artist)[:80], "at": time.time(), "votes": [who.lower()]})
+        if not self.jukebox():
+            self.follow = True                           # karaoke: the words come up when it plays
+        # (not handed to Spotify's queue any more: the ticker starts each request itself when it's their turn)
+
+    def host_edit(self, uri, what):
+        """From the owner's Music tab: ✕ take a request out, or ⬆ make it play next."""
+        r = next((r for r in self.requests if r["uri"] == uri), None)
+        if not r:
+            raise ValueError("That song isn't in line any more")
+        if what == "remove":
+            self.requests.remove(r)
+        elif what == "next":
+            r["boost"] = time.time()
+
+    def vote(self, who, uri):
+        """Jukebox: a guest's 👍 on a song in line (once each; tap again to take it back)."""
+        who = " ".join(str(who or "").split())[:14].lower()
+        r = next((r for r in self.requests if r["uri"] == uri), None)
+        if not who or not r:
+            raise ValueError("That song isn't in line any more")
+        v = r.setdefault("votes", [])
+        v.remove(who) if who in v else v.append(who)
+
+    SKIP_VOTES = 3                                       # jukebox: this many 👎 skips the song that's on
+
+    def vote_skip(self, who):
+        who = " ".join(str(who or "").split())[:14].lower()
+        cur = (self.now or {}).get("track")
+        if not who or not cur:
+            raise ValueError("Nothing's playing")
+        if getattr(self, "_skip_song", None) != cur:
+            self._skip_song, self._skip_votes = cur, set()
+        self._skip_votes.add(who)
+        if len(self._skip_votes) >= self.SKIP_VOTES:
+            self._skip_votes = set()
+            self.skip_soon()
+            return True
+        return False
 
     def fair(self, avoid=None):
         """The waiting line in a fair order: everyone's 1st song before anyone's 2nd, never the same person twice in a row.
         Whoever is singing now (or already handed to Spotify) counts as having had a turn."""
-        pool, out, last = list(self.requests), [], (avoid or "").lower()
+        boosted = sorted((r for r in self.requests if r.get("boost")), key=lambda r: -r["boost"])   # host said "play next"
+        pool, out, last = [r for r in self.requests if not r.get("boost")], list(boosted), (avoid or "").lower()
         taken = dict(self.sung)
         if self.sent:
             k = self.sent["who"].lower(); taken[k] = taken.get(k, 0) + 1
+        for r in boosted:
+            last = r["who"].lower(); taken[last] = taken.get(last, 0) + 1
+        juke = self.jukebox()
         while pool:
             ok = [r for r in pool if r["who"].lower() != last] or pool
-            r = min(ok, key=lambda r: (taken.get(r["who"].lower(), 0), r["at"]))
+            r = min(ok, key=lambda r: (-len(r.get("votes", [])) if juke else 0, taken.get(r["who"].lower(), 0), r["at"]))
             pool.remove(r); out.append(r)
             last = r["who"].lower(); taken[last] = taken.get(last, 0) + 1
         return out
@@ -6183,7 +6226,7 @@ def make_handler(ctl, feed):
                 SPOTIFY.peek_until = time.time() + 30
                 st = SPOTIFY.status()
                 self.send(200, {"ok": st["connected"] and st["can_queue"], "requests": st["requests"],
-                                "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH, "mode": st["mode"], "music_on": st["music_on"], "spq": SPOTIFY.spotify_queue() if st["connected"] else [],
+                                "now": st["now"], "singer": st["singer"], "each": REQUESTS_EACH, "mode": st["mode"], "music_on": st["music_on"], "skip_votes": st["skip_votes"], "skip_need": st["skip_need"], "spq": SPOTIFY.spotify_queue() if st["connected"] else [],
                                 "faves": PLAYS.faves(), "tonight": PLAYS.tonight(), "asked": PLAYS.asked()})
             elif path == "/api/mic":                     # mic check, for Setup → Advanced
                 info = MIC.status()
@@ -6382,8 +6425,17 @@ def make_handler(ctl, feed):
                 elif path == "/api/songs":                   # add a request to the bar's Spotify queue / skip
                     j = json.loads(body or b"{}")
                     try:
-                        if j.get("action") == "skip":
+                        a = j.get("action")
+                        if a == "skip":
                             SPOTIFY.skip_soon()
+                        elif a in ("remove", "next"):        # the owner's ✕ / ⬆ on the Music tab
+                            SPOTIFY.host_edit(j.get("uri"), a)
+                        elif a == "vote":                    # jukebox 👍 on Bar Night
+                            SPOTIFY.vote(j.get("who"), j.get("uri"))
+                        elif a == "vote_skip":               # jukebox 👎 on what's playing
+                            skipped = SPOTIFY.vote_skip(j.get("who"))
+                            left = 0 if skipped else SPOTIFY.SKIP_VOTES - len(SPOTIFY._skip_votes)
+                            return self.send(200, {"ok": True, "skipped": skipped, "left": left})
                         else:
                             SPOTIFY.request(j.get("who"), j.get("uri"), j.get("track", ""), j.get("artist", ""))
                     except ValueError as e:
@@ -6436,8 +6488,26 @@ def make_handler(ctl, feed):
                             return self.send(400, {"error": str(e)[:100]})
                         SPOTIFY.peek_until = time.time() + 30
                         return self.send(200, KARAOKE.view())
-                    if j.get("action") == "mode":
-                        SPOTIFY.cfg["mode"] = "jukebox" if j.get("mode") == "jukebox" else "karaoke"
+                    if j.get("action") == "mode":                # 🔇 Off / 🎵 Jukebox / 🎤 Karaoke
+                        m = j.get("mode")
+                        if m == "off":
+                            SPOTIFY.cfg["music_on"] = False
+                            SPOTIFY.follow, SPOTIFY.auto_on = False, False
+                            KARAOKE.act("stop")
+                            try:
+                                dev = SPOTIFY.device()
+                                if dev:
+                                    SPOTIFY.api("PUT", "/me/player/pause", {"device_id": dev})
+                            except Exception:
+                                pass
+                        else:
+                            SPOTIFY.cfg["mode"] = "jukebox" if m == "jukebox" else "karaoke"
+                            SPOTIFY.cfg["music_on"] = True
+                            if m == "karaoke":
+                                SPOTIFY.cfg["auto"] = True           # words come up whenever music plays
+                                p = SPOTIFY.now
+                                if p and p.get("playing"):
+                                    SPOTIFY.follow = True
                         SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "fill":
