@@ -4439,7 +4439,8 @@ class Spotify:
         self.auto_on, self.quiet_since = False, None       # sing-along started by itself / when the music stopped
         self.last_dev, self.last_music, self.filled_at = None, 0.0, 0.0   # keep-the-music-going
         self.idle_since = None
-        self._genre_cache = {}                           # when the music stopped (a request waiting starts after 15 s)
+        self._genre_cache = {}
+        self.mix = []                                    # the random mix that's playing (Spotify uris)                           # when the music stopped (a request waiting starts after 15 s)
 
     def save_requests(self):
         snap = json.dumps({"requests": self.requests, "sent": self.sent, "sung": self.sung})
@@ -4582,7 +4583,8 @@ class Spotify:
         random.shuffle(uris)
         if not uris:
             raise ValueError("couldn't find songs")
-        self.api("PUT", "/me/player/play", {"device_id": dev} if dev else None, body={"uris": uris[:30]})
+        self.mix = uris[:30]                                     # remembered, so a song can be restarted with the rest after it
+        self.api("PUT", "/me/player/play", {"device_id": dev} if dev else None, body={"uris": self.mix})
         self.filled_at = time.time()
         self.sent = None
         return True
@@ -4787,7 +4789,21 @@ class Spotify:
         half = (time.time() - t0) / 2                      # the position was read about halfway through the call
         return {"id": it["id"], "track": it["name"], "artist": ", ".join(a["name"] for a in it.get("artists", [])),
                 "album": (it.get("album") or {}).get("name", ""), "secs": it.get("duration_ms", 0) / 1000,
-                "pos": (j.get("progress_ms") or 0) / 1000 + half, "playing": bool(j.get("is_playing")), "at": time.time()}
+                "pos": (j.get("progress_ms") or 0) / 1000 + half, "playing": bool(j.get("is_playing")), "at": time.time(),
+                "uri": it.get("uri", ""), "ctx": (j.get("context") or {}).get("uri", "")}
+
+    def restart(self, p, dev=None):
+        """Start the song that's on from 0:00 for real. A plain 'seek to 0' is ignored by some TV apps, which left
+        the words seconds behind on songs that weren't requests. Playing it again (keeping its playlist or the
+        rest of the random mix after it) always starts at the top."""
+        body = {"position_ms": 0}
+        if p.get("ctx") and not p["ctx"].startswith("spotify:artist"):
+            body.update(context_uri=p["ctx"], offset={"uri": p["uri"]})
+        elif p.get("uri") in self.mix:
+            body["uris"] = self.mix[self.mix.index(p["uri"]):]
+        else:
+            body["uris"] = [p["uri"]]
+        self.api("PUT", "/me/player/play", {"device_id": dev} if dev else None, body=body)
 
 
 SPOTIFY = Spotify()
@@ -5401,14 +5417,24 @@ def _spotify_loop():
             KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
             if held and hit:
                 KARAOKE.intro = {"who": hit["who"], "track": p["track"], "artist": p["artist"], "until": gap_end}
-            if held:                                       # back to the top of the song, wait out the gap, then go
-                try:                                       # some players (TV apps, videos) won't jump back: that's fine
-                    SPOTIFY.api("PUT", "/me/player/seek", dict({"position_ms": 0}, **({"device_id": dev} if dev else {})))
-                except Exception:
-                    pass
+            if held:                                       # wait out the gap, then start the song from the very top
                 time.sleep(max(0, gap_end - time.time()))
                 try:
-                    SPOTIFY.resume(dev)
+                    SPOTIFY.restart(p, dev)                # (plays it again from 0:00: TVs that ignore "seek" still start clean)
+                    time.sleep(1.0)
+                    q = SPOTIFY.playing()
+                    if not (q and q["playing"]):
+                        SPOTIFY.resume(dev)
+                    SPOTIFY.held = None
+                    SPOTIFY.err = ""
+                except Exception:
+                    try:
+                        SPOTIFY.api("PUT", "/me/player/seek", dict({"position_ms": 0}, **({"device_id": dev} if dev else {})))
+                    except Exception:
+                        pass
+                try:
+                    if SPOTIFY.held:
+                        SPOTIFY.resume(dev)
                     SPOTIFY.held = None
                     SPOTIFY.err = ""
                 except Exception as e:
