@@ -527,7 +527,7 @@
   <div id="extraBox">
     <div class="chips wrap" id="extraPick" hidden><button data-x="trivia">Trivia</button><button data-x="lastnight">Last night</button><button data-x="standings">Standings</button><button data-x="countdown">Countdown</button><button data-x="leaders">Stat leaders</button><button data-x="pickem">Pick'em board</button></div>
     <div class="seg" id="extraStyle"><span class="segLabel">Style</span><button data-v="cut">Cut</button><button data-v="fade">Fade</button><button data-v="flash">Flash</button><button data-v="slide">Slide up</button><button data-v="push">Slide left</button></div>
-    <div class="seg" id="extraEvery"><span class="segLabel">Comes up</span><button data-v="-1">Each lap</button><button data-v="2">2 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
+    <div class="seg" id="extraEvery"><span class="segLabel">Trivia &amp; extras come up</span><button data-v="-1">Each lap</button><button data-v="2">2 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
     <div class="seg" id="triviaSecs"><span class="segLabel">Trivia</span><button data-v="8">8 s</button><button data-v="12">12 s</button><button data-v="20">20 s</button></div>
     <p class="hint" style="margin:6px 0 4px">Trivia categories</p>
     <div class="chips wrap" id="triviaCats"></div>
@@ -4168,7 +4168,8 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const xs = S.extras || ["trivia", "lastnight", "standings", "countdown", "leaders", "pickem"];
     document.querySelectorAll("#botTiles button[data-x]").forEach(b => {
       const on = S.extra_on !== false && xs.includes(b.dataset.x);
-      b.classList.toggle("on", on); b.querySelector("i").textContent = on ? "ON" : "OFF";
+      const ev = S.extra_every ?? 5;                     // show how often right on the tile, so it's not a mystery
+      b.classList.toggle("on", on); b.querySelector("i").textContent = on ? (ev < 0 ? "EACH LAP" : `EVERY ${ev} MIN`) : "OFF";
     });
     document.querySelectorAll("#botTiles button[data-t]").forEach(b => {
       const on = st[b.dataset.t];
