@@ -3875,6 +3875,65 @@ def game_header(d, text, color=TRIVIA_COLOR):
     d.text((W // 2, 8), text, font=font(13), fill=color, anchor="mm")
 
 
+JOIN_QR = [
+    "1111111000110011001111111",
+    "1000001010101101101000001",
+    "1011101001011001101011101",
+    "1011101001101011001011101",
+    "1011101010111111001011101",
+    "1000001001000111101000001",
+    "1111111010101010101111111",
+    "0000000000100100100000000",
+    "1010101000111111100010010",
+    "0110010101100000111000001",
+    "0001101010011100101110111",
+    "1110000100100111101110010",
+    "1101011011010101111001011",
+    "0000100010110110111001001",
+    "1001011111000010100010111",
+    "0110100111010100101001010",
+    "1011111001001101111111000",
+    "0000000010111001100011111",
+    "1111111000111001101010011",
+    "1000001000101101100011010",
+    "1011101010111100111110000",
+    "1011101001110101100010100",
+    "1011101010000010100111001",
+    "1000001000010110100011010",
+    "1111111010110101111100011",
+]   # QR code for http://ticker.local/play (made once with the qrcode library)
+
+
+def draw_join_qr(img, x=2):
+    """The QR code for the guest page, 2 pixels a square, lit background so phone cameras read it.
+    Returns how wide it is."""
+    n = len(JOIN_QR)
+    quiet, px = 2, 2
+    size = (n + quiet * 2) * px
+    y = (ROWS - size) // 2
+    d = ImageDraw.Draw(img)
+    d.rectangle([x, y, x + size - 1, y + size - 1], fill=(170, 170, 170))       # not full white: LEDs bloom
+    for r, row in enumerate(JOIN_QR):
+        for c, bit in enumerate(row):
+            if bit == "1":
+                x0, y0 = x + (c + quiet) * px, y + (r + quiet) * px
+                d.rectangle([x0, y0, x0 + px - 1, y0 + px - 1], fill=(0, 0, 0))
+    return size
+
+
+def up_next_names(limit=4):
+    """Who's singing after this song, for the ticker (like karaoke bars scroll the next singers)."""
+    try:
+        line = SPOTIFY.line()
+    except Exception:
+        return ""
+    seen, names = set(), []
+    for r in line:
+        if r["who"].lower() not in seen:
+            seen.add(r["who"].lower()); names.append(r["who"].upper())
+    return "  ·  ".join(names[:limit])
+
+
 def trivia_game_frame():
     """What the ticker shows during a trivia game."""
     v = GAME.view()
@@ -3882,13 +3941,15 @@ def trivia_game_frame():
     d = ImageDraw.Draw(img)
     st, board = v["state"], v["board"]
     if st == "lobby":
-        game_header(d, "TRIVIA GAME  ·  JOIN ON YOUR PHONE")
-        f, lines = wrap_fit("ticker.local/play", W - 16, 26, start=26)
-        draw_lines(d, lines, f, WHITE, W // 2, 30)
+        qw = draw_join_qr(img) + 8                     # scan to join (or type the address)
+        cx = qw + (W - qw) // 2
+        d.text((cx, 9), "TRIVIA GAME  ·  SCAN OR GO TO", font=font(fit_size("TRIVIA GAME  ·  SCAN OR GO TO", W - qw - 12, 14)), fill=TRIVIA_COLOR, anchor="mm")
+        f, lines = wrap_fit("ticker.local/play", W - qw - 16, 26, start=26)
+        draw_lines(d, lines, f, WHITE, cx, 30)
         names = "  ·  ".join(v["names"]) if v["names"] else "Waiting for players…"
         n = f"{v['players']} IN:  " if v["players"] else ""
-        f2 = font(fit_size(n + names, W - 12, 14))
-        d.text((W // 2, ROWS - 9), n + names, font=f2, fill=(0, 200, 255), anchor="mm")
+        f2 = font(fit_size(n + names, W - qw - 12, 14))
+        d.text((cx, ROWS - 9), n + names, font=f2, fill=(0, 200, 255), anchor="mm")
     elif st == "go":
         game_header(d, (f"{v['sets_total']} ROUNDS OF {v['total']}" if v["sets_total"] > 1 else f"{v['total']} QUESTIONS") + "  ·  GET READY")
         centered(d, str(int(math.ceil(v["left"]))) if v["left"] > 0.5 else "GO!", font(36), TRIVIA_COLOR, cy=ROWS // 2 + 6)
@@ -4376,12 +4437,18 @@ def intro_frame(it):
     nf = font(44)
     nw = max(nf.getlength("GO!"), nf.getlength("8")) + 16
     d.text((W - nw / 2 - 4, ROWS // 2 + 2), num, font=nf, fill=KARAOKE_SUNG, anchor="mm")
-    area = W - nw - 16
+    qw = draw_join_qr(img) + 8                         # scan to add your own song
+    area = W - nw - 16 - qw
+    cx = qw + 8 + area // 2
     who = f"{it['who'].upper()}, YOU'RE UP!"
-    note_text(d, who, font(fit_size(who, area - 20, 24, lo=12)), KARAOKE_COLOR, 8 + area // 2, 18, (True, False))
+    note_text(d, who, font(fit_size(who, area - 20, 22, lo=12)), KARAOKE_COLOR, cx, 13, (True, False))
     song = f"{it['track']}  ·  {it['artist']}"
-    f = font(fit_size(song, area, 18, lo=10))
-    d.text((8 + area // 2, 46), song, font=f, fill=(220, 220, 220), anchor="mm")
+    f = font(fit_size(song, area, 16, lo=10))
+    d.text((cx, 34), song, font=f, fill=(220, 220, 220), anchor="mm")
+    nxt = up_next_names()
+    tail = f"THEN: {nxt}" if nxt else "SCAN TO ADD A SONG  ·  ticker.local/play"
+    f3 = font(fit_size(tail, area, 13, lo=9))
+    d.text((cx, 54), tail, font=f3, fill=(0, 200, 255), anchor="mm")
     return img
 
 
@@ -4422,9 +4489,18 @@ def karaoke_frame():
         if i < 0 or not cur.strip():                           # before the first words, or an instrumental break
             wait = (nxt_t - p) if nxt_t is not None else 0
             if nxt_t is None:
-                note_text(d, "THE END", font(26), KARAOKE_SUNG, W // 2, 36)
+                qw = draw_join_qr(img) + 8                 # song's over: who's next, and scan to add yours
+                nxt = up_next_names()
+                cx = qw + (W - qw) // 2
+                note_text(d, "THE END", font(24), KARAOKE_SUNG, cx, 26)
+                tail = f"UP NEXT: {nxt}" if nxt else "SCAN TO ADD A SONG  ·  ticker.local/play"
+                d.text((cx, 52), tail, font=font(fit_size(tail, W - qw - 12, 14, lo=9)), fill=(0, 200, 255), anchor="mm")
             elif wait > 3:
                 note_text(d, str(int(math.ceil(wait))), font(26), KARAOKE_COLOR, W // 2, 34)
+                nxt = up_next_names()
+                if nxt and wait > 6:                        # a long break: show who's coming up
+                    t = f"UP NEXT: {nxt}"
+                    d.text((W // 2, 57), t, font=font(fit_size(t, W - 20, 12, lo=9)), fill=(0, 200, 255), anchor="mm")
             else:                                              # nearly time: show the next two lines to get ready
                 nxt_j = next((j for j in sung if j > i), None)
                 if nxt_j is None:
