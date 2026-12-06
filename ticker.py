@@ -4019,6 +4019,28 @@ class Karaoke:
     def load(self, song_id):
         self.load_record(lrclib_get(f"/get/{int(song_id)}"))
 
+    FIX_FILE = os.path.join(HERE, "song_fixes.json")      # songs you lined up with 👆 Tap: remembered for next time
+
+    def fixes(self):
+        try:
+            return json.load(open(self.FIX_FILE))
+        except (OSError, ValueError):
+            return {}
+
+    def song_key(self):
+        return (self.title + "|" + self.artist).lower()
+
+    def save_fix(self):
+        d = self.fixes()
+        if abs(self.shift) < 0.3:
+            d.pop(self.song_key(), None)
+        else:
+            d[self.song_key()] = round(self.shift, 2)
+        try:
+            json.dump(d, open(self.FIX_FILE, "w"))
+        except OSError:
+            pass
+
     def load_record(self, r, track="", artist="", secs=0):
         """Words from an LRCLIB record (None = no words found for this song)."""
         r = r or {}
@@ -4038,6 +4060,7 @@ class Karaoke:
             # live take, radio edit), say so, because the words won't line up all the way through
             self.mismatch = round(float(secs) - float(r["duration"])) if secs and r.get("duration") and abs(float(secs) - float(r["duration"])) > 4 else 0
             if new_song:
+                self.shift = float(self.fixes().get(self.song_key(), 0.0))   # tapped into line before: start lined up
                 self.hold, self._song_at = float(self.start_delay), time.time()
                 if "MIC" in globals() and MIC.ok and SPOTIFY.cfg.get("mic_sync", True) and SPOTIFY.follow:
                     self.mic_wait, self.hold = True, 0.0
@@ -4051,6 +4074,13 @@ class Karaoke:
     def _anchor_at(self, t):
         """The mic heard the song begin at time t: the words start from there (plus any Early/Late)."""
         sp = self._last_pos + (t - self._last_at) if self._last_pos is not None else None
+        if sp is not None and abs(sp) > 1.5:
+            # Spotify says the song was already 1.5+ s in (or not started) when the mic heard sound: what it heard
+            # wasn't the song starting (talking, or the TV wouldn't jump back to the start). Trust Spotify instead.
+            self.mic_wait = False
+            MIC.state = "spotify"
+            MIC.last = {"at": time.strftime("%H:%M:%S", time.localtime(t)), "ahead": round(sp, 1), "song": self.title, "ignored": True}
+            return
         self.t0, self.anchor, self.mic_wait, self.paused = t - self.offset, t, False, None
         MIC.state = "synced"
         MIC.last = {"at": time.strftime("%H:%M:%S", time.localtime(t)), "ahead": round(sp, 1) if sp is not None else None,
@@ -4092,8 +4122,8 @@ class Karaoke:
                         self.t0 = now                             # hold the words at the very start until the music begins
                         self._last_pos, self._last_at = pos, now
                         return
-                elif self.t0 is not None and abs(sp_t0 - self.t0) > 8:
-                    self.anchor = None                           # a big jump (someone skipped ahead): follow Spotify again
+                elif self.t0 is not None and abs(sp_t0 - self.t0) > (8 if now - self._song_at < 20 else 3):
+                    self.anchor = None                           # mic and Spotify disagree by seconds: follow Spotify again
                 else:
                     self._last_pos, self._last_at = pos, now
                     return
@@ -4132,6 +4162,7 @@ class Karaoke:
                     self.t0 -= delta
                     self.shift += delta                  # this song only (a video's intro shouldn't carry over)
                     self.hold = 0.0
+                    self.save_fix()                      # ...but remembered for the next time this song plays
             elif action == "stop":
                 self.clear()
 
@@ -6252,8 +6283,9 @@ def make_handler(ctl, feed):
                     if j.get("action") == "reset_timing":
                         with KARAOKE.lock:
                             if KARAOKE.t0 is not None:
-                                KARAOKE.t0 += KARAOKE.offset
-                            KARAOKE.offset = 0.0
+                                KARAOKE.t0 += KARAOKE.offset + KARAOKE.shift
+                            KARAOKE.offset, KARAOKE.shift = 0.0, 0.0
+                            KARAOKE.save_fix()               # forget this song's remembered tap fix too
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "mic_sync":
                         SPOTIFY.cfg["mic_sync"] = bool(j.get("on")); SPOTIFY.save()
