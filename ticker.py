@@ -188,7 +188,7 @@ class Control:
                        "steps": [{"kind": "words", "text": "GO LIONS!", "fx": "steady", "bg": "color", "secs": 5}]}],
             "show_id": "", "show_every": -1, "logos": True,
             # Extras: trivia, last night's finals, standings, countdown to my teams' games, stat leaders (held screens)
-            "extra_on": True, "extras": list(EXTRAS), "extra_style": "fade", "extra_every": 5, "trivia_secs": 12, "trivia_cats": [],
+            "extra_on": True, "extras": list(EXTRAS), "extra_style": "fade", "extra_every": 5, "extra_times": {}, "trivia_secs": 12, "trivia_cats": [],
             "line_alerts": True, "wp_bar": False, "play_on": True,
             "slowdown": GPIO_SLOWDOWN,      # signal timing to the panels (Setup tab); takes effect on restart
             "smooth": "normal",             # scrolling smoothness vs color depth (Setup tab); takes effect on restart
@@ -310,6 +310,8 @@ class Control:
         self.extras = [x for x in EXTRAS if x in (self.extras or [])]
         self.extra_style = self.extra_style if self.extra_style in MOTIONS and self.extra_style != "scroll" else "fade"
         self.extra_every = int(self.extra_every) if int(self.extra_every) in SCREEN_EVERY else 5
+        et = self.extra_times if isinstance(self.extra_times, dict) else {}
+        self.extra_times = {k: int(v) for k, v in et.items() if k in EXTRAS and str(v).lstrip("-").isdigit() and int(v) in EXTRA_EVERY}
         self.trivia_secs = max(5, min(30, int(self.trivia_secs)))
         self.trivia_cats = [c for c in TRIVIA_CATS if c in (self.trivia_cats or [])]   # empty = every category
         sched = []
@@ -850,6 +852,7 @@ STOCK_SETS = ("big", "mine", "movers", "penny", "crypto")   # what the stock par
 SHOW_MODES = ("scroll", "screen", "both")          # in the scroll, held on screen for a few seconds, or both
 SCREEN_SECS = (4, 6, 8, 12, 20)                    # how long each screen stays
 SCREEN_EVERY = (-1, 2, 5, 10)                      # how often screens pop up: after each lap / every N minutes
+EXTRA_EVERY = (-1, 2, 5, 10, 15, 30)               # each extra (trivia, standings…) can have its own
 STOCK_MOVER_SEC, STOCK_MOVER_CLOSED_SEC = 300, 1800
 # "Top movers" = the biggest % movers today among these big names (plus your own stocks), not the whole market
 MOVER_UNIVERSE = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "JPM", "V", "LLY", "WMT", "XOM", "UNH",
@@ -2891,6 +2894,7 @@ def with_motion(img, t, length, motion):
 class Feed:
     """Pulls data in a background thread so the display never stutters."""
     def __init__(self, ctl, demo=False):
+        self._extra_last = {}                            # when each extra (trivia, standings…) last showed
         self.ctl, self.demo, self.pl, self.games = ctl, demo, [], []
         self.last_ok, self.fails, self.last_error = time.time(), 0, ""
         self.last_state, self.ended = {}, {}       # to know when a game just finished
@@ -3120,7 +3124,14 @@ class Feed:
                     for i in range(0, min(ctl.wx_days, len(wx["days"])), per):      # a short strip shows the days in pages
                         out.append(("wx", (wx, "forecast", i)))
         if kind in (None, "extra") and (ctl.extra_on or self.quiet()):
-            out += [("extra", x) for x in self.extra_items()]
+            items = self.extra_items()
+            if ctl.extra_times and not self.halftime():         # each extra on its own clock: only the ones due now
+                now, last = time.time(), self._extra_last
+                def due(k):
+                    m = ctl.extra_times.get(k, ctl.extra_every)
+                    return m < 0 or now - last.get(k, 0) >= m * 60
+                items = [x for x in items if due(x[0])]
+            out += [("extra", x) for x in items]
         return out
 
     def quiet(self):
@@ -3190,6 +3201,10 @@ class Feed:
                 random.shuffle(self._deck)
             self._deck_q = self._deck.pop() % len(pool)
         return pool[self._deck_q]
+
+    def extra_shown(self, k):
+        """An extra just finished on screen: start its own clock."""
+        self._extra_last[k] = time.time()
 
     def trivia_done(self):
         """The trivia question just finished on screen: the next round gets a new one."""
@@ -7040,6 +7055,8 @@ def run_display(ctl, feed, matrix):
                         every, st = getattr(ctl, kind + "_every"), scr_state[kind]
                         if kind == "extra" and feed.halftime():       # halftime: trivia every minute
                             every = 1
+                        elif kind == "extra" and ctl.extra_times:     # each extra has its own clock: look every lap
+                            every = -1
                         if queue and (st["lap"] if every < 0 else time.time() - st["last"] >= every * 60):
                             st["lap"] = False
                             scr_inter = {"alone": False, "i": 0, "start": time.time(), "from": frame.copy(), "queue": queue, "kind": kind}
@@ -7060,8 +7077,10 @@ def run_display(ctl, feed, matrix):
                     t = time.time() - scr_inter["start"]
                     length = item_len(kind, data)
                     if t >= length:
-                        if kind == "extra" and data[0] == "trivia":
-                            feed.trivia_done()
+                        if kind == "extra":
+                            feed.extra_shown(data[0])
+                            if data[0] == "trivia":
+                                feed.trivia_done()
                         scr_inter["i"] += 1
                         scr_inter["start"], scr_inter["from"] = time.time(), frame.copy()
                         continue

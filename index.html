@@ -532,7 +532,9 @@
   <div id="extraBox">
     <div class="chips wrap" id="extraPick" hidden><button data-x="trivia">Trivia</button><button data-x="lastnight">Last night</button><button data-x="standings">Standings</button><button data-x="countdown">Countdown</button><button data-x="leaders">Stat leaders</button><button data-x="pickem">Pick'em board</button></div>
     <div class="seg" id="extraStyle"><span class="segLabel">Style</span><button data-v="cut">Cut</button><button data-v="fade">Fade</button><button data-v="flash">Flash</button><button data-v="slide">Slide up</button><button data-v="push">Slide left</button></div>
-    <div class="seg" id="extraEvery"><span class="segLabel">Trivia &amp; extras come up</span><button data-v="-1">Each lap</button><button data-v="2">2 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
+    <p class="hint" style="margin:6px 0 4px"><b>How often each one comes up</b></p>
+    <div id="extraTimes"></div>
+    <div class="seg" id="extraEvery" hidden><span class="segLabel">Trivia &amp; extras come up</span><button data-v="-1">Each lap</button><button data-v="2">2 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
     <div class="seg" id="triviaSecs"><span class="segLabel">Trivia</span><button data-v="8">8 s</button><button data-v="12">12 s</button><button data-v="20">20 s</button></div>
     <p class="hint" style="margin:6px 0 4px">Trivia categories</p>
     <div class="chips wrap" id="triviaCats"></div>
@@ -1439,6 +1441,15 @@ function renderExtras() {
   document.querySelectorAll("#extraPick button").forEach(b => b.classList.toggle("on", picks.includes(b.dataset.x)));
   document.querySelectorAll("#extraStyle button").forEach(b => b.classList.toggle("on", b.dataset.v === (S.extra_style || "fade")));
   document.querySelectorAll("#extraEvery button").forEach(b => b.classList.toggle("on", +b.dataset.v === (S.extra_every ?? 5)));
+  {                                                   // one row per extra that's on, each with its own timing
+    const NAMES = {trivia: "🧠 Trivia", lastnight: "🌙 Last night", standings: "📊 Standings", countdown: "⏳ Countdown", leaders: "🥇 Leaders", pickem: "🗳️ Pick'em"};
+    const on = (S.extras || ["trivia", "lastnight", "standings", "countdown", "leaders"]).filter(k => NAMES[k]), times = S.extra_times || {};
+    const html = on.map(k => { const v = times[k] ?? S.extra_every ?? 5;
+      return `<div class="seg exT" data-k="${k}"><span class="segLabel">${NAMES[k]}</span>` +
+        [[-1, "Lap"], [2, "2m"], [5, "5m"], [10, "10m"], [15, "15m"], [30, "30m"]].map(([n, t]) => `<button data-v="${n}" class="${n === v ? "on" : ""}">${t}</button>`).join("") + "</div>"; }).join("")
+      || '<p class="hint">Turn on an extra above (Trivia, Last night…) to set how often it comes up.</p>';
+    if ($("#extraTimes").innerHTML !== html) $("#extraTimes").innerHTML = html;
+  }
   document.querySelectorAll("#triviaSecs button").forEach(b => b.classList.toggle("on", +b.dataset.v === (S.trivia_secs || 12)));
   $("#extraHint").textContent = picks.length ? `${picks.map(p => EXTRA_NAMES[p]).join(", ")} take turns between the crawl. Trivia shows the question with a countdown, then the answer. At halftime of a game you're watching, a 3-question trivia round comes up every minute.` : "Pick at least one.";
   document.querySelectorAll("#slowSeg button").forEach(b => b.classList.toggle("on", +b.dataset.v === (S.slowdown || 6)));
@@ -1467,6 +1478,9 @@ window.renderExtras = renderExtras;                 // this part of the page sit
 $("#extraOn").onchange = e => save({extra_on: e.target.checked}, e.target.checked ? "Extras on" : "Extras off");
 $("#extraPick").onclick = e => { const b = e.target.closest("button"); if (b) save({extras: toggleList(S.extras || Object.keys(EXTRA_NAMES), b.dataset.x)}, EXTRA_NAMES[b.dataset.x]); };
 $("#extraStyle").onclick = e => { const b = e.target.closest("button"); if (b && b.dataset.v) save({extra_style: b.dataset.v}, "Extras: " + b.textContent.toLowerCase()); };
+$("#extraTimes").onclick = e => { const b = e.target.closest("button"), row = e.target.closest(".exT"); if (!b || !row) return;
+  const times = Object.assign({}, S.extra_times || {}); times[row.dataset.k] = +b.dataset.v;
+  save({extra_times: times}, row.querySelector(".segLabel").textContent + ": " + (b.dataset.v === "-1" ? "each lap" : "every " + b.dataset.v + " min")); };
 $("#extraEvery").onclick = e => { const b = e.target.closest("button"); if (b && b.dataset.v) save({extra_every: +b.dataset.v}, "Extras come up: " + b.textContent.toLowerCase()); };
 $("#triviaSecs").onclick = e => { const b = e.target.closest("button"); if (b && b.dataset.v) save({trivia_secs: +b.dataset.v}, `${b.dataset.v} seconds to answer`); };
 $("#scanSeg").onclick = async e => { const b = e.target.closest("button"); if (!b || !b.dataset.v) return;
@@ -4233,7 +4247,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const xs = S.extras || ["trivia", "lastnight", "standings", "countdown", "leaders", "pickem"];
     document.querySelectorAll("#botTiles button[data-x]").forEach(b => {
       const on = S.extra_on !== false && xs.includes(b.dataset.x);
-      const ev = S.extra_every ?? 5;                     // show how often right on the tile, so it's not a mystery
+      const ev = (S.extra_times || {})[b.dataset.x] ?? S.extra_every ?? 5;   // each tile shows its own timing
       b.classList.toggle("on", on); b.querySelector("i").textContent = on ? (ev < 0 ? "EACH LAP" : `EVERY ${ev} MIN`) : "OFF";
     });
     document.querySelectorAll("#botTiles button[data-t]").forEach(b => {
