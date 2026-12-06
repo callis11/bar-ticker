@@ -161,7 +161,7 @@ CFB_TOP25_ONLY = True      # college slates are huge; scroll only ranked teams +
 WHITE, GOLD, GREEN, RED, GRAY = (255,255,255), (255,190,0), (0,230,80), (255,40,40), (130,130,130)
 ODDS_COLOR, DOT = (0, 200, 200), ("  •  ", (60, 60, 60))
 
-EXTRAS = ["trivia", "lastnight", "standings", "countdown", "leaders"]   # what the Extras screens can show
+EXTRAS = ["trivia", "lastnight", "standings", "countdown", "leaders", "pickem"]   # what the Extras screens can show
 TRIVIA_CATS = ["LIONS", "NFL", "PISTONS", "NBA", "MSU", "COLLEGE", "RED WINGS", "NHL", "TIGERS", "MLB", "GOLF", "SOCCER", "OLYMPICS"]
 
 # ------------------------------------------------------------------ control state (set from the phone)
@@ -3150,9 +3150,10 @@ class Feed:
                 for k, chunk in enumerate(pages):          # e.g. Big Ten: 18 teams = 3 screens
                     out.append(("standings", (f"{title}  ({k + 1}/{len(pages)})", chunk, k * per)))
         out += [("cd", c) for c in countdowns() if 0 < c["at"] - time.time() < 30 * 86400][:2]
-        _, board = pickem_score(self)
-        if board:
-            out.append(("pickem", board))
+        if "pickem" in ctl.extras:                    # the Pick'em leaderboard: only when it's turned on
+            _, board = pickem_score(self)
+            if board:
+                out.append(("pickem", board))
         if "trivia" in ctl.extras and self.trivia:
             pool = self.trivia_pool()
             ht = self.halftime()
@@ -3160,9 +3161,23 @@ class Feed:
                 n = int(time.time() // 60) * 3
                 return [("trivia", dict(pool[(n + i) % len(pool)], cat=f"HALFTIME TRIVIA  ·  {pool[(n + i) % len(pool)].get('cat', '')}"))
                         for i in range(3)]
-            n = int(time.time() // max(60, (ctl.extra_every if ctl.extra_every > 0 else 3) * 60))
-            out.insert(0, ("trivia", pool[n % len(pool)]))        # trivia leads the round
+            out.insert(0, ("trivia", self.next_trivia(pool)))      # trivia leads the round
         return out
+
+    def next_trivia(self, pool):
+        """A different question every round: works through a shuffled deck of the picked categories, so nothing
+        repeats until they've all been shown."""
+        now = time.time()
+        key = tuple(sorted({q.get("cat", "") for q in pool}))
+        if getattr(self, "_deck_key", None) != key:
+            self._deck_key, self._deck, self._deck_q = key, [], None
+        if self._deck_q is None or now - self._deck_at > 30:        # (the round can be asked for more than once)
+            if not self._deck:
+                self._deck = list(range(len(pool)))
+                random.shuffle(self._deck)
+            self._deck_q = self._deck.pop() % len(pool)
+            self._deck_at = now
+        return pool[self._deck_q]
 
     def trivia_pool(self):
         """The questions from the categories picked on the phone (all of them when none are picked)."""
