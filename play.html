@@ -60,6 +60,10 @@
   .sw button.on { background:var(--gold); color:#000; border-color:var(--gold); }
   .song { display:flex; gap:10px; align-items:center; width:100%; text-align:left; font:inherit; color:#fff; background:#0b0d12;
           border:1px solid var(--line); border-radius:12px; padding:8px; margin-top:8px; }
+  .vote { flex:none; font:inherit; font-weight:800; font-size:15px; padding:7px 11px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
+  .vote.on { background:var(--gold); color:#000; border-color:var(--gold); }
+  .vskip { margin-top:10px; width:100%; font:inherit; font-weight:700; font-size:15px; padding:10px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:#ff8a8a; }
+  .vskip:disabled { opacity:.5; }
   .chips { display:flex; gap:6px; overflow-x:auto; padding:10px 0 6px; margin:0 -4px; scrollbar-width:none; }
   .chips::-webkit-scrollbar { display:none; }
   .chips button { flex:none; font:inherit; font-size:15px; font-weight:700; padding:9px 12px; border-radius:999px; border:1px solid var(--line); background:#0b0d12; color:var(--dim); }
@@ -209,11 +213,15 @@
         return json({results: [{uri: "spotify:track:demoq", id: "dq", track: decodeURIComponent(u.split("?q=")[1]).replace(/\+/g, " "), artist: "", secs: 210, art: ""}]});
       if (q != null) return json({results: SONGS.filter(s => s.toLowerCase().includes(q) || q.length < 3).concat(SONGS).slice(0, 6).map((s, i) => {
         const [track, artist] = s.split(" · "); return {uri: "spotify:track:demo" + i, id: "d" + i, track, artist, secs: 200 + i * 7, art: ""}; })});
-      if (body && body.uri) {
+      if (body && body.action === "vote") { const r = K.requests.find(r => r.uri === body.uri);
+        if (r) { r.voters = r.voters || []; const w = String(body.who).toLowerCase(); r.voters = r.voters.includes(w) ? r.voters.filter(x => x !== w) : r.voters.concat(w); r.votes = r.voters.length; }
+        return json({ok: true}); }
+      if (body && body.action === "vote_skip") { K.skip = (K.skip || 0) + 1; const s = K.skip >= 3; if (s) K.skip = 0; return json({ok: true, skipped: s, left: 3 - K.skip}); }
+      if (body && body.uri && !body.action) {
         if (K.requests.filter(r => r.who.toLowerCase() === String(body.who).toLowerCase()).length >= 2) return json({error: "You've got 2 songs waiting. Sing those first!"});
-        K.requests.push({who: body.who, track: body.track, artist: body.artist}); return json({ok: true, requests: K.requests}); }
+        K.requests.push({who: body.who, track: body.track, artist: body.artist, uri: body.uri + ":" + Date.now(), votes: 1, voters: [String(body.who).toLowerCase()]}); return json({ok: true, requests: K.requests}); }
       return json({ok: true, requests: K.requests, now: {track: "Sweet Caroline", artist: "Neil Diamond", playing: true}, singer: "Mike", each: 2,
-        mode: location.hash.includes("juke") ? "jukebox" : "karaoke",
+        mode: location.hash.includes("juke") ? "jukebox" : "karaoke", skip_votes: K.skip || 0, skip_need: 3,
         asked: [{uri: "spotify:track:a1", track: "Friends in Low Places", artist: "Garth Brooks", n: 6}, {uri: "spotify:track:a2", track: "A Bar Song (Tipsy)", artist: "Shaboozey", n: 4}],
         faves: [{uri: "spotify:track:f1", track: "Friends in Low Places", artist: "Garth Brooks", n: 9, sung: 4}, {uri: "spotify:track:f2", track: "Tennessee Whiskey", artist: "Chris Stapleton", n: 7},
                 {uri: "spotify:track:f3", track: "Ain't No Love In Oklahoma", artist: "Luke Combs", n: 5}, {uri: "spotify:track:f4", track: "happier", artist: "Olivia Rodrigo", n: 3}],
@@ -363,16 +371,30 @@ function singPaint() {
   if (!named || !SG) return;
   const n = SG.now;
   $("#sgNow").innerHTML = n ? `<div class="cat">Now playing</div><div style="font-size:19px;font-weight:700;margin-top:4px">${esc(n.track)}</div>
-      <div class="dim">${esc(n.artist)}${SG.singer ? ` · <b style="color:var(--gold)">${esc(SG.singer)}</b> ${SG.mode === "jukebox" ? "picked it" : "is singing"}` : ""}</div>`
+      <div class="dim">${esc(n.artist)}${SG.singer ? ` · <b style="color:var(--gold)">${esc(SG.singer)}</b> ${SG.mode === "jukebox" ? "picked it" : "is singing"}` : ""}</div>
+      ${SG.mode === "jukebox" ? `<button class="vskip" id="sgSkipVote">👎 Vote to skip <small>${SG.skip_votes || 0}/${SG.skip_need || 3}</small></button>` : ""}`
     : `<div class="cat">Now playing</div><div class="dim" style="margin-top:4px">Nothing yet. Pick a song!</div>`;
   const line = SG.requests || [];
-  $("#sgLine").innerHTML = line.length ? line.map((r, i) =>
-    `<div class="row ${r.who.toLowerCase() === name.toLowerCase() ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}</span><span>${esc(r.who)}</span></div>`).join("")
-    : '<p class="dim" style="margin:8px 0 0">Nobody in line. You could be first.</p>';
+  const juke = SG.mode === "jukebox", me = name.toLowerCase();
+  $("#sgLine").innerHTML = (juke && line.length ? '<p class="dim" style="margin:6px 0 4px;font-size:14px">Tap 👍 on songs you want sooner. Most votes play first.</p>' : "") +
+    (line.length ? line.map((r, i) => {
+      const mine = (r.voters || []).includes(me);
+      return `<div class="row ${r.who.toLowerCase() === me ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}<br><small class="dim">${esc(r.who)}</small></span>
+        ${juke ? `<button class="vote ${mine ? "on" : ""}" data-u="${esc(r.uri)}">👍 ${r.votes || 0}</button>` : `<span>${esc(r.who)}</span>`}</div>`; }).join("")
+    : '<p class="dim" style="margin:8px 0 0">Nobody in line. You could be first.</p>');
   if ((SG.spq || []).length) $("#sgLine").innerHTML += `<p class="dim" style="margin:12px 0 2px;font-size:14px">${line.length ? "Then" : "Coming up"} on Spotify:</p>` +
     SG.spq.map(t => `<div class="row" style="opacity:.75"><span>${esc(t.track)}</span><span>${esc(t.artist.split(",")[0])}</span></div>`).join("");
   if (typeof ideasPaint === "function") ideasPaint();
 }
+$("#sgLine").onclick = async e => { const b = e.target.closest("button.vote"); if (!b) return;
+  b.classList.toggle("on"); if (navigator.vibrate) navigator.vibrate(15);
+  await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({action: "vote", who: name, uri: b.dataset.u})}).catch(() => {});
+  singPoll(); };
+$("#sgNow").onclick = async e => { const b = e.target.closest("#sgSkipVote"); if (!b || b.disabled) return;
+  b.disabled = true; if (navigator.vibrate) navigator.vibrate(25);
+  const r = await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({action: "vote_skip", who: name})}).then(r => r.json()).catch(() => ({}));
+  $("#sgMsg").textContent = r.error || (r.skipped ? "Skipped! Next song coming up." : `Vote counted. ${r.left} more and it's skipped.`);
+  singPoll(); };
 async function singPoll() {
   if (view !== "sing") return;
   try { SG = await (await fetch("/api/songs")).json(); singPaint(); } catch (e) {}
