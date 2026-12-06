@@ -60,6 +60,10 @@
   .sw button.on { background:var(--gold); color:#000; border-color:var(--gold); }
   .song { display:flex; gap:10px; align-items:center; width:100%; text-align:left; font:inherit; color:#fff; background:#0b0d12;
           border:1px solid var(--line); border-radius:12px; padding:8px; margin-top:8px; }
+  .teamPick { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-top:8px; }
+  .teamPick button { font:inherit; font-weight:800; font-size:18px; padding:12px 6px; border-radius:12px; border:2px solid var(--tc); background:#0b0d12; color:var(--tc); }
+  .teamPick button.on { background:var(--tc); color:#000; }
+  .teamPick small { display:block; font-size:12px; font-weight:600; opacity:.8; }
   .vote { flex:none; font:inherit; font-weight:800; font-size:15px; padding:7px 11px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
   .vote.on { background:var(--gold); color:#000; border-color:var(--gold); }
   .vskip { margin-top:10px; width:100%; font:inherit; font-weight:700; font-size:15px; padding:10px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:#ff8a8a; }
@@ -176,12 +180,21 @@
     const names = [...BOTS, ...(G.me ? [G.me] : [])];
     const board = names.map(n => ({name: n, score: G.score[n] || 0})).sort((a, b) => b.score - a.score);
     const v = {state: G.state, players: names.length, names, secs: G.secs, rounds: 3, sets: 1, set: 1, sets_total: 1, board};
+    if (location.hash.includes("teams")) {                 // demo with 2 teams: bots split, you pick
+      const TN = [["RED", "#ff4646"], ["BLUE", "#3c96ff"]], team = n => n === G.me ? (G.team ?? 0) : BOTS.indexOf(n) % 2;
+      v.teams_n = 2;
+      v.team_names = TN.map(([n, c], i) => ({name: n, color: c, n: names.filter(x => team(x) === i).length}));
+      v.teams = TN.map(([n, c], i) => { const mem = names.filter(x => team(x) === i), tot = mem.reduce((a, x) => a + (G.score[x] || 0), 0);
+        const best = mem.slice().sort((a, b) => (G.score[b] || 0) - (G.score[a] || 0))[0] || "";
+        return {team: i, name: n, color: c, score: mem.length ? Math.round(tot / mem.length) : 0, total: tot, n: mem.length, mvp: best, mvp_score: G.score[best] || 0}; })
+        .sort((a, b) => b.score - a.score);
+    }
     if (["go", "question", "reveal"].includes(G.state))
       Object.assign(v, {n: G.n + 1, total: Q.length, cat: q.cat, q: q.q, choices: q.choices, answered: (G.pick != null) + Math.min(2, (now - G.t0) / 4 | 0),
                         left: G.state === "go" ? 4 - (now - G.t0) : G.secs - (now - G.t0), right: q.right, answer: q.choices[q.right], got: 1});
     if (G.state === "lobby") v.state = "off";              // like the real page: join any time, then it starts
     if (G.me) v.me = {name: G.me, score: G.score[G.me], right: G.right[G.me], rank: board.findIndex(r => r.name === G.me) + 1,
-                      pick: G.pick, changed: G.changed, points: G.state === "reveal" || G.state === "final" ? G.last : null};
+                      pick: G.pick, changed: G.changed, points: G.state === "reveal" || G.state === "final" ? G.last : null, team: G.team ?? 0};
     return v;
   }
   const K = {requests: [{who: "Sue", track: "Don't Stop Believin'", artist: "Journey"}]};
@@ -198,6 +211,7 @@
     if (u.startsWith("/api/game")) {
       if (body && body.action === "join") { G.me = String(body.name || "You").slice(0, 14); G.score[G.me] = G.score[G.me] || 0; G.right[G.me] = G.right[G.me] || 0;
         if (G.state === "lobby") G.t0 = Date.now() / 1000; return json({pid: "demo-" + G.me}); }
+      if (body && body.action === "team") { G.team = +body.team; return json(view()); }
       if (body && body.action === "answer") { tick();
         if (G.state === "question" && (G.pick == null || (!G.changed && G.pick !== body.choice))) { G.changed = G.pick != null; G.pick = body.choice; G.took = Date.now() / 1000 - G.t0; }
         return json({ok: true}); }
@@ -268,6 +282,16 @@ async function pick(i) {
   if (navigator.vibrate) navigator.vibrate(30);
 }
 
+function teamPicker(v, me) {                // teams on: tap your team
+  if (!v.teams_n) return "";
+  return `<div class="cat center" style="margin-top:12px">Your team</div><div class="teamPick">` + (v.team_names || []).map((t, i) =>
+    `<button data-team="${i}" class="${me.team === i ? "on" : ""}" style="--tc:${t.color}">${esc(t.name)}<small>${t.n}</small></button>`).join("") + "</div>";
+}
+function teamBoardHtml(v) {
+  if (!v.teams_n || !(v.teams || []).length) return "";
+  return '<div class="board" style="margin-bottom:10px">' + v.teams.map((t, i) =>
+    `<div class="row ${V.me && V.me.team === t.team ? "me" : ""}"><span style="color:${t.color}">${i + 1}. Team ${esc(t.name)}</span><span>${t.score} <small class="dim">avg</small></span></div>`).join("") + "</div>";
+}
 function boardHtml(rows, n) {
   return '<div class="board">' + rows.slice(0, n).map((r, i) =>
     `<div class="row ${V.me && r.name === V.me.name ? "me" : ""}"><span>${i + 1}. ${esc(r.name)}</span><span>${r.score}</span></div>`).join("") + "</div>";
@@ -277,7 +301,7 @@ function draw(force) {
   const v = V, me = v.me;
   $("#me").hidden = !me;
   if (me) $("#me").innerHTML = `${esc(me.name)} · <b>${me.score}</b>`;
-  const key = [v.state, v.n, me && me.pick, me && me.changed, v.answered, v.players, v.state === "question" ? "" : Math.ceil(v.left || 0), (v.board || []).length].join("|");
+  const key = [v.state, v.n, me && me.pick, me && me.changed, v.answered, v.players, v.state === "question" ? "" : Math.ceil(v.left || 0), (v.board || []).length, me && me.team, JSON.stringify(v.team_names || [])].join("|");
   if (!force && key === lastKey) return;
   if (!me && $("#nm")) {          // typing a name: never redraw the box out from under you
     const sub = $("#joinSub"); if (sub) sub.textContent = v.state === "off" || v.state === "lobby" ? "Join now. The game starts when the host taps Start." : "A game is going. Jump in now.";
@@ -293,6 +317,7 @@ function draw(force) {
   } else if (v.state === "lobby" || v.state === "off") {
     h = `<div class="card center"><div class="big">You're in!</div><p class="dim">Keep this page open. The questions pop up here when the game starts.</p>
       <div class="dim">${v.players} playing</div><div class="names">${v.names.map(n => `<span>${esc(n)}</span>`).join("")}</div>
+      ${teamPicker(v, me)}
       <p><a class="change" href="#" id="chg">Change name</a></p></div>`;
   } else if (v.state === "go") {
     h = `<div class="card center"><div class="cat">${v.sets_total > 1 ? `${v.sets_total} rounds of ${v.total}` : `${v.total} questions`}</div><div class="big">Get ready…</div><div class="result">${Math.ceil(v.left) || "GO"}</div>
@@ -314,17 +339,24 @@ function draw(force) {
   } else if (v.state === "break") {
     h = `<div class="card"><div class="cat center">End of round ${v.done_set} of ${v.sets_total}</div>
       <div class="big">Round ${v.done_set + 1} in ${Math.ceil(v.left)}</div>
-      <p class="center dim" style="margin-top:0">You're #${me.rank} with ${me.score}</p>${boardHtml(v.board, 10)}</div>`;
+      <p class="center dim" style="margin-top:0">You're #${me.rank} with ${me.score}</p>${teamBoardHtml(v)}${boardHtml(v.board, 10)}${teamPicker(v, me)}</div>`;
   } else if (v.state === "final") {
     const win = v.board[0] && v.board[0].score > 0 ? v.board[0] : null;
-    h = `<div class="card"><div class="crown">🏆</div><div class="big">${win ? esc(win.name) + " wins!" : "Game over"}</div>
-      <p class="center dim" style="margin-top:0">You finished #${me.rank} with ${me.score} (${me.right} right)</p>${boardHtml(v.board, 15)}</div>`;
+    const tw = v.teams_n && (v.teams || [])[0] && v.teams[0].total > 0 ? v.teams[0] : null;
+    const mine = tw && me.team === tw.team;
+    h = `<div class="card"><div class="crown">${mine || (win && win.name === me.name) ? "🎉🏆🎉" : "🏆"}</div>
+      <div class="big">${tw ? `<span style="color:${tw.color}">Team ${esc(tw.name)}</span> wins!` : win ? esc(win.name) + " wins!" : "Game over"}</div>
+      ${tw ? `<p class="center" style="margin:0 0 6px">MVP: <b>${esc(tw.mvp)}</b> (${tw.mvp_score})</p>` : ""}
+      <p class="center dim" style="margin-top:0">You finished #${me.rank} with ${me.score} (${me.right} right)</p>${teamBoardHtml(v)}${boardHtml(v.board, 15)}</div>`;
   }
   $("#app").innerHTML = h;
   const jb = $("#joinBtn");
   if (jb) { const go = () => { const n = $("#nm").value.trim(); if (n) join(n); }; jb.onclick = go; $("#nm").onkeydown = e => { if (e.key === "Enter") go(); }; }
   const cg = $("#chg"); if (cg) cg.onclick = e => { e.preventDefault(); pid = null; V.me = null; try { localStorage.removeItem("trivia_pid"); } catch (x) {} draw(true); };
   document.querySelectorAll(".choices button").forEach(b => b.onclick = () => pick(+b.dataset.i));
+  document.querySelectorAll(".teamPick button").forEach(b => b.onclick = async () => {
+    if (navigator.vibrate) navigator.vibrate(20);
+    await api({action: "team", pid, team: +b.dataset.team}); poll(); });
 }
 
 async function poll() {

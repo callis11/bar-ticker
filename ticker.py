@@ -3725,11 +3725,15 @@ GAME_GO = 4              # "get ready" before the first question
 GAME_BREAK = 25          # scores between rounds (the host can start the next round sooner)
 
 
+TEAMS = [("RED", (255, 70, 70)), ("BLUE", (60, 150, 255)), ("GREEN", (40, 215, 95)), ("GOLD", (255, 190, 0))]
+
+
 class TriviaGame:
     """One game at a time. Everything runs off the clock, so the display and the phones always agree."""
 
     def __init__(self):
         self.lock = threading.Lock()
+        self.teams = 0                                   # 0 = everyone for themselves, or 2-4 teams
         self.state, self.players, self.qs, self.n = "off", {}, [], 0
         self.rounds, self.secs, self.t0, self.answers, self.last = 10, 20, 0.0, {}, {}
         self.sets = 1                                    # rounds; self.rounds = questions in each round
@@ -3743,6 +3747,42 @@ class TriviaGame:
     def clear_players(self):
         with self.lock:
             self.players = {}
+
+    def set_teams(self, n):
+        """Solo (0) or 2-4 teams. Players already in are spread out evenly; they can switch on their phone."""
+        n = int(n or 0)
+        n = n if n in (2, 3, 4) else 0
+        with self.lock:
+            self.teams = n
+            if n:
+                counts = [0] * n
+                for p in self.players.values():
+                    if p.get("team") is not None and p["team"] < n:
+                        counts[p["team"]] += 1
+                for p in self.players.values():
+                    if p.get("team") is None or p["team"] >= n:
+                        t = counts.index(min(counts)); p["team"] = t; counts[t] += 1
+
+    def pick_team(self, pid, t):
+        with self.lock:
+            if pid in self.players and self.teams and 0 <= int(t) < self.teams and self.state in ("off", "lobby", "go", "break"):
+                self.players[pid]["team"] = int(t)
+                return True
+        return False
+
+    def team_board(self):
+        """Teams ranked by their average score (fair when one team has more people), plus each team's best player."""
+        out = []
+        for t in range(self.teams):
+            mem = [p for p in self.players.values() if p.get("team") == t]
+            if not mem:
+                continue
+            tot = sum(p["score"] for p in mem)
+            best = max(mem, key=lambda p: p["score"])
+            name, col = TEAMS[t]
+            out.append({"team": t, "name": name, "color": "#%02x%02x%02x" % col, "score": round(tot / len(mem)),
+                        "total": tot, "n": len(mem), "mvp": best["name"], "mvp_score": best["score"]})
+        return sorted(out, key=lambda r: (-r["score"], -r["total"]))
 
     def start(self, pool, rounds=None, secs=None, sets=None):
         with self.lock:
@@ -3794,6 +3834,9 @@ class TriviaGame:
                     return k
             pid = os.urandom(6).hex()
             self.players[pid] = {"name": name, "score": 0, "right": 0}
+            if self.teams:                                # teams on: start them on the smallest team
+                counts = [sum(1 for p in self.players.values() if p.get("team") == t) for t in range(self.teams)]
+                self.players[pid]["team"] = counts.index(min(counts))
             return pid
 
     def answer(self, pid, choice):
@@ -3856,7 +3899,10 @@ class TriviaGame:
             out = {"state": self.state, "players": len(self.players), "rounds": self.rounds, "secs": self.secs,
                    "sets": self.sets, "set": min(self.n // per + 1, self.sets) if self.qs else 1,
                    "sets_total": max(1, -(-len(self.qs) // per)) if self.qs else self.sets,
-                   "names": [p["name"] for p in self.players.values()][:40]}
+                   "names": [p["name"] for p in self.players.values()][:40],
+                   "teams_n": self.teams, "teams": self.team_board() if self.teams else [],
+                   "team_names": [{"name": n, "color": "#%02x%02x%02x" % c,
+                                   "n": sum(1 for p in self.players.values() if p.get("team") == i)} for i, (n, c) in enumerate(TEAMS[:self.teams])]}
             if self.state == "break":
                 out["left"] = max(0, GAME_BREAK - (now - self.t0))
                 out["done_set"] = self.n // per
@@ -3876,7 +3922,7 @@ class TriviaGame:
             if pid in self.players:
                 me = self.players[pid]
                 mine_ = self.answers.get(pid)
-                out["me"] = {"name": me["name"], "score": me["score"], "right": me["right"],
+                out["me"] = {"name": me["name"], "score": me["score"], "right": me["right"], "team": me.get("team"),
                              "rank": next(i for i, r in enumerate(board) if r["pid"] == pid) + 1,
                              "pick": mine_[0] if mine_ else None, "changed": bool(mine_ and mine_[2]),
                              "points": self.last.get(pid)}
@@ -3961,10 +4007,16 @@ def trivia_game_frame():
         d.text((cx, 9), "TRIVIA GAME  ·  SCAN OR GO TO", font=font(fit_size("TRIVIA GAME  ·  SCAN OR GO TO", W - qw - 12, 14)), fill=TRIVIA_COLOR, anchor="mm")
         f, lines = wrap_fit("ticker.local/play", W - qw - 16, 26, start=26)
         draw_lines(d, lines, f, WHITE, cx, 30)
-        names = "  ·  ".join(v["names"]) if v["names"] else "Waiting for players…"
-        n = f"{v['players']} IN:  " if v["players"] else ""
-        f2 = font(fit_size(n + names, W - qw - 12, 14))
-        d.text((cx, ROWS - 9), n + names, font=f2, fill=(0, 200, 255), anchor="mm")
+        if v.get("teams_n"):                          # teams: how many on each
+            tn = v["team_names"]
+            cw = (W - qw) / len(tn)
+            for i, t in enumerate(tn):
+                d.text((qw + int(i * cw + cw / 2), ROWS - 9), f"{t['name']} {t['n']}", font=font(14), fill=_hex(t["color"]), anchor="mm")
+        else:
+            names = "  ·  ".join(v["names"]) if v["names"] else "Waiting for players…"
+            n = f"{v['players']} IN:  " if v["players"] else ""
+            f2 = font(fit_size(n + names, W - qw - 12, 14))
+            d.text((cx, ROWS - 9), n + names, font=f2, fill=(0, 200, 255), anchor="mm")
     elif st == "go":
         game_header(d, (f"{v['sets_total']} ROUNDS OF {v['total']}" if v["sets_total"] > 1 else f"{v['total']} QUESTIONS") + "  ·  GET READY")
         centered(d, str(int(math.ceil(v["left"]))) if v["left"] > 0.5 else "GO!", font(36), TRIVIA_COLOR, cy=ROWS // 2 + 6)
@@ -3994,34 +4046,74 @@ def trivia_game_frame():
             draw_lines(d, lines, f, GAME_COLORS[r], W // 2, 16 + (ROWS - 16) / 2)
         else:
             game_header(d, f"SCORES AFTER {v['n']} OF {v['total']}" + (f"  ·  ROUND {v['set']}" if v["sets_total"] > 1 else ""))
-            top = board[:min(len(board), max(3, W // 160))]
-            cw = W / len(top)
-            for i, row in enumerate(top):
-                cx = int(i * cw + cw / 2)
-                col = GOLD if i == 0 else WHITE
-                d.text((cx, 30), f"{i + 1}. {row['name']}", font=font(fit_size(f"{i + 1}. {row['name']}", cw - 8, 18)), fill=col, anchor="mm")
-                d.text((cx, 50), str(row["score"]), font=font(16), fill=(0, 200, 255), anchor="mm")
+            score_row(d, v, board, 18)
     elif st == "break":
         game_header(d, f"END OF ROUND {v['done_set']} OF {v['sets_total']}  ·  NEXT ROUND IN {int(math.ceil(v['left']))}", GOLD)
-        top = board[:min(len(board), max(3, W // 160))] or [{"name": "NO PLAYERS", "score": 0}]
-        cw = W / len(top)
-        for i, row in enumerate(top):
-            cx = int(i * cw + cw / 2)
-            d.text((cx, 30), f"{i + 1}. {row['name']}", font=font(fit_size(f"{i + 1}. {row['name']}", cw - 8, 20)), fill=GOLD if i == 0 else WHITE, anchor="mm")
-            d.text((cx, 51), str(row["score"]), font=font(17), fill=(0, 200, 255), anchor="mm")
+        score_row(d, v, board, 20)
     elif st == "final":
-        game_header(d, "TRIVIA CHAMPION", GOLD)
-        if board and board[0]["score"] > 0:
-            w = board[0]
-            txt = f"{w['name']}  ·  {w['score']}"
-            f, lines = wrap_fit(txt, W - 16, 30, start=30)
-            draw_lines(d, lines, f, GOLD if int(time.time() * 2) % 2 else WHITE, W // 2, 31)
-            rest = "   ".join(f"{i + 2}. {r['name']} {r['score']}" for i, r in enumerate(board[1:4]))
-            if rest:
-                d.text((W // 2, ROWS - 8), rest, font=font(fit_size(rest, W - 12, 13)), fill=(150, 150, 150), anchor="mm")
-        else:
-            centered(d, "NO WINNER THIS TIME", font(24), GRAY)
+        winner_frame(img, d, v, board)
     return img
+
+
+def score_row(d, v, board, size):
+    """Top players (or teams) side by side."""
+    if v.get("teams_n") and v.get("teams"):
+        top = [{"name": f"TEAM {t['name']}", "score": t["score"], "col": _hex(t["color"]), "sub": f"avg · {t['n']} player{'s' if t['n'] != 1 else ''}"}
+               for t in v["teams"]]
+    else:
+        top = [{"name": r["name"], "score": r["score"], "col": GOLD if i == 0 else WHITE, "sub": ""}
+               for i, r in enumerate(board[:min(len(board), max(3, W // 160))])] or [{"name": "NO PLAYERS", "score": 0, "col": GRAY, "sub": ""}]
+    cw = W / len(top)
+    for i, row in enumerate(top):
+        cx = int(i * cw + cw / 2)
+        label = f"{i + 1}. {row['name']}"
+        d.text((cx, 30), label, font=font(fit_size(label, cw - 8, size)), fill=row["col"], anchor="mm")
+        sc = f"{row['score']}" + (f"  {row['sub']}" if row["sub"] else "")
+        d.text((cx, 51), sc, font=font(fit_size(sc, cw - 8, 16, lo=9)), fill=(0, 200, 255), anchor="mm")
+
+
+def _hex(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def draw_trophy(d, cx, cy, col):
+    """A little gold cup."""
+    d.polygon([(cx - 11, cy - 14), (cx + 11, cy - 14), (cx + 8, cy + 2), (cx - 8, cy + 2)], fill=col)   # bowl
+    d.arc([cx - 18, cy - 13, cx - 6, cy - 1], 90, 270, fill=col, width=2)                              # handles
+    d.arc([cx + 6, cy - 13, cx + 18, cy - 1], 270, 90, fill=col, width=2)
+    d.rectangle([cx - 2, cy + 2, cx + 2, cy + 8], fill=col)                                             # stem
+    d.rectangle([cx - 9, cy + 8, cx + 9, cy + 12], fill=col)                                            # base
+
+
+def winner_frame(img, d, v, board):
+    """The end: trophies, confetti, the winner flashing (a team and its MVP, or the champion)."""
+    t = time.time()
+    rnd = random.Random(int(t * 8))
+    for _ in range(70):                                  # confetti twinkling across the whole screen
+        x, y = rnd.randrange(W), rnd.randrange(ROWS)
+        d.point((x, y), fill=rnd.choice([(255, 70, 70), (60, 150, 255), (40, 215, 95), (255, 190, 0), (255, 70, 200), WHITE]))
+    flash = GOLD if int(t * 2) % 2 else WHITE
+    draw_trophy(d, 26, 30, GOLD)
+    draw_trophy(d, W - 26, 30, GOLD)
+    if v.get("teams_n") and v.get("teams") and v["teams"][0]["total"] > 0:
+        w = v["teams"][0]
+        col = _hex(w["color"])
+        game_header(d, "TRIVIA CHAMPIONS", GOLD)
+        f, lines = wrap_fit(f"TEAM {w['name']} WINS!", W - 90, 28, start=28)
+        draw_lines(d, lines, f, col if int(t * 2) % 2 else WHITE, W // 2, 29)
+        rest = f"MVP: {w['mvp']} {w['mvp_score']}   " + "   ".join(f"{i + 2}. {r['name']} {r['score']}" for i, r in enumerate(v["teams"][1:]))
+        d.text((W // 2, ROWS - 8), rest, font=font(fit_size(rest, W - 90, 13)), fill=(170, 170, 170), anchor="mm")
+    elif board and board[0]["score"] > 0:
+        w = board[0]
+        game_header(d, "TRIVIA CHAMPION", GOLD)
+        f, lines = wrap_fit(f"{w['name']}  ·  {w['score']}", W - 90, 30, start=30)
+        draw_lines(d, lines, f, flash, W // 2, 31)
+        rest = "   ".join(f"{i + 2}. {r['name']} {r['score']}" for i, r in enumerate(board[1:4]))
+        if rest:
+            d.text((W // 2, ROWS - 8), rest, font=font(fit_size(rest, W - 90, 13)), fill=(170, 170, 170), anchor="mm")
+    else:
+        centered(d, "NO WINNER THIS TIME", font(24), GRAY)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -6678,6 +6770,12 @@ def make_handler(ctl, feed):
                             return self.send(400, {"error": str(e)})
                     if act == "answer":
                         return self.send(200, {"ok": GAME.answer(j.get("pid"), j.get("choice", -1))})
+                    if act == "team":                        # a player picks their team
+                        GAME.pick_team(j.get("pid"), j.get("team", 0))
+                        return self.send(200, GAME.view(j.get("pid")))
+                    if act == "teams":                       # host: solo or 2-4 teams
+                        GAME.set_teams(j.get("n", 0))
+                        return self.send(200, GAME.view())
                     if act == "open":
                         GAME.open()
                     elif act == "start" and j.get("tune"):    # Name That Tune: songs from Spotify

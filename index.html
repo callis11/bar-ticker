@@ -585,6 +585,8 @@
     <div class="lbl">Questions about <small class="dim">(none picked = mix of all)</small></div>
     <div class="chips wrap" id="gameKinds"><button data-k="SPORTS"><span class="e">🏈</span>Sports</button><button data-k="US HISTORY"><span class="e">🇺🇸</span>US history</button><button data-k="WORLD HISTORY"><span class="e">🌍</span>World history</button><button data-k="POP CULTURE"><span class="e">⭐</span>Pop culture</button><button data-k="MOVIES"><span class="e">🎬</span>Movies</button><button data-k="MUSIC"><span class="e">🎸</span>Music</button><button data-k="TV"><span class="e">📺</span>TV</button><button data-k="GEOGRAPHY"><span class="e">🗺️</span>Geography</button><button data-k="SCIENCE"><span class="e">🔬</span>Science</button><button data-k="MICHIGAN"><span class="e">🖐️</span>Michigan</button><button data-k="FOOD & DRINK"><span class="e">🍔</span>Food &amp; drink</button></div>
     </div>
+    <div class="seg" id="gameTeams"><span class="segLabel">Play as</span><button data-t="0">👤 Solo</button><button data-t="2">2 teams</button><button data-t="3">3 teams</button><button data-t="4">4 teams</button></div>
+    <p class="hint" id="gameTeamsHint" hidden style="margin:4px 0 8px"></p>
     <div class="seg" id="gameSets"><span class="segLabel">Rounds</span><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div>
     <div class="seg" id="gameRounds"><span class="segLabel">Questions each</span><button data-r="5">5</button><button data-r="10">10</button><button data-r="15">15</button><button data-r="20">20</button></div>
     <div class="seg" id="gameSecs"><span class="segLabel">Seconds</span><button data-s="10">10</button><button data-s="15">15</button><button data-s="20">20</button><button data-s="30">30</button><button data-s="45">45</button><button data-s="60">60</button></div>
@@ -927,7 +929,8 @@
     const now = Date.now() / 1000, q = Q[Math.min(G.n, Q.length - 1)];
     const board = G.players.map(n => ({name: n, score: G.score[n]})).sort((a, b) => b.score - a.score);
     const v = {state: G.state, players: G.state === "off" ? 0 : G.players.length, names: G.state === "off" ? [] : G.players, secs: G.secs,
-               rounds: Q.length, sets: 1, set: 1, sets_total: 1, board};
+               rounds: Q.length, sets: 1, set: 1, sets_total: 1, board, teams_n: G.teams || 0,
+               team_names: ["RED", "BLUE", "GREEN", "GOLD"].slice(0, G.teams || 0).map((n, i) => ({name: n, color: ["#ff4646", "#3c96ff", "#28d75f", "#ffbe00"][i], n: G.players.filter((p, j) => j % G.teams === i).length}))};
     if (["go", "question", "reveal"].includes(G.state))
       Object.assign(v, {n: G.n + 1, total: Q.length, cat: q.cat, q: q.q, choices: q.choices, answered: G.state === "question" ? Math.min(3, Math.floor((now - G.t0) / 3)) : 3,
                         left: G.state === "go" ? 4 - (now - G.t0) : G.secs - (now - G.t0), right: q.right, answer: q.choices[q.right], got: 2});
@@ -964,6 +967,7 @@
         else if (body.action === "start") { G.state = "go"; G.t0 = Date.now() / 1000; G.n = 0; G.secs = body.secs || 15; for (const p of G.players) G.score[p] = 0; }
         else if (body.action === "end") G.state = "off";
         else if (body.action === "next") G.state = "question";
+        else if (body.action === "teams") G.teams = +body.n || 0;
       }
       return json(gview());
     }
@@ -3837,6 +3841,10 @@ $("#panelCheckBtn").onclick = async () => {
     document.querySelectorAll("#gameType button").forEach(b => b.classList.toggle("on", b.dataset.gt === gt));
     document.querySelectorAll("#gameDecades button").forEach(b => b.classList.toggle("on", (G.decades || []).includes(b.dataset.d)));
     document.querySelectorAll("#gameSets button").forEach(b => b.classList.toggle("on", +b.dataset.n === G.sets));
+    document.querySelectorAll("#gameTeams button").forEach(b => b.classList.toggle("on", +b.dataset.t === (gv.teams_n || 0)));
+    $("#gameTeamsHint").hidden = !gv.teams_n;
+    if (gv.teams_n) $("#gameTeamsHint").innerHTML = "Players pick a team on their phone (new players go to the smallest team). Teams are ranked by average score, so a small team can still win.<br>" +
+      (gv.team_names || []).map(t => `<b style="color:${t.color}">${t.name}</b> ${t.n}`).join(" · ");
     document.querySelectorAll("#gameSecs button").forEach(b => b.classList.toggle("on", +b.dataset.s === G.secs));
     const st = gv.state, on = st !== "off";
     $("#gameSetup").hidden = !(st === "off" || st === "lobby" || st === "final");
@@ -3865,6 +3873,8 @@ $("#panelCheckBtn").onclick = async () => {
     G.tune = b.dataset.gt === "tune"; G.kids = b.dataset.gt === "kids"; keep(); paint(); };
   $("#gameDecades").onclick = e => { const b = e.target.closest("button"); if (!b) return;
     const d = G.decades || []; G.decades = d.includes(b.dataset.d) ? d.filter(x => x !== b.dataset.d) : [...d, b.dataset.d]; keep(); paint(); };
+  $("#gameTeams").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+    call({action: "teams", n: +b.dataset.t}); toast(+b.dataset.t ? `${b.dataset.t} teams: players pick one on their phone` : "Everyone for themselves"); };
   $("#gameSets").onclick = e => { const b = e.target.closest("button"); if (b) { G.sets = +b.dataset.n; keep(); paint(); } };
   $("#gameSecs").onclick = e => { const b = e.target.closest("button"); if (b) { G.secs = +b.dataset.s; keep(); paint(); } };
   $("#gameMain").onclick = () => gv.state === "break" ? call({action: "next"})
