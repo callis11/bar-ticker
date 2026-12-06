@@ -3951,9 +3951,9 @@ $("#panelCheckBtn").onclick = async () => {
   $("#spGap").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     kv = await kcall({action: "song_gap", secs: +b.dataset.s}); kpaint(); toast(+b.dataset.s ? `${b.dataset.s} s pause between songs` : "No pause between songs"); };
   $("#spPlayer").onclick = async e => {
-    const b = e.target.closest("button"); if (!b) return;
+    const b = e.target.closest("button"); if (!b) return; if (navigator.vibrate) navigator.vibrate(25);
     let c = b.dataset.c; if (c === "toggle") c = (kv.spotify && kv.spotify.now && kv.spotify.now.playing) ? "pause" : "play";
-    try { kv = await kcall({action: "player", cmd: c}); kpaint(); toast({pause: "Paused", play: "Playing", next: "Next song", prev: "Back a song"}[c]); } catch (x) {}
+    try { kv = await kcall({action: "player", cmd: c}); kpaint(); toast({pause: "Paused", play: "Playing", next: "⏭ Skipping. Next song in a few seconds", prev: "Back a song"}[c]); } catch (x) {}
   };
   $("#micSync").onchange = async e => { kv = await kcall({action: "mic_sync", on: e.target.checked}); kpaint(); toast(e.target.checked ? "Mic sync on" : "Mic sync off"); };
   $("#micGain").onclick = async e => { const b = e.target.closest("button"); if (!b) return; kv = await kcall({action: "mic_gain", pct: +b.dataset.g}); kpaint(); toast("Mic level " + b.textContent); };
@@ -3985,8 +3985,11 @@ $("#panelCheckBtn").onclick = async () => {
   $("#spAuto").onchange = async e => { kv = await kcall({action: "spotify_auto", on: e.target.checked}); kpaint();
     toast(e.target.checked ? "Words will come up when Spotify plays" : "Words only when you tap Sing along"); };
   $("#spSkip").onclick = async () => {
-    const r = await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({action: "skip"})}).then(r => r.json());
-    toast(r.error || "Skipped"); };
+    const b = $("#spSkip"); if (b.disabled) return;
+    b.disabled = true; b.textContent = "⏭️ Skipping…"; if (navigator.vibrate) navigator.vibrate(25);
+    const r = await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({action: "skip"})}).then(r => r.json()).catch(() => ({}));
+    toast(r.error || "⏭️ Skipping. The next song starts in a few seconds");
+    setTimeout(() => { b.disabled = false; b.textContent = "⏭️ Skip this song"; }, 5000); };
   $("#spNudge").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
     if (navigator.vibrate) navigator.vibrate(25);

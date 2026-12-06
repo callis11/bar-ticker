@@ -4681,6 +4681,20 @@ class Spotify:
         self.sent = dict(req, sent_at=time.time())
         return True
 
+    def skip_soon(self):
+        """Skip in the background, so the phone hears back right away (finding a new mix can take a few seconds)."""
+        if getattr(self, "_skipping", False):
+            return                                          # a second tap while it's still working: ignore
+        self._skipping = True
+        def go():
+            try:
+                self.skip()
+            except Exception as e:
+                self.note = ("Skip didn't work: " + str(e)[:60], time.time())
+            finally:
+                self._skipping = False
+        threading.Thread(target=go, daemon=True).start()
+
     def skip(self):
         """Skip: if someone's waiting in line and their song isn't in Spotify's queue yet, play it right now;
         otherwise go to the next song in Spotify's queue."""
@@ -6149,7 +6163,7 @@ def make_handler(ctl, feed):
                     j = json.loads(body or b"{}")
                     try:
                         if j.get("action") == "skip":
-                            SPOTIFY.skip()
+                            SPOTIFY.skip_soon()
                         else:
                             SPOTIFY.request(j.get("who"), j.get("uri"), j.get("track", ""), j.get("artist", ""))
                     except ValueError as e:
@@ -6170,7 +6184,7 @@ def make_handler(ctl, feed):
                             SPOTIFY.cfg["music_on"] = True; SPOTIFY.save()   # pressing play means music's back on
                         try:
                             if cmd == "next":
-                                SPOTIFY.skip()
+                                SPOTIFY.skip_soon()
                             else:
                                 dev = SPOTIFY.any_device()
                                 SPOTIFY.api(*call, params={"device_id": dev} if dev else None)
