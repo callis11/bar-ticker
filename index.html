@@ -78,7 +78,7 @@
   .mini i { flex:1; border-radius:2px; }
   .mini .hd { background:#f5b700; } .mini .cr { background:repeating-linear-gradient(90deg,#2ecc71 0 7px,transparent 7px 11px); }
   .lbl { font-weight:600; margin:14px 0 6px; }
-  details.sec[data-sec="secSpeed"] { border-top:none; padding:0; }
+  
   #scrollCard.isOff #bottomBox { opacity:.4; }
   #karaQ, #spId { font:inherit; font-size:17px; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
   #karaSearch { border-radius:10px; }
@@ -331,9 +331,7 @@
 <div class="card panel" data-panel="home">
   <h2>✨ One tap</h2>
   <div class="ptiles scenes" id="scenes">
-    <button data-sc="gameday"><span class="ico">🏈</span><b>Game day</b><i>Your teams on top</i></button>
-    <button data-sc="live"><span class="ico">🔴</span><b>Every live game</b><i>Whole screen</i></button>
-    <button data-sc="close"><span class="ico">🔥</span><b>Close games</b><i>Nail-biters on top</i></button>
+    <button data-sc="gameday"><span class="ico">🏈</span><b>Game day</b><i>Your teams, then close games</i></button>
     <button data-sc="chill"><span class="ico">🛋️</span><b>Chill</b><i>Scores, weather, extras</i></button>
     <button data-sc="trivia"><span class="ico">🧠</span><b>Trivia night</b><i>Join screen up</i></button>
     <button data-sc="karaoke"><span class="ico">🎤</span><b>Karaoke night</b><i>Words follow Spotify</i></button>
@@ -368,14 +366,7 @@
   <div hidden><input id="schedText"><button id="schedAdd"></button><button id="homeMsgGo"></button><button id="homeBack"></button></div>
 </div>
 
-<div class="card panel" data-panel="home">
-  <h2>💡 Brightness</h2>
-  <div class="ptiles" id="homeBright" style="grid-template-columns:repeat(3,1fr)">
-    <button data-b="20"><span class="ico">🌙</span><b>Dim</b></button>
-    <button data-b="60"><span class="ico">🔆</span><b>Normal</b></button>
-    <button data-b="100"><span class="ico">☀️</span><b>Bright</b></button>
-  </div>
-</div>
+
 
 <div class="card panel" data-panel="scroll">
   <h2>🖥️ Screen</h2>
@@ -414,8 +405,6 @@
     <button data-x="countdown"><span class="ico">⏳</span><b>Next game</b><i></i></button>
     <button data-x="leaders"><span class="ico">🥇</span><b>Leaders</b><i></i></button>
     <button data-x="pickem"><span class="ico">🗳️</span><b>Pick'em</b><i></i></button>
-    <button data-t="cd"><span class="ico">⏱️</span><b>Countdown</b><i></i></button>
-    <button data-t="np"><span class="ico">🎶</span><b>Now playing</b><i></i></button>
   </div>
 
     <div id="bottomBox">
@@ -547,6 +536,13 @@
   <div class="switch" style="margin:6px 0 10px"><span>Win probability bar <small class="dim">(under full-screen live games)</small></span><input type="checkbox" id="wpBar"></div>
   
       </details>
+        <details class="sec item" id="secSpeed" data-sec="secSpeed"><summary><span>⏩ Speed &amp; timing</span><span class="sumR"></span></summary>
+  <label class="row" for="speed"><span>Speed</span><span id="speedV"></span></label>
+  <input type="range" id="speed" min="20" max="200" step="10">
+  <div class="seg" id="holdPick"><span class="segLabel">Each item stays</span>
+    <button data-h="3">3 sec</button><button data-h="5">5 sec</button><button data-h="8">8 sec</button><button data-h="15">15 sec</button></div>
+  <p class="hint" id="motionHint" style="margin:0"></p>
+  </details>
       <details class="sec item" id="cdCard" data-sec="cdCard"><summary><span>⏱️ Countdowns</span><span class="sumR"></span></summary>
 <div id="cdCardIn">
   <p class="hint" style="margin:0 0 8px">Shows between the crawl. The last minute takes over the whole ticker, then it celebrates.</p>
@@ -567,7 +563,7 @@
 
 <div class="card panel" data-panel="game" id="gameCard">
   <h2>🧠 Trivia game</h2>
-  <p class="hint" style="margin:0 0 10px">Everyone plays on their phone at <b>ticker.local/play</b>. Questions show on the ticker; fastest right answer scores most.</p>
+  <p class="hint" style="margin:0 0 10px">Everyone plays on their phone: they scan the code on the ticker or go to <b>ticker.local/play</b>.</p>
   <div id="gameSetup">
     <div class="ptiles" id="gameType" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
       <button data-gt="reg"><span class="ico">🧠</span><b>Trivia</b><i>Grown-ups</i></button>
@@ -580,6 +576,7 @@
       <p class="hint" style="margin:0 0 8px">None picked = all of them. The songs play on whatever your Spotify is playing on.</p>
     </div>
     <div hidden id="gameKidsRow"><input type="checkbox" id="gameKids"></div>
+    <details class="sec" id="gameOpts"><summary><span>⚙️ Game options <small class="dim" id="gameOptsSum"></small></span></summary>
     <div id="gameGrown">
     <div class="seg" id="gameLevel"><span class="segLabel">Difficulty</span><button data-lv="easy">😀 Easy</button><button data-lv="medium">🤔 Medium</button><button data-lv="hard">🔥 Hard</button><button data-lv="mix">🎲 Mix</button></div>
     <div class="lbl">Questions about <small class="dim">(none picked = mix of all)</small></div>
@@ -590,10 +587,11 @@
     <div class="seg" id="gameSets"><span class="segLabel">Rounds</span><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div>
     <div class="seg" id="gameRounds"><span class="segLabel">Questions each</span><button data-r="5">5</button><button data-r="10">10</button><button data-r="15">15</button><button data-r="20">20</button></div>
     <div class="seg" id="gameSecs"><span class="segLabel">Seconds</span><button data-s="10">10</button><button data-s="15">15</button><button data-s="20">20</button><button data-s="30">30</button><button data-s="45">45</button><button data-s="60">60</button></div>
+    </details>
   </div>
   <p class="hint" id="gameStatus" style="margin:10px 0"></p>
   <div style="display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px">
-    <button class="btn" id="gameMain">Start game</button><button class="btn ghost" id="gameShow">📺 Join screen on ticker</button><button class="btn ghost" id="gameEnd" hidden>End game</button>
+    <button class="btn" id="gameMain" style="font-size:19px">Start game</button><button class="btn ghost" id="gameShow">📺 Join screen on ticker</button><button class="btn ghost" id="gameEnd" hidden>End game</button>
   </div>
 </div>
 
@@ -624,13 +622,14 @@
       <button class="karaOnly btn" id="spTap" style="width:100%;margin-top:10px;padding:14px;background:#ff46c8;color:#000;font-weight:700;line-height:1.25">
         👆 Tap the moment this line starts<br><span id="spTapLine" style="font-weight:500;font-size:15px"></span></button>
       <details class="sec" id="spMore" style="margin-top:12px"><summary><span>🎲 Random music &amp; options</span></summary>
+      <div class="switch karaOnly"><span>🎶 Show what's playing in the crawl <small class="dim">(NOW PLAYING: song · artist)</small></span><input type="checkbox" id="spNowPlay"></div>
       <div class="switch"><span>🎲 Keep the music going <small class="dim">(nothing playing and no requests for 1 minute: random songs start)</small></span><input type="checkbox" id="spFill"></div>
       <div class="fillKinds" id="spFillKinds"><button data-k="newcountry">🆕 Today's country</button><button data-k="country">🤠 Country hits</button><button data-k="oldcountry">🎻 Old country</button><button data-k="90s">📼 90s</button><button data-k="grunge">🎸 90s grunge</button><button data-k="rap">🎤 Rap</button><button data-k="2000s">💿 2000s</button></div>
       <div class="switch"><span>🧼 Clean words <small class="dim">(swear words and slurs show as f***)</small></span><input type="checkbox" id="spClean"></div>
       <div class="karaOnly seg" id="spGap" style="margin-top:10px"><span class="segLabel">⏸️ Pause between songs</span><button data-s="0">Off</button><button data-s="2">2 s</button><button data-s="4">4 s</button><button data-s="6">6 s</button></div>
       </details>
       <p class="hint" id="spReconnect" hidden style="color:#ffbe00;margin:8px 0 0">To let guests request songs, reconnect Spotify once (open Spotify settings below and tap Connect again).</p>
-      <div hidden><button class="karaOnly btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">🎤 Sing along with Spotify</button><div class="switch karaOnly" style="margin-top:10px"><span>✨ Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto" class="karaOnly"></div><div class="switch karaOnly"><span>🎶 Show what's playing in the crawl <small class="dim">(NOW PLAYING: song · artist)</small></span><input type="checkbox" id="spNowPlay"></div><button class="btn" id="spMusic" style="width:100%;font-size:19px;padding:15px;margin-bottom:6px"></button><p class="hint" id="spMusicNote" style="margin:0 0 12px"></p></div>
+      <div hidden><button class="karaOnly btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">🎤 Sing along with Spotify</button><div class="switch karaOnly" style="margin-top:10px"><span>✨ Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto" class="karaOnly"></div><button class="btn" id="spMusic" style="width:100%;font-size:19px;padding:15px;margin-bottom:6px"></button><p class="hint" id="spMusicNote" style="margin:0 0 12px"></p></div>
       
       
       
@@ -678,7 +677,7 @@
 </div>
 
 
-<div class="card panel" data-panel="scroll">
+<div class="card panel" data-panel="scroll" style="display:none">   <!-- (Speed moved into the settings list) -->
   
   
 
@@ -692,13 +691,7 @@
   
   
 
-  <details class="sec" data-sec="secSpeed"><summary>⏩ Speed &amp; timing</summary>
-  <label class="row" for="speed"><span>Speed</span><span id="speedV"></span></label>
-  <input type="range" id="speed" min="20" max="200" step="10">
-  <div class="seg" id="holdPick"><span class="segLabel">Each item stays</span>
-    <button data-h="3">3 sec</button><button data-h="5">5 sec</button><button data-h="8">8 sec</button><button data-h="15">15 sec</button></div>
-  <p class="hint" id="motionHint" style="margin:0"></p>
-  </details>
+
 
   <div id="secPin" hidden></div>
   </div>
@@ -3847,6 +3840,8 @@ $("#panelCheckBtn").onclick = async () => {
     if (gv.teams_n) $("#gameTeamsHint").innerHTML = "Players pick a team on their phone (new players go to the smallest team). Teams are ranked by average score, so a small team can still win.<br>" +
       (gv.team_names || []).map(t => `<b style="color:${t.color}">${t.name}</b> ${t.n}`).join(" · ");
     document.querySelectorAll("#gameSecs button").forEach(b => b.classList.toggle("on", +b.dataset.s === G.secs));
+    $("#gameOptsSum").textContent = "(" + [G.tune || G.kids ? "" : {easy: "easy", medium: "medium", hard: "hard", mix: "mixed"}[G.level] + (G.kinds.length ? `, ${G.kinds.length} topic${G.kinds.length > 1 ? "s" : ""}` : ", all topics"),
+      gv.teams_n ? `${gv.teams_n} teams` : "solo", `${G.sets > 1 ? G.sets + " × " : ""}${G.rounds} questions`, `${G.secs} s`].filter(Boolean).join(" · ") + ")";
     const st = gv.state, on = st !== "off";
     $("#gameSetup").hidden = !(st === "off" || st === "lobby" || st === "final");
     $("#gameEnd").hidden = !on;
@@ -4260,8 +4255,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const xs = S.extras || ["trivia", "lastnight", "standings", "countdown", "leaders", "pickem"];
     document.querySelectorAll("#botTiles button[data-x]").forEach(b => {
       const on = S.extra_on !== false && xs.includes(b.dataset.x);
-      const ev = (S.extra_times || {})[b.dataset.x] ?? S.extra_every ?? 5;   // each tile shows its own timing
-      b.classList.toggle("on", on); b.querySelector("i").textContent = on ? (ev < 0 ? "EACH LAP" : `EVERY ${ev} MIN`) : "OFF";
+      b.classList.toggle("on", on); b.querySelector("i").textContent = on ? "ON" : "OFF";   // timing lives in Extras settings
     });
     document.querySelectorAll("#botTiles button[data-t]").forEach(b => {
       const on = st[b.dataset.t];
@@ -4413,7 +4407,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     $("#homeMsg").value = "";
   };
   setInterval(paintMsg, 1000); paintMsg();
-  $("#homeBright").onclick = e => { const b = e.target.closest("button"); if (b) save({brightness: +b.dataset.b}, `Brightness ${b.dataset.b}%`); };
+  if ($("#homeBright")) $("#homeBright").onclick = e => { const b = e.target.closest("button"); if (b) save({brightness: +b.dataset.b}, `Brightness ${b.dataset.b}%`); };
   setInterval(() => { try { paint(); } catch (e) {} }, 1000);
   setInterval(poll, 3000); poll();
 })();

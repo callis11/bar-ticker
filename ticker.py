@@ -3361,6 +3361,8 @@ class Feed:
         live = lambda g: g["state"] == "in" or self.linger_left(g)
         if ctl.pin == "mine":
             now = [g for g in self.my_games() if live(g)]
+            if not now:                                  # (Game day) none of your teams on: close games instead
+                now = [g for g in self.games if g["state"] == "in" and is_close(g) and (not ctl.leagues or g["league"] in ctl.leagues)]
         elif ctl.pin == "live":
             now = [g for g in self.games if live(g) and (not ctl.leagues or g["league"] in ctl.leagues)]
             now.sort(key=lambda g: (not mine(g)[0], not is_close(g), g["league"]))
