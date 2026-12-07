@@ -4208,6 +4208,8 @@ class SyncLog:
                 return
             when = round(time.time() - self.cur["at"])
             (self.cur["hand"] if kind in ("tap", "nudge") else self.cur["auto"]).append([kind, round(float(secs), 2), when])
+        if kind != "memory" and "SONGMEM" in globals():
+            SONGMEM.note_fix(-float(secs))               # the song being learned gets lined up the same way
 
     def _close(self):
         c = self.cur
@@ -4783,7 +4785,7 @@ class Spotify:
                                   voters=r.get("votes", []), next=bool(r.get("boost"))) for r in self.line()], "singer": self.singer,
                 "skip_votes": len(self._skip_votes) if self._skip_song and self._skip_song == (self.now or {}).get("track") else 0,
                 "skip_need": self.SKIP_VOTES,
-                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "mode": self.cfg.get("mode", "karaoke"), "music_on": self.music_on(), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "mode": self.cfg.get("mode", "karaoke"), "music_on": self.music_on(), "song_memory": self.cfg.get("song_memory", True), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -5243,7 +5245,7 @@ class Mic:
 
     def status(self):
         return {"ok": self.ok, "device": self.device, "level": round(self.level, 1), "err": self.err, "state": self.state,
-                "drift": self.drift, "words": WORDS.status(),
+                "drift": self.drift, "words": WORDS.status(), "memory": dict(SONGMEM.status, known=SONGMEM.known()),
                 "offset": round(KARAOKE.offset, 1),
                 "sync": bool(SPOTIFY.cfg.get("mic_sync", True)), "gain": int(SPOTIFY.cfg.get("mic_gain", 40)), "last": self.last}
 
@@ -5274,7 +5276,10 @@ class Mic:
                     WORDS.feed(t, buf)
                 r = _rms(buf)
                 self.level = 20 * math.log10(max(r, 1) / 32768)
-                self.env.append((t, 20 * math.log10(max(_voice(buf), 1))))
+                vdb = 20 * math.log10(max(_voice(buf), 1))
+                self.env.append((t, vdb))
+                if KARAOKE.on:                                    # song memory: what this song sounds like
+                    SONGMEM.add(t, self.level, vdb, 20 * math.log10(max(_band_low(buf), 1)))
                 self.hist.append(r)
                 if len(self.hist) % 50 == 0:                      # once a second: how loud the music runs
                     srt = sorted(self.hist)
@@ -5462,8 +5467,8 @@ class Words:
         """Move the words if what it heard says they're off."""
         k = KARAOKE
         now = now or time.time()
-        if now - self.fixed_at < 6:
-            return
+        if now - self.fixed_at < 6 or time.time() < SONGMEM.locked_until:
+            return                                       # (song memory has it: it's more exact than words)
         with k.lock:
             t0, lines, paused = k.t0, list(k.lines), k.paused
         if paused:
@@ -5524,6 +5529,287 @@ class Words:
 WORDS = Words()
 
 
+SONGMEM_DIR = os.path.join(HERE, "song_memory")      # what each song sounds like, learned on the TV line
+
+
+def _band_low(buf):
+    """Loudness of the low end (bass, kick, low voice): the 20 ms of sound squeezed down to 2 kHz."""
+    try:
+        low, _ = audioop.ratecv(buf, 2, 1, Mic.RATE, 2000, None)
+        return _rms(low)
+    except Exception:
+        return 1
+
+
+class SongMemory:
+    """Learns what each song sounds like, then always knows where it is in it.
+
+    The first time a song plays through the TV line, the ticker saves its sound pattern (overall loudness, the
+    bright part where the singing is, and the bass) ten times a second, lined up with where the words were. If
+    someone taps 👆 during that song, the pattern is lined up to the corrected spot before it's saved. Every time
+    the song plays after that, the ticker compares the last ~12 seconds it heard against the saved pattern and
+    finds exactly where in the song it is, the way a song-recognition app does, then puts the words there.
+    Music videos and other versions get their own saved pattern."""
+
+    WIN = 120          # 12 s of live sound to compare (10 slices a second)
+    MIN = 80           # need at least 8 s
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.feat = deque(maxlen=4000)                  # (time, full dB, bright dB, low dB) every 20 ms, last 80 s
+        self.rec = None                                 # the song being learned: {"key", "bins": {slot: [sums]}, "t0s": {slot: t0}}
+        self.refs = {}                                  # loaded patterns, by song
+        self.status = {"state": "idle"}
+        self.locked_until = 0.0                         # matched: the other aligners stand back until then
+        self.pending = []
+        self.last_match = None
+
+    # ---- sound in ----
+    def add(self, t, full, bright, low):
+        self.feat.append((t, full, bright, low))
+
+    # ---- saving / loading patterns ----
+    @staticmethod
+    def _file(key):
+        safe = re.sub(r"[^a-z0-9]+", "_", key.lower()).strip("_")[:80] or "song"
+        return os.path.join(SONGMEM_DIR, safe + ".json")
+
+    def load(self, key):
+        if key in self.refs:
+            return self.refs[key]
+        try:
+            self.refs[key] = json.load(open(self._file(key)))
+        except (OSError, ValueError):
+            self.refs[key] = None
+        return self.refs[key]
+
+    def save(self, key, variants):
+        try:
+            os.makedirs(SONGMEM_DIR, exist_ok=True)
+            tmp = self._file(key) + ".tmp"
+            json.dump(variants, open(tmp, "w"))
+            os.replace(tmp, self._file(key))
+            self.refs[key] = variants
+        except OSError:
+            pass
+
+    # ---- learning ----
+    def start_song(self, key):
+        with self.lock:
+            self._finish()
+            self.rec = {"key": key, "start": time.time(), "bins": {}, "fixes": [], "matched": False}
+            self.pending, self.last_match = [], None
+            ref = self.load(key)
+            self.status = {"state": "matching" if ref else "learning", "song": key.split("|")[0]}
+
+    def note_fix(self, t0_change):
+        """Someone (or something) moved the words while this song played: line the earlier part up the same way."""
+        with self.lock:
+            if self.rec:
+                self.rec["fixes"].append((time.time(), t0_change))
+
+    def record(self, k):
+        """Every half second while a song plays: fold the new sound into 0.1 s slices, with where the words were."""
+        with self.lock:
+            if not self.rec or k.t0 is None or k.paused is not None or k.mic_wait:
+                return
+            last = self.rec.get("last_t", 0.0)
+            for t, full, bright, low in list(self.feat):
+                if t <= last:
+                    continue
+                slot = int(t * 10)
+                b = self.rec["bins"].get(slot)
+                if b is None:
+                    b = self.rec["bins"][slot] = [0.0, 0.0, 0.0, 0, t - k.t0]   # sums, count, song position
+                b[0] += full; b[1] += bright; b[2] += low; b[3] += 1
+                self.rec["last_t"] = t
+
+    def _finish(self):
+        """The song ended: save its pattern (if it played long enough to be worth it)."""
+        r, self.rec = self.rec, None
+        if not r or len(r["bins"]) < 600:                # under a minute of sound: not enough
+            return
+        slots = sorted(r["bins"])
+        pts = []
+        for s in slots:
+            full, bright, low, n, pos = r["bins"][s]
+            if n < 3:
+                continue
+            t = s / 10.0
+            # a fix later in the song means the words were off by that much before it, too
+            pos -= sum(d for (tf, d) in r["fixes"] if tf > t)
+            pts.append((round(pos, 2), round(full / n, 1), round(bright / n, 1), round(low / n, 1)))
+        if len(pts) < 600:
+            return
+        pts.sort()
+        variants = list(self.refs.get(r["key"]) or [])
+        if r["matched"] and not r["fixes"]:
+            return                                       # it already knew this one and nobody had to fix it
+        if r["matched"] and r["fixes"]:
+            variants = [v for v in variants if v.get("id") != r.get("matched_id")]   # it was wrong: relearn
+        dur = pts[-1][0] - pts[0][0]
+        variants.append({"id": os.urandom(3).hex(), "learned": time.strftime("%Y-%m-%d"), "secs": round(dur),
+                         "hand_fixed": bool(r["fixes"]), "pts": pts})
+        self.save(r["key"], variants[-3:])               # keep up to 3 versions (album, video, live…)
+
+    def end_song(self):
+        with self.lock:
+            self._finish()
+            self.status = {"state": "idle"}
+
+    # ---- matching ----
+    @staticmethod
+    def _norm(xs):
+        m = sum(xs) / len(xs)
+        sd = (sum((x - m) ** 2 for x in xs) / len(xs)) ** 0.5 or 1.0
+        return [(x - m) / sd for x in xs]
+
+    def _live(self, now):
+        """The last ~12 s of sound as 0.1 s slices: (slot time, full, bright, low)."""
+        bins = {}
+        for t, full, bright, low in self.feat:
+            if t < now - self.WIN / 10.0 - 0.2:
+                continue
+            s = int(t * 10)
+            b = bins.setdefault(s, [0.0, 0.0, 0.0, 0])
+            b[0] += full; b[1] += bright; b[2] += low; b[3] += 1
+        out = [(s / 10.0, b[0] / b[3], b[1] / b[3], b[2] / b[3]) for s, b in sorted(bins.items()) if b[3] >= 3]
+        return out[-self.WIN:]
+
+    def match(self, k, now=None):
+        """Where are we in the song, by its sound? Returns (song position at time `at`, score, margin, at) or None."""
+        now = now or time.time()
+        with self.lock:
+            rec = self.rec
+            if not rec:
+                return None
+            variants = self.load(rec["key"]) or []
+        live = self._live(now)
+        if len(live) < self.MIN or not variants:
+            return None
+        lf = [self._norm([x[i] for x in live]) for i in (1, 2, 3)]
+        n = len(live)
+        best = None
+        for v in variants:
+            pts = v["pts"]
+            if len(pts) < n + 10:
+                continue
+            ref = [self._norm([p[i] for p in pts]) for i in (1, 2, 3)]
+            # the reference slices are 0.1 s apart (tiny gaps where it skipped slices are fine for a loudness match)
+            expect = None
+            if k.t0 is not None and not k.mic_wait:
+                expect = live[-1][0] - k.t0
+            def corr(j, idxs):
+                sc = 0.0
+                for f, w in ((0, 0.4), (1, 0.4), (2, 0.2)):
+                    a, r = lf[f], ref[f]
+                    sc += w * sum(a[i] * r[j + i] for i in idxs) / len(idxs)
+                return sc
+            # coarse pass (every other slice, every other position), then a fine pass around the best few
+            half = range(0, n, 2)
+            coarse = []
+            for j in range(0, len(pts) - n, 2):
+                end_pos = pts[j + n - 1][0]
+                if expect is not None and abs(end_pos - expect) > 30:
+                    continue                             # it's playing near where we think: look ±30 s
+                coarse.append((corr(j, half), j))
+            if not coarse:
+                continue
+            coarse.sort(reverse=True)
+            full = range(n)
+            fine = []
+            for _, j0 in coarse[:3]:
+                for j in range(max(0, j0 - 2), min(len(pts) - n, j0 + 3)):
+                    fine.append((corr(j, full), pts[j + n - 1][0]))
+            top = max(fine)
+            top_coarse_pos = pts[coarse[0][1] + n - 1][0]
+            rival = max([c for c, j in coarse if abs(pts[j + n - 1][0] - top_coarse_pos) > 1.5] or [0.0])
+            if best is None or top[0] > best[0]:
+                best = (top[0], top[1], top[0] - rival, v.get("id"))
+        if not best:
+            return None
+        score, pos, margin, vid = best
+        return {"pos": pos, "at": live[-1][0], "score": round(score, 2), "margin": round(margin, 2), "id": vid}
+
+    def step(self, k):
+        """Every 2 s while karaoke plays: learn, and if this song is known, lock the words to where it really is."""
+        self.record(k)
+        if time.time() < getattr(self, "_next", 0):
+            return
+        self._next = time.time() + 2.0
+        if k.paused is not None:
+            return
+        m = self.match(k)
+        if not m:
+            return
+        self.status = dict(self.status, score=m["score"], margin=m["margin"])
+        if m["score"] < 0.45 or m["margin"] < 0.1:
+            return                                       # not sure this time (a quiet bit, people talking…)
+        new_t0 = m["at"] - m["pos"]
+        now = time.time()
+        # the sure reads from the last 20 s have to point to the same spot: 2 for a small nudge, 3 for a big jump.
+        # A bit of a different version that happens to sound alike lands somewhere random, so it never agrees.
+        self.pending = [(t, p) for t, p in (self.pending or []) if now - t < 20] + [(now, new_t0)]
+        agree = sum(1 for _, p in self.pending if abs(p - new_t0) < 0.35)
+        big = k.t0 is not None and not k.mic_wait and abs(new_t0 - k.t0) > 1.5
+        if agree < (3 if big else 2):
+            return
+        self.pending = []
+        with k.lock:
+            if k.t0 is None or k.mic_wait:
+                k.t0, k.anchor, k.mic_wait, k.hold = new_t0, time.time(), False, 0.0
+                moved = None
+            else:
+                moved = new_t0 - k.t0
+                if abs(moved) < 0.25:
+                    moved = 0.0
+                else:
+                    k.t0 = new_t0
+                    k.shift -= moved
+        with self.lock:
+            if self.rec:
+                self.rec["matched"], self.rec["matched_id"] = True, m["id"]
+        self.locked_until = time.time() + 15
+        self.last_match = {"at": time.strftime("%H:%M:%S"), "moved": round(moved, 2) if moved is not None else None,
+                           "score": m["score"]}
+        self.status = dict(self.status, state="locked", score=m["score"], margin=m["margin"], last=self.last_match)
+        if moved:
+            SYNCLOG.event("memory", -moved)
+
+    def known(self):
+        try:
+            return len([f for f in os.listdir(SONGMEM_DIR) if f.endswith(".json")])
+        except OSError:
+            return 0
+
+
+SONGMEM = SongMemory()
+
+
+def songmem_loop():
+    """Feeds the song memory while karaoke follows a song."""
+    cur = None
+    while True:
+        time.sleep(0.5)
+        try:
+            k = KARAOKE
+            on = MIC.ok and k.on and bool(k.lines) and SPOTIFY.cfg.get("song_memory", True)
+            key = f"{k.title}|{k.artist}".lower() if on and k.title else None
+            if key != cur:
+                if cur:
+                    SONGMEM.end_song()
+                if key:
+                    SONGMEM.start_song(key)
+                cur = key
+            if key:
+                SONGMEM.step(k)
+        except Exception as e:
+            print("song memory:", repr(e), flush=True)
+            time.sleep(5)
+
+
+
+
 def mic_align_loop():
     """During a song: compare when singing starts (what the mic hears) with when each line is due, and nudge the
     words a little sooner or later. Only when the match is clear; a steady beat with no clear vocals changes nothing."""
@@ -5535,6 +5821,8 @@ def mic_align_loop():
                 continue
             if WORDS.state == "ready" and WORDS.want and (WORDS.heard or time.time() - WORDS.fixed_at < 60):
                 continue                                   # hearing the actual words: they're the better guide
+            if time.time() < SONGMEM.locked_until:
+                continue                                   # song memory knows exactly where it is
             env = list(MIC.env)
             if len(env) < 500:
                 continue
@@ -6655,6 +6943,18 @@ def make_handler(ctl, feed):
                             SPOTIFY.now["playing"] = cmd != "pause"
                         SPOTIFY.peek_until = time.time() + 30          # refresh "now playing" right away
                         return self.send(200, KARAOKE.view())
+                    if j.get("action") == "song_memory":     # 🧠 learn each song on/off, or forget the song that's on
+                        if "on" in j:
+                            SPOTIFY.cfg["song_memory"] = bool(j["on"]); SPOTIFY.save()
+                        if j.get("forget") and KARAOKE.title:
+                            key = f"{KARAOKE.title}|{KARAOKE.artist}".lower()
+                            try:
+                                os.remove(SONGMEM._file(key))
+                            except OSError:
+                                pass
+                            SONGMEM.refs.pop(key, None)
+                            SONGMEM.start_song(key)                # start learning it fresh
+                        return self.send(200, KARAOKE.view())
                     if j.get("action") == "music":           # ⏹ Stop the music / ▶️ Start the music
                         on = bool(j.get("on"))
                         SPOTIFY.cfg["music_on"] = on
@@ -7479,5 +7779,6 @@ if __name__ == "__main__":
             threading.Thread(target=mic_align_loop, daemon=True).start()
             threading.Thread(target=WORDS.run, daemon=True).start()
             threading.Thread(target=synclog_loop, daemon=True).start()
+            threading.Thread(target=songmem_loop, daemon=True).start()
             start_web(ctl, feed, args.port or (8080 if args.sim else WEB_PORT))
             run_display(ctl, feed, SimMatrix() if args.sim else open_matrix(ctl))
