@@ -17,8 +17,13 @@ One-time, on the PC (Remote Desktop is fine):
 1. Right-click the speaker icon > **Sound settings** > **Sound Control Panel** (Playback tab).
 2. Right-click the **HDMI / Display audio** device and choose **Disable**. Now Windows can never send sound to the TV by accident.
 3. Right-click **Speakers / Headphones** (the 3.5 mm jack) and choose **Set as Default Device**.
-4. Set the Windows volume to **100%** and leave it. (Properties > Levels, or the volume slider.) Don't use it again.
+4. Set the Windows volume to about **30%** and leave it. Your amp takes music through a *mic* input, which is much more sensitive than a normal input, so a loud PC sounds harsh. Raise it only if the ticker app's slider at 100% is still too quiet.
 5. Plug the 3.5 mm cable from the PC's jack to the amp (through your panel jack and RCA cable).
+**Music into a mic input:** your amp takes the music (TV or PC) through a mic jack, and the real mics go in the other mic jack.
+- If the music still distorts at low volume, buy a **line-to-mic attenuator** (about $8, sometimes called a "20 dB pad" or "line to mic level cable").
+- If the amp's mic jack is a mono 1/4" jack, use a **stereo-to-mono summing adapter** so you don't lose a channel.
+- The RCA switch (PC or TV into one mic input) still works for choosing the source.
+
 Then the **volume slider in the ticker app** (Music tab > PiKaraoke) is the only volume control. It sets PiKaraoke's player volume from 0 to 100%. Keep the amp's own knob at a level that is loud enough at about 70%.
 Known limit: this controls PiKaraoke's volume only. Spotify on the TV keeps using the TV's own volume.
 
