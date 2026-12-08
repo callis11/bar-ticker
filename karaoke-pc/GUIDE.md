@@ -22,7 +22,7 @@ One-time, on the PC (Remote Desktop is fine):
 **Music into a mic input:** your amp takes the music (TV or PC) through a mic jack, and the real mics go in the other mic jack.
 - If the music still distorts at low volume, buy a **line-to-mic attenuator** (about $8, sometimes called a "20 dB pad" or "line to mic level cable").
 - If the amp's mic jack is a mono 1/4" jack, use a **stereo-to-mono summing adapter** so you don't lose a channel.
-- The RCA switch (PC or TV into one mic input) still works for choosing the source.
+- The TV goes into the amp's own separate input, so no RCA switch is needed. The PC and the real mics share the mic inputs (one input for the PC, one for each mic).
 
 Then the **volume slider in the ticker app** (Music tab > PiKaraoke) is the only volume control. It sets PiKaraoke's player volume from 0 to 100%. Keep the amp's own knob at a level that is loud enough at about 70%.
 Known limit: this controls PiKaraoke's volume only. Spotify on the TV keeps using the TV's own volume.
