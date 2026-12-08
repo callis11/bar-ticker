@@ -1,11 +1,12 @@
 # Karaoke PC (Z83-V mini PC): plan and step-by-step
 
 ## The plan
-One always-on mini PC at the bar does all the music.
-- **PiKaraoke:** karaoke videos on the TV (HDMI) with sound out the PC's 3.5 mm jack to the amp.
-- **Raspotify:** shows up in Spotify as a speaker named `karaoke`, so jukebox and Spotify-karaoke songs play from the PC.
-- **The ticker Pi:** looks up the words and shows them. In the ticker app, Music tab: PiKaraoke settings (address) and "Always play on this speaker" (`karaoke`).
-- The TV's own Spotify app is no longer needed. The U-Phono is not needed.
+The mini PC does **karaoke only**. The TV keeps doing Spotify for the jukebox.
+- **PiKaraoke on the PC:** karaoke videos on the TV (HDMI, switch the TV to that input) or headless with the words on the ticker. Sound: through the TV's jack to the amp, or the PC's 3.5 mm jack into the amp via the RCA switch.
+- **Jukebox and Spotify Karaoke:** play from the TV's Spotify app as before. The ticker follows Spotify and shows the words.
+- **The ticker Pi:** looks up the words and shows them for both. In the ticker app, Music tab: pick the mode, and set the PiKaraoke address.
+- The mics plug into the amp, so singing works in every mode. The U-Phono is not needed.
+- Optional: `bash setup.sh karaoke spotify` also makes the PC a Spotify speaker, plus the "Always play on this speaker" setting. Skip it unless you want that.
 
 Yes, install Linux (Linux Mint, XFCE edition, 64-bit). It stays up for days, and Windows can restart for updates in the middle of a night. If Linux won't boot on this box (see Part 2), keep Windows and use the Windows fallback at the end.
 
@@ -52,11 +53,10 @@ If that still fails, don't fight it. Use the Windows fallback below.
 ## Part 6: Connect the ticker
 1. Make sure the new ticker update is on GitHub (the Pi updates itself within about 2 minutes).
 2. In the ticker app, Music tab, tap **PiKaraoke**, open **PiKaraoke settings**, and enter `http://karaoke.local:5555`. If that doesn't connect, use the PC's IP address instead (shown on the TV screen).
-3. Open the Spotify setup in the Music tab. In **Always play on this speaker** type `karaoke` and Save.
-4. In Spotify on your phone, tap the speaker icon. You should see `karaoke` in the list. Play a song on it once to check the sound.
+3. Leave **Always play on this speaker** blank (only for the optional Spotify speaker setup).
 
 ## Part 7: Test it
-1. **Jukebox:** Music tab > Spotify Jukebox. Add a song at ticker.local/play. It should play from the PC.
+1. **Jukebox:** Music tab > Spotify Jukebox. Add a song at ticker.local/play. It plays from the TV's Spotify app as before.
 2. **Spotify Karaoke:** pick it, play a song, and check the words on the ticker.
 3. **PiKaraoke:** pick it, add a song (Find & add songs), and check the words on the ticker. If they're off, tap the 👆 button once. It remembers the fix for that song.
 4. **Power-cut test:** unplug the PC, plug it back in, and wait 2 minutes. It should come up by itself with PiKaraoke on the TV.
