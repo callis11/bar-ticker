@@ -139,3 +139,12 @@ Two rows of five panels: your game held big on top, the whole ticker crawling un
 - Goal / home run alerts for hockey and baseball teams
 - Two-line ParlayLabs in the scroll: parlay name and payout on top, legs underneath
 - Night mode: dim or turn off at closing time
+
+## PiKaraoke (video karaoke from a second Pi)
+
+The Music tab has four options: **Off**, **Spotify Jukebox**, **Spotify Karaoke** and **PiKaraoke**. Only one runs at a time. Picking PiKaraoke keeps Spotify quiet.
+
+- Run [PiKaraoke](https://github.com/vicwomg/pikaraoke) on the second Pi (HDMI into a TV input). Default address the ticker looks for: `http://karaoke.local:5555` (change it under *PiKaraoke settings* in the Music tab; LAN addresses only).
+- Keep PiKaraoke's splash screen open on the TV: it reports the song position the ticker follows.
+- In the app: now playing, pause/skip/volume, the queue, and **Find & add songs** (PiKaraoke's own search, embedded).
+- **Words on the ticker**: timed lyrics come from LRCLIB, matched on the song name, and follow PiKaraoke's playback position. If a karaoke video's intro differs, tap 👆 once; the ticker remembers it for that song.

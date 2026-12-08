@@ -4486,7 +4486,7 @@ class Karaoke:
                     "lines": len(self.lines),
                     "next_line": (lambda j: (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[j][1]) if j is not None else "")(self.next_index(p) if p is not None else None),
                     "offset": round(self.offset, 2), "mismatch": self.mismatch, "start_delay": self.start_delay, "holding": round(self.hold, 1),
-                    "spotify": SPOTIFY.status(), "mic": MIC.status(), "ver": CODE_VER}
+                    "spotify": SPOTIFY.status(), "pikaraoke": PIKARAOKE.status(), "mic": MIC.status(), "ver": CODE_VER}
 
     def next_index(self, p):
         """The line about to be sung (or the one that just started, within 1.5 s)."""
@@ -4874,7 +4874,7 @@ class Spotify:
 
     def music_on(self):
         """The Stop music button: while it's off, the ticker never starts music by itself."""
-        return self.cfg.get("music_on", True)
+        return self.cfg.get("music_on", True) and self.cfg.get("mode") != "pikaraoke"   # PiKaraoke night: Spotify stays quiet
 
     def active_device(self):
         """The speaker/TV Spotify is on right now, or None. Things the ticker starts by itself only use this,
@@ -5922,6 +5922,203 @@ def lrclib_match(track, artist, album, secs):
     return rows[0] if rows else None
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# PiKaraoke: a second Pi plays karaoke videos on the bar TV. The ticker reads what it's playing (its /now_playing
+# page: the song, how far in, paused or not), looks up the timed words for that song and shows them on the LEDs.
+
+PK_HOST_OK = re.compile(r"^https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[a-z0-9-]+(\.local)?)(:\d{1,5})?$", re.I)
+PK_NOISE = re.compile(r"[\(\[][^)\]]*(karaoke|instrumental|lyrics|backing|sing[- ]?along|in the style|originally|official)[^)\]]*[\)\]]", re.I)
+PK_TRAIL = re.compile(r"\s*[-|:]?\s*(karaoke|instrumental)( version| track)?\s*$", re.I)
+
+
+def pk_split(name):
+    """'Journey - Don't Stop Believin' (Karaoke Version)' -> ("Don't Stop Believin'", 'Journey', whole name cleaned up)."""
+    s = PK_NOISE.sub("", name or "")
+    s = re.sub(r"\s+", " ", PK_TRAIL.sub("", s)).strip(" -|")
+    parts = [x.strip() for x in re.split(r"\s+[-–—]\s+", s, maxsplit=1)]
+    if len(parts) == 2 and all(parts):
+        return parts[1], parts[0], s
+    return s, "", s
+
+
+def pk_find_words(name, secs):
+    """Timed words for what PiKaraoke is playing. File names are usually 'Artist - Song', sometimes 'Song - Artist':
+    try both ways round, then a plain search. Returns (record or None, song, artist)."""
+    track, artist, whole = pk_split(name)
+    pairs = [(track, artist), (artist, track)] if artist else []
+    for t, a in pairs:
+        try:
+            r = lrclib_match(t, a, "", secs or 0)
+        except Exception:
+            r = None
+        if r and (r.get("syncedLyrics") or r.get("plainLyrics")):
+            return r, (r.get("trackName") or t), (r.get("artistName") or a)
+    try:
+        rows = [r for r in lrclib_get("/search?q=" + urllib.parse.quote(whole)) if r.get("syncedLyrics")]
+        rows.sort(key=lambda r: abs((r.get("duration") or 0) - (secs or 0)))
+        if rows:
+            return rows[0], (rows[0].get("trackName") or track), (rows[0].get("artistName") or artist)
+    except Exception:
+        pass
+    return None, track, artist
+
+
+class PiKaraoke:
+    FILE = os.path.join(HERE, "pikaraoke.json")          # the address and the words switch: kept between restarts and updates
+
+    def __init__(self):
+        try:
+            with open(self.FILE) as fh:
+                self.cfg = json.load(fh)
+        except (OSError, ValueError):
+            self.cfg = {}
+        self.now, self.queue, self.up, self.err, self.note = None, [], False, "", ""
+        self.seen_at, self.driving = 0.0, False
+
+    def active(self):
+        return SPOTIFY.cfg.get("mode") == "pikaraoke"
+
+    def base(self):
+        u = str(self.cfg.get("url") or "http://karaoke.local:5555").strip().rstrip("/")
+        return u if re.match(r"(?i)https?://", u) else "http://" + u
+
+    def words_on(self):
+        return self.cfg.get("words", True) is not False
+
+    def offset(self):
+        return float(self.cfg.get("offset", 0.0))
+
+    def save(self):
+        try:
+            with open(self.FILE, "w") as fh:
+                json.dump(self.cfg, fh)
+        except OSError:
+            pass
+
+    def call(self, path, post=False, timeout=3):
+        req = urllib.request.Request(self.base() + path, data=b"" if post else None, method="POST" if post else "GET",
+                                     headers={"User-Agent": "bar-ticker"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+
+    def poll(self, with_queue=True):
+        """Ask PiKaraoke what's playing (and what's next). None = can't reach it."""
+        try:
+            n = json.loads(self.call("/now_playing", timeout=2.5) or b"null")
+            if not isinstance(n, dict):
+                raise ValueError("still starting up")
+            if with_queue:
+                try:
+                    q = json.loads(self.call("/get_queue", timeout=2.5) or b"[]")
+                    self.queue = q if isinstance(q, list) else []
+                except Exception:
+                    pass
+            self.now, self.up, self.err, self.seen_at = n, True, "", time.time()
+            return n
+        except Exception as e:
+            self.up = False
+            self.err = "Can't reach PiKaraoke at " + self.base() + ". Is the other Pi on and PiKaraoke running?"
+            return None
+
+    def status(self):
+        n = self.now or {}
+        return {"on": self.active(), "url": self.base(), "up": self.up, "err": self.err if self.active() else "",
+                "words": self.words_on(), "driving": self.driving, "note": self.note, "offset": round(self.offset(), 2),
+                "now": ({"title": n.get("now_playing"), "user": n.get("now_playing_user"), "pos": n.get("now_playing_position"),
+                         "secs": n.get("now_playing_duration"), "paused": bool(n.get("is_paused"))} if n.get("now_playing") else None),
+                "queue": [{"title": str(q.get("title") or os.path.basename(str(q.get("file", "")))), "user": str(q.get("user", ""))}
+                          for q in self.queue if isinstance(q, dict)][:12]}
+
+    def act(self, j):
+        a = j.get("action")
+        if a == "pk_url":
+            u = str(j.get("url", "")).strip()
+            if u and not re.match(r"(?i)https?://", u):
+                u = "http://" + u
+            u = re.sub(r"(?i)^(https?://[^/]+).*$", r"\1", u)          # just the address, no page
+            if u and not PK_HOST_OK.match(u):
+                raise ValueError("That doesn't look like an address on your home network (like http://karaoke.local:5555)")
+            self.cfg["url"] = u
+            self.save()
+            self.now, self.queue, self.up = None, [], False
+        elif a == "pk_words":
+            self.cfg["words"] = bool(j.get("on"))
+            self.save()
+        elif a == "pk_nudge":                                           # +0.5 = words sooner
+            self.cfg["offset"] = max(-5.0, min(5.0, self.offset() - float(j.get("by", 0))))
+            self.save()
+        elif a == "pk_skip":
+            self.call("/skip", post=True)
+        elif a == "pk_pause":
+            self.call("/pause", post=True)
+        elif a == "pk_vol":
+            self.call("/vol_up" if j.get("cmd") == "up" else "/vol_down", post=True)
+        else:
+            raise ValueError("Unknown PiKaraoke button")
+
+
+PIKARAOKE = PiKaraoke()
+
+
+def pikaraoke_loop():
+    """PiKaraoke night: follow the song on the second Pi and put its words on the ticker, lined up with its clock."""
+    key, first_seen, lastpos, lastchg, tick = None, 0.0, None, 0.0, 0
+    while True:
+        try:
+            if not PIKARAOKE.active():
+                if PIKARAOKE.driving:
+                    PIKARAOKE.driving, key = False, None
+                    KARAOKE.act("stop")
+                PIKARAOKE.note = ""
+                time.sleep(2)
+                continue
+            n = PIKARAOKE.poll(with_queue=(tick % 3 == 0))
+            tick += 1
+            name = (n or {}).get("now_playing")
+            if n is None or not name or not PIKARAOKE.words_on():
+                gone = n is not None or time.time() - PIKARAOKE.seen_at > 15       # (a short wifi hiccup keeps the words up)
+                if PIKARAOKE.driving and gone:
+                    PIKARAOKE.driving = False
+                    KARAOKE.act("stop")
+                if n is not None and not name:
+                    key = None
+                time.sleep(1 if n is not None else 3)
+                continue
+            k = (name, n.get("now_playing_url"))
+            if k != key:                                                     # a new song: get its words
+                key, first_seen, lastpos, PIKARAOKE.note = k, time.time(), None, ""
+                secs = n.get("now_playing_duration") or 0
+                r, track, artist = pk_find_words(name, secs)
+                if r:
+                    KARAOKE.load_record(r, track, artist, secs)
+                    with KARAOKE.lock:
+                        KARAOKE.hold = 0.0                                   # PiKaraoke's clock is the real one: no waiting
+                    PIKARAOKE.driving = True
+                else:                                                        # no words: leave the scores up, just say so on the phone
+                    if PIKARAOKE.driving:
+                        KARAOKE.act("stop")
+                    PIKARAOKE.driving, PIKARAOKE.note = False, "No timed words found for this one"
+            if PIKARAOKE.driving:
+                now, playing, pos = time.time(), not n.get("is_paused"), n.get("now_playing_position")
+                est = None
+                if pos is not None:
+                    pos = float(pos)
+                    if lastpos is None or abs(pos - lastpos) > 1e-6:
+                        lastpos, lastchg = pos, now
+                    est = pos + (now - lastchg) if playing else pos          # it reports about once a second: fill in between
+                elif playing:
+                    est = now - first_seen                                   # no position yet: count from when we saw it start
+                if est is None:
+                    KARAOKE.sync(None, False)
+                else:
+                    # PiKaraoke has its own timing offset: take Spotify's speaker-delay offset back out, put this one in
+                    KARAOKE.sync(est - KARAOKE.offset - PIKARAOKE.offset(), playing)
+            time.sleep(0.5 if PIKARAOKE.driving else 1.5)
+        except Exception as e:
+            print("PiKaraoke loop:", e, file=sys.stderr)
+            time.sleep(3)
+
+
 FILL_QUIET = 60          # seconds of no music (and no requests) before it starts random songs
 FILL_WINDOW = 2 * 3600   # ...only if music was on within the last 2 hours (so it never starts by itself at 3 am)
 
@@ -5997,7 +6194,7 @@ def _spotify_loop():
             SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.singer = False, False, None
             KARAOKE.act("stop")
             last_id = None
-        if not SPOTIFY.follow and SPOTIFY.cfg.get("auto") and SPOTIFY.cfg.get("refresh") and not SPOTIFY.jukebox():
+        if not SPOTIFY.follow and SPOTIFY.cfg.get("auto") and SPOTIFY.cfg.get("refresh") and not SPOTIFY.jukebox() and not PIKARAOKE.active():
             try:                                           # auto: start the words when Spotify starts playing
                 p = SPOTIFY.playing()
                 SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
@@ -6921,6 +7118,14 @@ def make_handler(ctl, feed):
                     return self.send(200, {"ok": True, "requests": SPOTIFY.status()["requests"]})
                 elif path == "/api/karaoke":                 # load a song / go / pause / resume / nudge / stop
                     j = json.loads(body or b"{}")
+                    if str(j.get("action", "")).startswith("pk_"):      # PiKaraoke: address, words, skip, pause, volume, timing
+                        try:
+                            PIKARAOKE.act(j)
+                        except ValueError as e:
+                            return self.send(400, {"error": str(e)})
+                        except Exception as e:
+                            return self.send(502, {"error": "Couldn't reach PiKaraoke: " + str(e)[:80]})
+                        return self.send(200, KARAOKE.view())
                     if j.get("action") == "spotify_login":
                         return self.send(200, {"url": SPOTIFY.login_url(j.get("client_id", ""), j.get("home", "http://ticker.local"))})
                     if j.get("action") == "player":            # pause / play / next / previous on the bar's Spotify
@@ -6981,6 +7186,8 @@ def make_handler(ctl, feed):
                         m = j.get("mode")
                         if m == "off":
                             SPOTIFY.cfg["music_on"] = False
+                            if SPOTIFY.cfg.get("mode") == "pikaraoke":
+                                SPOTIFY.cfg["mode"] = "karaoke"               # Off: the ticker stops following PiKaraoke too
                             SPOTIFY.follow, SPOTIFY.auto_on = False, False
                             KARAOKE.act("stop")
                             try:
@@ -6990,8 +7197,17 @@ def make_handler(ctl, feed):
                             except Exception:
                                 pass
                         else:
-                            SPOTIFY.cfg["mode"] = "jukebox" if m == "jukebox" else "karaoke"
+                            SPOTIFY.cfg["mode"] = m if m in ("jukebox", "pikaraoke") else "karaoke"
                             SPOTIFY.cfg["music_on"] = True
+                            if m == "pikaraoke":                              # PiKaraoke plays the music now: Spotify goes quiet
+                                SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.singer = False, False, None
+                                KARAOKE.act("stop")
+                                try:
+                                    dev = SPOTIFY.device()
+                                    if dev:
+                                        SPOTIFY.api("PUT", "/me/player/pause", {"device_id": dev})
+                                except Exception:
+                                    pass
                             if m == "karaoke":
                                 SPOTIFY.cfg["auto"] = True           # words come up whenever music plays
                                 p = SPOTIFY.now
@@ -7774,6 +7990,7 @@ if __name__ == "__main__":
             threading.Thread(target=watch_alerts_file, args=(ctl,), daemon=True).start()
             threading.Thread(target=spotify_loop, daemon=True).start()
             threading.Thread(target=fill_loop, daemon=True).start()
+            threading.Thread(target=pikaraoke_loop, daemon=True).start()
             threading.Thread(target=tune_loop, daemon=True).start()
             threading.Thread(target=MIC.run, daemon=True).start()
             threading.Thread(target=mic_align_loop, daemon=True).start()
