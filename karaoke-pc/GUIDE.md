@@ -1,3 +1,26 @@
+# RECOMMENDED for the Z83-V (Atom x5-Z8350, 4 GB, Windows 10 Pro): keep Windows
+
+Once I saw the specs I changed my mind. Linux on these Atom boxes often has no working sound and weaker video playback, plus a 32-bit boot problem. Windows already works on it. The rest of this guide (Linux) is the backup plan.
+
+## Windows steps (about 30 minutes)
+1. **Plug in** the TV (HDMI), keyboard, mouse and network cable (Wi-Fi is OK if there's no cable).
+2. **Name it:** Settings > System > About > Rename this PC > `karaoke`. Restart.
+3. **Install PiKaraoke:** open the PiKaraoke releases page (github.com/vicwomg/pikaraoke/releases), download `PiKaraoke-<version>-setup.exe` and run it. Windows shows a blue "protected your PC" screen: click **More info**, then **Run anyway**. It adds a desktop shortcut.
+4. **First run:** open the PiKaraoke shortcut. It opens a full-screen player on the TV with a web address and QR code. Add a test song from your phone.
+5. **Start by itself at power-on:**
+   - Press Win+R, type `shell:startup`, Enter. Copy the PiKaraoke desktop shortcut into that folder.
+   - Auto-login: press Win+R, type `netplwiz`, untick "Users must enter a user name and password", OK, type the password once.
+   - BIOS: tap Del or Esc at power-on and set the power option "AC power loss" to Power On. (If you can't find it, skip it and just use a smart plug that restores power.)
+6. **Never sleep:** Settings > System > Power & sleep: set Screen and Sleep to **Never**.
+7. **Updates (Windows 10 is no longer supported by Microsoft):** Settings > Update & Security > Advanced options: turn on "Pause updates", and set Active hours to the bar's hours so it doesn't restart mid-night. Keep Windows Security on. Keep this PC off anything sensitive, and don't browse the web on it.
+8. **Sound:** right-click the speaker icon > Sound settings. Choose **Headphones/Speakers** (the 3.5 mm jack) for the amp, or **HDMI** if the TV should play it. Set the volume to about 80%.
+9. **Ticker:** in the ticker app, Music tab > PiKaraoke > PiKaraoke settings > address `http://karaoke.local:5555` (or the IP shown on the TV). Windows needs the PC's firewall to allow PiKaraoke on private networks: click **Allow** when Windows asks.
+10. **Test:** add a song, check the video on the TV, the sound at the amp and the words on the ticker. Then unplug the PC, plug it back in, and confirm it comes up by itself.
+
+Don't run the Linux script on Windows. `setup.sh` is only for the Linux backup plan.
+
+---
+
 # Karaoke PC (Z83-V mini PC): plan and step-by-step
 
 ## The plan
