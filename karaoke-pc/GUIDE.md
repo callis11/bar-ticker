@@ -6,6 +6,7 @@ Once I saw the specs I changed my mind. Linux on these Atom boxes often has no w
 After the factory reset and the PiKaraoke install, run `setup-windows.ps1` once (instructions are at the top of that file). It turns on:
 - **Remote Desktop:** from your phone (Microsoft Remote Desktop app) or any PC, connect to `karaoke` and see its screen.
 - **SSH:** from your phone (Termius or similar) or a PC, `ssh <windows-username>@karaoke` gives you a PowerShell prompt.
+- **Auto-sync from GitHub:** every 15 minutes the PC checks `karaoke-pc/pc-version.txt`. When it changes, the PC runs `apply.ps1` once. Log: `C:\ProgramData\karaoke\update.log`. So I can change the PC by pushing to GitHub.
 - **Weekly PiKaraoke update** (Sundays 5 am), no restart at bad times, never sleep.
 To have me make changes later: connect with SSH or Remote Desktop, run `claude` there (installed as described in the chat), and tell it what to do. Or paste commands I give you into the SSH window.
 
