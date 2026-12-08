@@ -2,6 +2,15 @@
 
 Once I saw the specs I changed my mind. Linux on these Atom boxes often has no working sound and weaker video playback, plus a 32-bit boot problem. Windows already works on it. The rest of this guide (Linux) is the backup plan.
 
+## Remote control (no keyboard on the PC) and automatic updates
+After the factory reset and the PiKaraoke install, run `setup-windows.ps1` once (instructions are at the top of that file). It turns on:
+- **Remote Desktop:** from your phone (Microsoft Remote Desktop app) or any PC, connect to `karaoke` and see its screen.
+- **SSH:** from your phone (Termius or similar) or a PC, `ssh <windows-username>@karaoke` gives you a PowerShell prompt.
+- **Weekly PiKaraoke update** (Sundays 5 am), no restart at bad times, never sleep.
+To have me make changes later: connect with SSH or Remote Desktop, run `claude` there (installed as described in the chat), and tell it what to do. Or paste commands I give you into the SSH window.
+
+---
+
 ## Windows steps (about 30 minutes)
 1. **Plug in** the TV (HDMI), keyboard, mouse and network cable (Wi-Fi is OK if there's no cable).
 2. **Name it:** Settings > System > About > Rename this PC > `karaoke`. Restart.
