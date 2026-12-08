@@ -12,6 +12,18 @@ To have me make changes later: connect with SSH or Remote Desktop, run `claude` 
 
 ---
 
+## Sound only through the PC's headphone jack, volume from the ticker app
+One-time, on the PC (Remote Desktop is fine):
+1. Right-click the speaker icon > **Sound settings** > **Sound Control Panel** (Playback tab).
+2. Right-click the **HDMI / Display audio** device and choose **Disable**. Now Windows can never send sound to the TV by accident.
+3. Right-click **Speakers / Headphones** (the 3.5 mm jack) and choose **Set as Default Device**.
+4. Set the Windows volume to **100%** and leave it. (Properties > Levels, or the volume slider.) Don't use it again.
+5. Plug the 3.5 mm cable from the PC's jack to the amp (through your panel jack and RCA cable).
+Then the **volume slider in the ticker app** (Music tab > PiKaraoke) is the only volume control. It sets PiKaraoke's player volume from 0 to 100%. Keep the amp's own knob at a level that is loud enough at about 70%.
+Known limit: this controls PiKaraoke's volume only. Spotify on the TV keeps using the TV's own volume.
+
+---
+
 ## Windows steps (about 30 minutes)
 1. **Plug in** the TV (HDMI), keyboard, mouse and network cable (Wi-Fi is OK if there's no cable).
 2. **Name it:** Settings > System > About > Rename this PC > `karaoke`. Restart.

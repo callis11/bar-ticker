@@ -6042,7 +6042,7 @@ class PiKaraoke:
     def status(self):
         n = self.now or {}
         return {"on": self.active(), "url": self.base(), "up": self.up, "err": self.err if self.active() else "",
-                "words": self.words_on(), "driving": self.driving, "note": self.note, "offset": round(self.offset(), 2),
+                "words": self.words_on(), "driving": self.driving, "note": self.note, "offset": round(self.offset(), 2), "volume": round(float(self.cfg.get("vol", 0.8)) * 100),
                 "now": ({"title": n.get("now_playing"), "user": n.get("now_playing_user"), "pos": n.get("now_playing_position"),
                          "secs": n.get("now_playing_duration"), "paused": bool(n.get("is_paused"))} if n.get("now_playing") else None),
                 "queue": [{"title": str(q.get("title") or os.path.basename(str(q.get("file", "")))), "user": str(q.get("user", ""))}
@@ -6071,7 +6071,15 @@ class PiKaraoke:
         elif a == "pk_pause":
             self.call("/pause", post=True)
         elif a == "pk_vol":
-            self.call("/vol_up" if j.get("cmd") == "up" else "/vol_down", post=True)
+            if "level" in j:                                            # slider: 0 to 100 %
+                v = max(0.0, min(1.0, float(j.get("level", 0)) / 100.0))
+                self.call("/volume/%.2f" % v, post=True)
+            else:
+                up = j.get("cmd") == "up"
+                self.call("/vol_up" if up else "/vol_down", post=True)
+                v = max(0.0, min(1.0, float(self.cfg.get("vol", 0.8)) + (0.1 if up else -0.1)))
+            self.cfg["vol"] = round(v, 2)
+            self.save()
         else:
             raise ValueError("Unknown PiKaraoke button")
 

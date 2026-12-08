@@ -619,9 +619,8 @@
       <div style="display:flex;gap:8px;margin-top:10px">
         <button class="btn" id="pkPause" style="flex:1">⏯ Pause</button>
         <button class="btn" id="pkSkip" style="flex:1">⏭ Skip</button>
-        <button class="btn ghost" id="pkVolDn">🔉</button>
-        <button class="btn ghost" id="pkVolUp">🔊</button>
       </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span>🔉</span><input type="range" id="pkVol" min="0" max="100" step="5" style="flex:1"><span>🔊</span><b id="pkVolN" style="min-width:3.2em;text-align:right"></b></div>
     </div>
     <div class="switch" style="margin:0 0 6px"><span>📝 Words on the ticker <small class="dim">(sing along on the LEDs)</small></span><input type="checkbox" id="pkWords"></div>
     <p class="hint" id="pkNote" style="margin:0 0 8px"></p>
@@ -980,7 +979,7 @@
     const L = kline();
     const pkOn = K.mode === "pikaraoke";
     if (pkOn) K.on = PK.words;
-    return {pikaraoke: {on: pkOn, url: PK.url, up: true, err: "", words: PK.words, driving: pkOn && PK.words, note: "", offset: PK.offset,
+    return {pikaraoke: {on: pkOn, url: PK.url, up: true, err: "", words: PK.words, volume: PK.vol ?? 80, driving: pkOn && PK.words, note: "", offset: PK.offset,
               now: pkOn ? {title: "Journey - Don't Stop Believin' (Karaoke Version)", user: "Sue", pos: (Date.now() / 1000 - PK.t0) % 250, secs: 250, paused: PK.paused} : null,
               queue: pkOn ? PK.queue : []},
             on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
@@ -1033,6 +1032,7 @@
         else if (body.action === "pk_words") PK.words = !!body.on;
         else if (body.action === "pk_nudge") K.offset += +body.by || 0;
         else if (body.action === "pk_url") PK.url = body.url;
+        else if (body.action === "pk_vol" && "level" in body) PK.vol = +body.level;
         else if (body.action === "fill") { if ("on" in body) K.fill = body.on; if (body.kinds) K.kinds = body.kinds; }
         else if (body.action === "player") K.paused = body.cmd === "pause" ? true : body.cmd === "play" ? false : K.paused;
         else if (body.action === "mic_gain") K.gain = +body.pct;
@@ -3961,6 +3961,7 @@ $("#panelCheckBtn").onclick = async () => {
       $("#pkPause").textContent = n.paused ? "▶️ Resume" : "⏸ Pause";
     }
     $("#pkWords").checked = pk.words !== false;
+    if (document.activeElement !== $("#pkVol")) { $("#pkVol").value = pk.volume ?? 80; $("#pkVolN").textContent = (pk.volume ?? 80) + "%"; }
     const driving = !!(kv.on && pk.driving);
     $("#pkNote").textContent = pk.words === false ? "" : (pk.note || (driving ? "Words are on the ticker." : (n ? "Looking for the words…" : "Words start when a song plays.")));
     $("#pkSync").hidden = !driving;
@@ -3979,8 +3980,8 @@ $("#panelCheckBtn").onclick = async () => {
   const pkDo = async (body, msg) => { try { kv = await kcall(body); kpaint(); if (msg) toast(msg); } catch (e) {} };
   $("#pkPause").onclick = () => pkDo({action: "pk_pause"});
   $("#pkSkip").onclick = () => pkDo({action: "pk_skip"}, "⏭ Skipped");
-  $("#pkVolUp").onclick = () => pkDo({action: "pk_vol", cmd: "up"});
-  $("#pkVolDn").onclick = () => pkDo({action: "pk_vol", cmd: "down"});
+  $("#pkVol").oninput = e => { $("#pkVolN").textContent = e.target.value + "%"; };
+  $("#pkVol").onchange = e => pkDo({action: "pk_vol", level: +e.target.value});
   $("#pkWords").onchange = e => pkDo({action: "pk_words", on: e.target.checked}, e.target.checked ? "Words on the ticker" : "Words off");
   $("#pkTap").onclick = () => pkDo({action: "tapsync"}, "Synced to your tap");
   $("#pkNudge").onclick = e => { const b = e.target.closest("button"); if (b) pkDo({action: "pk_nudge", by: +b.dataset.by}); };
