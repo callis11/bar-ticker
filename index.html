@@ -695,6 +695,8 @@
         <li>Paste it here and tap Connect. Spotify asks you to agree, then sends you back here.</li>
       </ol>
       <div style="display:flex;gap:8px"><input id="spId" placeholder="Client ID" style="flex:1;min-width:0" autocomplete="off"><button class="btn" id="spConnect" style="width:auto;padding:0 16px">Connect</button></div>
+      <div class="lbl" style="margin:10px 0 4px">Always play on this speaker <small class="dim">(name in Spotify, e.g. karaoke; blank = whatever is on)</small></div>
+      <div style="display:flex;gap:8px"><input id="spDevName" type="text" placeholder="karaoke" autocapitalize="off" autocorrect="off" style="flex:1"><button class="btn" id="spDevSave">Save</button></div>
       <p class="hint" id="spErr" style="color:#ff6b6b"></p>
       <button class="btn ghost" id="spOff" hidden style="margin-top:6px">Disconnect Spotify</button>
     </details>
@@ -3992,6 +3994,7 @@ $("#panelCheckBtn").onclick = async () => {
   const kpaint = () => {
     const sp = kv.spotify || {}, follow = !!sp.follow;
     $("#spOn").hidden = !sp.connected;
+    if (document.activeElement !== $("#spDevName")) $("#spDevName").value = sp.device_name || "";
     $("#spNudge").hidden = !follow;
     $("#spTap").hidden = !follow || !kv.next_line;
     $("#spTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
@@ -4167,6 +4170,8 @@ $("#panelCheckBtn").onclick = async () => {
   $("#memOn").onchange = async e => { kv = await kcall({action: "song_memory", on: e.target.checked}); kpaint();
     toast(e.target.checked ? "🧠 Learning songs" : "Song learning off"); };
   $("#memForget").onclick = async () => { kv = await kcall({action: "song_memory", forget: true}); kpaint(); toast("🧠 Forgot this song: learning it fresh"); };
+  $("#spDevSave").onclick = async () => { kv = await kcall({action: "spotify_device", name: $("#spDevName").value.trim()}); kpaint();
+    toast($("#spDevName").value.trim() ? "Songs will play on “" + $("#spDevName").value.trim() + "”" : "Songs play on whatever Spotify is on"); };
   $("#spMode").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     kv = await kcall({action: "mode", mode: b.dataset.m}); kpaint();
     toast({off: "🔇 Music off: nothing starts by itself", jukebox: "🎵 Spotify Jukebox: guests' songs just play", karaoke: "🎤 Spotify Karaoke: words on the ticker", pikaraoke: "📺 PiKaraoke: video karaoke on the TV"}[b.dataset.m]); };

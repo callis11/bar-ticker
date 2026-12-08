@@ -4785,7 +4785,7 @@ class Spotify:
                                   voters=r.get("votes", []), next=bool(r.get("boost"))) for r in self.line()], "singer": self.singer,
                 "skip_votes": len(self._skip_votes) if self._skip_song and self._skip_song == (self.now or {}).get("track") else 0,
                 "skip_need": self.SKIP_VOTES,
-                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "mode": self.cfg.get("mode", "karaoke"), "music_on": self.music_on(), "song_memory": self.cfg.get("song_memory", True), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "device_name": self.cfg.get("device_name", ""), "mode": self.cfg.get("mode", "karaoke"), "music_on": self.music_on(), "song_memory": self.cfg.get("song_memory", True), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -4876,9 +4876,28 @@ class Spotify:
         """The Stop music button: while it's off, the ticker never starts music by itself."""
         return self.cfg.get("music_on", True) and self.cfg.get("mode") != "pikaraoke"   # PiKaraoke night: Spotify stays quiet
 
+    def preferred(self):
+        """The Spotify device the owner named (e.g. the karaoke PC), if it's online right now; else None."""
+        name = (self.cfg.get("device_name") or "").strip().lower()
+        if not name:
+            return None
+        if time.time() - getattr(self, "_pref_at", 0) < 15:
+            return getattr(self, "_pref_id", None)
+        dev = None
+        try:
+            ds = self.api("GET", "/me/player/devices").get("devices", [])
+            dev = next((d["id"] for d in ds if name in (d.get("name") or "").lower()), None)
+        except Exception:
+            dev = getattr(self, "_pref_id", None)
+        self._pref_at, self._pref_id = time.time(), dev
+        return dev
+
     def active_device(self):
         """The speaker/TV Spotify is on right now, or None. Things the ticker starts by itself only use this,
         so it never wakes up (turns on) a TV that's off."""
+        pref = self.preferred()
+        if pref:
+            return pref
         dev = self.device()                                      # what's playing right now (only an active device shows)
         if dev:
             return dev
@@ -5058,7 +5077,7 @@ class Spotify:
 
     def any_device(self):
         """The TV even when Spotify has dropped it as 'active' (paused a while): playing, remembered, or listed."""
-        dev = self.device() or self.last_dev
+        dev = self.preferred() or self.device() or self.last_dev
         if not dev:
             try:
                 ds = self.api("GET", "/me/player/devices").get("devices", [])
@@ -7222,6 +7241,8 @@ def make_handler(ctl, feed):
                             SPOTIFY.cfg["fill_kinds"] = [k for k in j["kinds"] if k in Spotify.FILL]
                         SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
+                    if j.get("action") == "spotify_device":
+                        SPOTIFY.cfg["device_name"] = str(j.get("name", ""))[:60].strip(); SPOTIFY._pref_at = 0; SPOTIFY.save()
                     if j.get("action") == "song_gap":
                         SPOTIFY.cfg["song_gap"] = max(0.0, min(10.0, float(j.get("secs", 4)))); SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
