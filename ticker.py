@@ -6359,7 +6359,10 @@ def pikaraoke_loop():
                     KARAOKE.sync(None, False)
                 else:
                     # PiKaraoke has its own timing offset: take Spotify's speaker-delay offset back out, put this one in
-                    KARAOKE.sync(est - KARAOKE.offset - PIKARAOKE.offset(), playing)
+                    # the PC lined the words up to this exact video: no hand timing on top (an old Early/Late from
+                    # PiKaraoke days put the ticker 4.5 s behind the TV). Hand timing only for the ticker's own lookup.
+                    off = 0.0 if PIKARAOKE.source in ("pc-timed", "pc-screen") else PIKARAOKE.offset()
+                    KARAOKE.sync(est - KARAOKE.offset - off, playing)
             time.sleep(0.5 if PIKARAOKE.driving else 1.5)
         except Exception as e:
             print("PiKaraoke loop:", e, file=sys.stderr)
