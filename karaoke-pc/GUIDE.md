@@ -136,6 +136,6 @@
 
 **Fire TV input switch (optional)**
 - On the Toshiba Fire TV: Settings, My Fire TV, Developer Options, turn on **ADB debugging**. Give the TV a fixed address in the router.
-- Music tab, "Fire TV input": enter the TV's address, pick the HDMI port the karaoke PC is on, tap **Test: go to the PC** and tap **Always allow** on the TV the first time.
-- Turn on "Switch the TV by itself": Karaoke (and Jukebox on PC) sends the TV to the PC's HDMI port; Jukebox on TV and Bluetooth send it back to the Fire TV home screen.
+- Music tab, "Fire TV input": enter the TV's address, pick the HDMI port the karaoke PC is on, tap **Show karaoke PC on the TV** and tap **Always allow** on the TV the first time.
+- Once the address is saved, two buttons show near the top: **Show karaoke PC on the TV** and **Back to the game (Fire TV)**. Nothing switches by itself, so the game can stay on the TV while the ticker shows the words.
 - The ticker Pi installs `adb` by itself on its next update. Some TVs ignore the input command; then use "Alexa, switch to HDMI 2" or an IR blaster.

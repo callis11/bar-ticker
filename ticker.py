@@ -4827,7 +4827,7 @@ class Spotify:
                                   voters=r.get("votes", []), next=bool(r.get("boost"))) for r in self.line()], "singer": self.singer,
                 "skip_votes": len(self._skip_votes) if self._skip_song and self._skip_song == (self.now or {}).get("track") else 0,
                 "skip_need": self.SKIP_VOTES,
-                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "device_name": self.cfg.get("device_name", ""), "juke_on": self.cfg.get("juke_on", "tv"), "pc_name": self.pc_name(), "tv_addr": self.cfg.get("tv_addr", ""), "tv_hdmi": int(self.cfg.get("tv_hdmi", 1)), "tv_auto": bool(self.cfg.get("tv_auto")), "tv_msg": TVCTL["msg"], "mode": self.cfg.get("mode", "karaoke"), "music_on": self.music_on(), "song_memory": self.cfg.get("song_memory", True), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "device_name": self.cfg.get("device_name", ""), "juke_on": self.cfg.get("juke_on", "tv"), "pc_name": self.pc_name(), "tv_addr": self.cfg.get("tv_addr", ""), "tv_hdmi": int(self.cfg.get("tv_hdmi", 1)), "tv_msg": TVCTL["msg"], "mode": self.cfg.get("mode", "karaoke"), "music_on": self.music_on(), "song_memory": self.cfg.get("song_memory", True), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -7287,15 +7287,6 @@ def tv_input(where):
     threading.Thread(target=go, daemon=True).start()
 
 
-def tv_follow_mode(m):
-    """After the Music tab changes: send the TV to the karaoke PC, or back to the Fire TV, if that's switched on."""
-    if SPOTIFY.cfg.get("tv_auto"):
-        if m == "pikaraoke" or (m == "jukebox" and SPOTIFY.cfg.get("juke_on") == "pc"):
-            tv_input("pc")
-        elif m in ("jukebox", "bluetooth"):
-            tv_input("home")
-
-
 def to_karaoke_pc():
     """Switch the Music tab to Karaoke (PC): Spotify goes quiet, the player takes over."""
     SPOTIFY.cfg["mode"], SPOTIFY.cfg["music_on"] = "pikaraoke", True
@@ -7308,7 +7299,6 @@ def to_karaoke_pc():
     except Exception:
         pass
     SPOTIFY.save()
-    tv_follow_mode("pikaraoke")
 
 
 def sing_this(track, artist):
@@ -7956,8 +7946,6 @@ def make_handler(ctl, feed):
                                 if p and p.get("playing"):
                                     SPOTIFY.follow = True
                         SPOTIFY.save()
-                        if m in ("jukebox", "pikaraoke", "bluetooth"):
-                            tv_follow_mode(m)
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "fill":
                         if "on" in j:
@@ -7982,7 +7970,6 @@ def make_handler(ctl, feed):
                     if j.get("action") == "tv_set":                  # Fire TV address / HDMI port / switch it automatically
                         if "addr" in j: SPOTIFY.cfg["tv_addr"] = re.sub(r"[^0-9A-Za-z.:\-]", "", str(j["addr"]))[:60]
                         if "hdmi" in j: SPOTIFY.cfg["tv_hdmi"] = max(1, min(4, int(j["hdmi"])))
-                        if "auto" in j: SPOTIFY.cfg["tv_auto"] = bool(j["auto"])
                         SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "tv_test":
@@ -7990,7 +7977,6 @@ def make_handler(ctl, feed):
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "juke_on":                 # jukebox plays on the TV / the karaoke PC
                         msg = SPOTIFY.move_to(j.get("where"))
-                        tv_follow_mode("jukebox")
                         if msg:
                             v = KARAOKE.view(); v["warn"] = msg
                             return self.send(200, v)
