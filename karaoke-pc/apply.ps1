@@ -22,10 +22,20 @@ if (-not (Test-Path $py)) {
 & $py -m pip install --quiet --upgrade pillow vosk 2>&1 | Out-String | Write-Host
 # Windows' own OCR for the word finder (much quicker than Tesseract on short lines); it's tested against Tesseract first
 & $py -m pip install --quiet --upgrade winrt-runtime winrt-Windows.Media.Ocr winrt-Windows.Globalization winrt-Windows.Storage winrt-Windows.Storage.Streams winrt-Windows.Graphics.Imaging winrt-Windows.Foundation winrt-Windows.Foundation.Collections 2>&1 | Out-String | Write-Host
-try {
-  $cap = Get-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"
-  if ($cap.State -ne "Installed") { Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0" | Out-Null }
-} catch { Write-Host "OCR language: $_" }
+# English OCR pack: checked once (Windows' installer can sit waiting for a restart, so it gets 5 minutes, then we move on)
+$ocrDone = "C:\ProgramData\karaoke\ocr-lang.done"
+if (-not (Test-Path $ocrDone)) {
+  $j = Start-Job {
+    $n = "Language.OCR~~~en-US~0.0.1.0"
+    if ((Get-WindowsCapability -Online -Name $n).State -ne "Installed") { Add-WindowsCapability -Online -Name $n | Out-Null }
+    (Get-WindowsCapability -Online -Name $n).State }
+  if (Wait-Job $j -Timeout 300) {
+    $st = "$(Receive-Job $j)"
+    Write-Host "OCR language: $st"
+    if ($st -match "Installed") { Set-Content $ocrDone "ok" }
+  } else { Stop-Job $j; Write-Host "OCR language: still installing (needs a restart?); will check next update" }
+  Remove-Job $j -Force -ErrorAction SilentlyContinue
+}
 
 Write-Host "apply: Tesseract (reads the words off the video)"
 $tess = "C:\Program Files\Tesseract-OCR\tesseract.exe"
