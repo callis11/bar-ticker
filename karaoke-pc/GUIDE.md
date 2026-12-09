@@ -3,7 +3,7 @@
 ## 1. Requirements (what we agreed)
 
 **The ticker app (Music tab)**
-- Four clearly labelled options, only one active at a time: **Off**, **Spotify Jukebox**, **Spotify Karaoke**, **Karaoke PC**. The one you pick decides how music plays.
+- Three options, only one active at a time: **Jukebox**, **Karaoke**, **Bluetooth**. Each shows a note saying where to put the amp switch.
 - Karaoke PC card: now playing, pause, skip, start over, **volume slider**, **switch between the karaoke version and the music video** (same spot in the song), up next with ✕ / ⬆, **add a song** (karaoke version or music video), "Words on the ticker" switch, address setting.
 - Picking Karaoke PC keeps Spotify quiet. Picking anything else stops its words.
 
@@ -44,13 +44,14 @@
 - Real-song testing on this PC (words, timing, video smoothness).
 - The size of the receiver's extra input jack (3.5 mm or 1/4"), which decides the cable.
 
-**How each choice in the Music tab plays**
-| Pick | Music from | Words | TV |
+**How each choice in the Music tab plays** (the app shows the amp-switch note for you)
+| Pick | Music from | Amp switch | Ticker |
 |---|---|---|---|
-| **Karaoke PC, TV + ticker** | karaoke PC | ticker (switch in the card) | karaoke video on the PC's HDMI input |
-| **Karaoke PC, Ticker only** | karaoke PC, no TV needed | always on the ticker | free for the game |
-| **Spotify Karaoke** | TV's Spotify | ticker, timed by the PC listening to the TV | Spotify |
-| **Spotify Jukebox** | TV or karaoke PC (your pick in the card) | none | TV pick: Spotify. PC pick: free for the game |
+| **Karaoke** | karaoke PC (video always out the PC's HDMI; the TV input you pick decides if it's seen) | **MIC** | words on/off (one switch) |
+| **Jukebox, Play on PC** | Spotify app on the karaoke PC | **MIC** | song name: on/off + how often |
+| **Jukebox, Play on TV** | the TV's Spotify | **INPUT** | song name: on/off + how often |
+| **Bluetooth** | a phone paired to the amp (the ticker starts nothing) | **BLUETOOTH** | song name: on/off + how often |
+- **Sing this one** (Jukebox): finds the karaoke version of the song that's playing, puts it first in the karaoke line, and when it's ready switches to Karaoke (Spotify keeps playing until then).
 - **Guests** request at ticker.local/play. With Karaoke PC picked, they choose **🎤 Karaoke version** or **🎬 Music video**, and their song goes into the player's line (songs already on the PC go straight in; new ones take about a minute to download). Otherwise they go to Spotify.
 - **Now playing** on the ticker: pick **When each song starts** (slides across once per new song) or **Once per scroll** (in the crawl). Never both.
 - **Jukebox on the PC** needs the Spotify app on the PC (below). Its sound goes PC → mic receiver → amp, so the amp switch goes to the mic input.

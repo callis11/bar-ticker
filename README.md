@@ -142,7 +142,7 @@ Two rows of five panels: your game held big on top, the whole ticker crawling un
 
 ## PiKaraoke (video karaoke from a second Pi)
 
-The Music tab has four options: **Off**, **Spotify Jukebox**, **Spotify Karaoke** and **PiKaraoke**. Only one runs at a time. Picking PiKaraoke keeps Spotify quiet.
+The Music tab has three options: **Jukebox** (plays on the PC or TV), **Karaoke** (the karaoke PC) and **Bluetooth** (a phone through the amp). Only one runs at a time, and each shows where to set the amp switch (MIC, INPUT or BLUETOOTH).
 
 - Run [PiKaraoke](https://github.com/vicwomg/pikaraoke) on the second Pi (HDMI into a TV input). Default address the ticker looks for: `http://karaoke.local:5555` (change it under *PiKaraoke settings* in the Music tab; LAN addresses only).
 - Keep PiKaraoke's splash screen open on the TV: it reports the song position the ticker follows.

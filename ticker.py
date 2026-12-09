@@ -4885,7 +4885,22 @@ class Spotify:
 
     def music_on(self):
         """The Stop music button: while it's off, the ticker never starts music by itself."""
-        return self.cfg.get("music_on", True) and self.cfg.get("mode") != "pikaraoke"   # PiKaraoke night: Spotify stays quiet
+        return self.cfg.get("music_on", True) and self.cfg.get("mode") not in ("pikaraoke", "bluetooth")   # Karaoke night / Bluetooth: the ticker never starts music
+
+    def bluetooth(self):
+        """Bluetooth: the music comes from a phone through the amp. The ticker only reads what's playing."""
+        return self.cfg.get("mode") == "bluetooth"
+
+    def quiet(self):
+        """Jukebox or Bluetooth: no karaoke words, just the music."""
+        return self.cfg.get("mode") in ("jukebox", "bluetooth")
+
+    def shows_song(self):
+        """Is the song's name going on the ticker? Jukebox and Bluetooth: yes unless switched off. Otherwise only if asked."""
+        v = PARTY.get("nowplaying")
+        if self.quiet():
+            return v is not False
+        return bool(v)
 
     def plays_on(self):
         """Where Spotify should play: the TV, or the karaoke PC (jukebox only: Spotify Karaoke needs the TV,
@@ -6247,6 +6262,7 @@ class PiKaraoke:
             self.now, self.queue, self.up = None, [], False
         elif a == "pk_words":
             self.cfg["words"] = bool(j.get("on"))
+            self.cfg["show"] = "both" if self.cfg["words"] else "tv"        # the video always goes to the TV; this is just the ticker
             self.save()
         elif a == "pk_prep":                                            # get popular songs ready on the karaoke PC now
             n = prep_popular()
@@ -6501,11 +6517,11 @@ def _spotify_loop():
     """While 'Sing along with Spotify' is on: keep the karaoke words on whatever's playing, in time."""
     last_id = None
     while True:
-        if SPOTIFY.jukebox() and SPOTIFY.follow:          # switched to jukebox: no words, back to the ticker
+        if SPOTIFY.quiet() and SPOTIFY.follow:          # switched to jukebox: no words, back to the ticker
             SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.singer = False, False, None
             KARAOKE.act("stop")
             last_id = None
-        if not SPOTIFY.follow and SPOTIFY.cfg.get("auto") and SPOTIFY.cfg.get("refresh") and not SPOTIFY.jukebox() and not PIKARAOKE.active():
+        if not SPOTIFY.follow and SPOTIFY.cfg.get("auto") and SPOTIFY.cfg.get("refresh") and not SPOTIFY.quiet() and not PIKARAOKE.active():
             try:                                           # auto: start the words when Spotify starts playing
                 p = SPOTIFY.playing()
                 SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
@@ -6520,7 +6536,7 @@ def _spotify_loop():
             continue
         if not SPOTIFY.follow:
             last_id = None
-            if time.time() < SPOTIFY.peek_until or PARTY.get("nowplaying") or SPOTIFY.jukebox():   # request page / crawl's "Now playing"
+            if time.time() < SPOTIFY.peek_until or SPOTIFY.shows_song():   # request page / crawl's "Now playing"
                 try:
                     p = SPOTIFY.playing()
                     SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
@@ -6536,7 +6552,7 @@ def _spotify_loop():
                             NOWPLAY["track"] = tr
                 except Exception:
                     pass
-                time.sleep(5 if (PARTY.get("nowplaying") or SPOTIFY.jukebox()) and time.time() >= SPOTIFY.peek_until else 3)
+                time.sleep(5 if SPOTIFY.shows_song() and time.time() >= SPOTIFY.peek_until else 3)
             else:
                 time.sleep(1)
             continue
@@ -6676,7 +6692,7 @@ class EngineLink:
 
     def wanted(self):
         return (SPOTIFY.cfg.get("engine", True) is not False and SPOTIFY.follow and not PIKARAOKE.active()
-                and not SPOTIFY.jukebox())
+                and not SPOTIFY.quiet())
 
     def live(self):
         return self.wanted() and time.time() < self.until
@@ -7205,8 +7221,63 @@ def nowplaying_banner_frame(b):
     return img
 
 
+def to_karaoke_pc():
+    """Switch the Music tab to Karaoke (PC): Spotify goes quiet, the player takes over."""
+    SPOTIFY.cfg["mode"], SPOTIFY.cfg["music_on"] = "pikaraoke", True
+    SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.singer = False, False, None
+    KARAOKE.act("stop")
+    try:
+        dev = SPOTIFY.device()
+        if dev:
+            SPOTIFY.api("PUT", "/me/player/pause", {"device_id": dev})
+    except Exception:
+        pass
+    SPOTIFY.save()
+
+
+def sing_this(track, artist):
+    """Jukebox 'Sing this one': find the karaoke version of the song that's playing, put it FIRST in the karaoke line,
+    and when it's ready switch to Karaoke. Spotify keeps playing until then."""
+    q = (str(track) + " " + str(artist)).strip()
+    if not q:
+        raise ValueError("Nothing is playing right now")
+    if PIKARAOKE.app != "barkaoke":
+        PIKARAOKE.poll(with_queue=False)
+    res = [r for r in PIKARAOKE.search(q, "karaoke") if r.get("yt") or r.get("pk_song") or r.get("pk_url")]
+    if not res:
+        raise ValueError("Couldn't find a karaoke version of that one")
+    pick = res[0]
+    if PIKARAOKE.app == "barkaoke" and pick.get("yt"):
+        body = {"who": "The bar", "yt": pick["yt"], "title": str(pick.get("title") or pick.get("track") or q)[:160],
+                "kind": "karaoke", "channel": pick.get("channel", ""), "dur": int(pick.get("secs") or 0)}
+        out = json.loads(PIKARAOKE.send("/api/add", json.dumps(body).encode(), "application/json") or b"{}")
+        eid = (out.get("entry") or {}).get("id")
+    else:
+        PIKARAOKE.request("The bar", pick)
+        eid = None
+    def go():
+        try:
+            if eid is not None:                                   # move it to the front of the line
+                for _ in range(30):
+                    PIKARAOKE.send("/api/control", json.dumps({"do": "up", "id": eid}).encode(), "application/json", timeout=5)
+            PIKARAOKE.note = f"Getting the karaoke version of {track} ready. Spotify keeps playing until it is."
+            t_end = time.time() + 300
+            while time.time() < t_end:
+                PIKARAOKE.poll(with_queue=True)
+                e = next((x for x in PIKARAOKE.queue if isinstance(x, dict) and x.get("id") == eid), None) if eid is not None else {}
+                if e is None or (e.get("status") or "ready") == "ready":
+                    break
+                time.sleep(3)
+            to_karaoke_pc()
+            PIKARAOKE.note = f"Karaoke is up: {track}. Set the amp switch to MIC."
+        except Exception as ex:
+            PIKARAOKE.note = "Couldn't line up the karaoke version: " + str(ex)[:80]
+    threading.Thread(target=go, daemon=True).start()
+    return pick.get("title") or pick.get("track") or q
+
+
 def nowplaying_segments():
-    if not (PARTY.get("nowplaying") or SPOTIFY.jukebox()) or KARAOKE.on:   # jukebox: always show what's on
+    if not SPOTIFY.shows_song() or KARAOKE.on:   # jukebox / Bluetooth: show what's on unless switched off
         return []
     if np_how() == "new":                                  # shown once when each song starts instead, not in the crawl
         return []
@@ -7441,7 +7512,7 @@ def make_handler(ctl, feed):
             elif path == "/api/party":                   # keg, countdowns, goal horn, now playing
                 h = PARTY.get("horn") or {}
                 self.send(200, {"keg": keg_view(), "sizes": {k: v[0] for k, v in KEG_SIZES.items()},
-                                "countdowns": countdowns(), "nowplaying": bool(PARTY.get("nowplaying")), "np_how": np_how(),
+                                "countdowns": countdowns(), "nowplaying": SPOTIFY.shows_song(), "np_how": np_how(),
                                 "horn": {"on": bool(h.get("on")), "secs": h.get("secs", 20), "songs": h.get("songs") or {},
                                          "teams": [{"key": f"{lg}|{ab}", "name": v[0].title(), "league": lg} for (lg, ab), v in MY_TEAMS.items()]},
                                 "spotify": SPOTIFY.status()["connected"] and SPOTIFY.status()["can_queue"]})
@@ -7789,8 +7860,11 @@ def make_handler(ctl, feed):
                             except Exception:
                                 pass
                         else:
-                            SPOTIFY.cfg["mode"] = m if m in ("jukebox", "pikaraoke") else "karaoke"
+                            SPOTIFY.cfg["mode"] = m if m in ("jukebox", "pikaraoke", "bluetooth") else "karaoke"
                             SPOTIFY.cfg["music_on"] = True
+                            if m == "bluetooth":                              # the phone plays: the ticker reads it, starts nothing
+                                SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.singer = False, False, None
+                                KARAOKE.act("stop")
                             if m == "pikaraoke":                              # PiKaraoke plays the music now: Spotify goes quiet
                                 SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.singer = False, False, None
                                 KARAOKE.act("stop")
@@ -7817,6 +7891,16 @@ def make_handler(ctl, feed):
                     if j.get("action") == "spotify_device":          # the karaoke PC's name in Spotify
                         SPOTIFY.cfg["pc_name"] = str(j.get("name", ""))[:60].strip(); SPOTIFY.cfg.pop("device_name", None)
                         SPOTIFY._pref_at = 0; SPOTIFY.save()
+                    if j.get("action") == "sing_this":               # jukebox: turn the song that's playing into the first karaoke song
+                        try:
+                            n = SPOTIFY.now or {}
+                            t = sing_this(n.get("track", ""), n.get("artist", ""))
+                        except ValueError as e:
+                            return self.send(400, {"error": str(e)})
+                        except Exception as e:
+                            return self.send(502, {"error": "Couldn't reach the karaoke PC: " + str(e)[:80]})
+                        v = KARAOKE.view(); v["warn"] = "Lining up karaoke: " + str(t)[:60] + ". Spotify keeps playing until it's ready."
+                        return self.send(200, v)
                     if j.get("action") == "juke_on":                 # jukebox plays on the TV / the karaoke PC
                         msg = SPOTIFY.move_to(j.get("where"))
                         if msg:
