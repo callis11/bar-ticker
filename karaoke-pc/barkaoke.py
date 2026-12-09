@@ -90,7 +90,7 @@ def rank(r, kind):
         sc -= 2 if re.search(r"\b(with lyrics|lyric video|cover|live|reaction|tutorial|duet with me|male key|female key)\b", t) else 0
     else:
         sc += 4 if (ch.endswith("vevo") or "official" in ch or "records" in ch) else 0
-        sc += 2 if "official" in t and "video" in t else 0
+        sc += 2 if "official" in t and "video" in t else 1 if re.search(r"official (audio|visuali[sz]er|lyric video)", t) else 0
         sc -= 4 if "karaoke" in t else 0
         sc -= 2 if re.search(r"\b(lyrics?|cover|live|reaction|tutorial|instrumental|8d|slowed|sped up|remix)\b", t) else 0
     d = r.get("duration") or 0
@@ -251,6 +251,7 @@ def timeline():
     wf = WF["st"] or {}
     wavg = float(wf.get("avg") or 90)
     files, order = wf.get("files") or {}, wf.get("order") or []
+    kavg = lambda k: float(wf.get("avg_video" if k == "video" else "avg_karaoke") or wavg)
     busy_left = max(5.0, wavg - float(wf.get("busy_for") or 0)) if wf.get("busy") else 0.0
     intro = float(CFG["intro_secs"])
     now = STATE["now"]
@@ -275,9 +276,9 @@ def timeline():
             elif st == "working":
                 words = busy_left
             elif st == "queued":
-                words = busy_left + wavg * (order.index(base) + 1 if base in order else 1)
+                words = busy_left + wavg * order.index(base) + kavg(e["kind"]) if base in order else busy_left + kavg(e["kind"])
         elif ready is not None and wf:
-            words = ready + wavg
+            words = ready + kavg(e["kind"])
         start = max(clock, ready if ready is not None else clock)
         out[e["id"]] = (ready, words, start + intro)
         clock = start + intro + float((x or {}).get("dur") or e.get("dur") or 210)
@@ -414,8 +415,11 @@ def prep(songs):
                 if have_song(track, kind):
                     continue
                 want = [w for w in norm(re.sub(r"\s*[\(\[-].*$", "", track)).split() if len(w) > 1] or norm(track).split()
-                res = [r for r in search(f"{artist} {track}".strip(), kind) if r["score"] >= 2 and not r["have"]
-                       and all(w in norm(r["title"]) for w in want)]   # the song itself, not just the same artist
+                aw = {w for w in norm(artist).split() if len(w) > 2}
+                by_artist = lambda r: bool(aw & set(norm(r["title"] + " " + r.get("channel", "")).split()))
+                res = [r for r in search(f"{artist} {track}".strip(), kind) if not r["have"]
+                       and all(w in norm(r["title"]) for w in want)     # the song itself, not just the same artist
+                       and (r["score"] >= 2 or (r["score"] >= 0 and by_artist(r)))]   # or the artist's own upload
                 if res:
                     DL.want(res[0]["yt"], res[0]["title"], kind, res[0]["channel"], res[0]["dur"], low=True)
                     PREP["queued"] += 1

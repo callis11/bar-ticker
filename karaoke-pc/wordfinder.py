@@ -78,7 +78,7 @@ BIN = r"C:\ProgramData\karaoke\bin"
 YTDLP = os.path.join(BIN, "yt-dlp.exe") if os.path.exists(os.path.join(BIN, "yt-dlp.exe")) else (shutil.which("yt-dlp") or "")
 if os.path.isdir(BIN):
     os.environ["PATH"] = BIN + os.pathsep + os.environ.get("PATH", "")      # yt-dlp needs deno from here
-RETRY = 2                                    # bump to redo only the weak songs (read off the screen / not lined up)
+RETRY = 3                                    # bump to redo only the weak songs (read off the screen / not lined up)
 VERSION = 3                                  # bump to redo every cached song when the method changes
 
 
@@ -341,6 +341,16 @@ def song_key(title):
     return norm(t)
 
 
+def med(v, default):
+    v = sorted(x for x in v if x and x > 3)
+    return v[len(v) // 2] if v else default
+
+
+def is_video_name(base):
+    p = STATE["paths"].get(base, "")
+    return is_video(p) if p else False
+
+
 def is_video(path):
     return os.sep + "video" + os.sep in path or "/video/" in path.replace("\\", "/")
 
@@ -353,8 +363,11 @@ def karaoke_twin(path):
         want = norm(tr) if len(norm(tr)) >= 4 else want
     folder = os.path.join(os.path.dirname(os.path.dirname(path)), "karaoke")
     best, score = None, 0.0
+    artist_words = {w for w in norm(ar).split() if len(w) > 2} if ar else set()
     for f in os.listdir(folder) if os.path.isdir(folder) else []:
         if f.lower().endswith(VIDEO):
+            if artist_words and not artist_words & set(norm(title_of(f)).split()):
+                continue                                      # same-sounding song by someone else ('Burn It Down')
             tr, ar, _ = split_title(title_of(f))
             sc = max(similar(want, song_key(title_of(f))), similar(want, norm(tr)), similar(want, norm(ar)))
             if sc > score:
@@ -658,6 +671,8 @@ def cached(base):
         if c.get("v") != VERSION:
             return None
         weak = c.get("source") in ("screen", "video") or c.get("status") == "none" or (c.get("via") and c.get("agree", 0) < 3)
+        if c.get("via") == "karaoke version" and c.get("retry", 0) < 3:
+            weak = True                                       # recheck the pairing (artist must match now)
         return None if weak and c.get("retry", 0) < RETRY else c
     except Exception:
         return None
@@ -788,6 +803,8 @@ class H(BaseHTTPRequestHandler):
                 secs = sorted(x["secs"] for x in STATE["took"].values() if x.get("secs", 0) > 3)
                 body = {"busy": STATE["busy"], "files": dict(STATE["files"]), "ffmpeg": FFMPEG, "tesseract": TESS,
                         "avg": secs[len(secs) // 2] if secs else 90,                      # a typical song on this PC
+                        "avg_karaoke": med([x["secs"] for b, x in STATE["took"].items() if not is_video_name(b)], 120),
+                        "avg_video": med([x["secs"] for b, x in STATE["took"].items() if is_video_name(b)], 30),
                         "busy_for": round(time.time() - STATE.get("busy_at", time.time())) if STATE["busy"] else 0,
                         "order": [b for b, st in STATE["files"].items() if st == "queued"],
                         "songs_dir": CFG.get("songs_dir"), "took": dict(STATE["took"])}
