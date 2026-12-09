@@ -55,6 +55,12 @@
 - **Now playing** on the ticker: pick **When each song starts** (slides across once per new song) or **Once per scroll** (in the crawl). Never both.
 - **Jukebox on the PC** needs the Spotify app on the PC (below). Its sound goes PC → mic receiver → amp, so the amp switch goes to the mic input.
 
+
+> **Music video words (how they're found, best first):** 1) copied from the song's karaoke version by lining up the
+> sound; 2) the video's own YouTube captions — the label's captions as they are, or the real lyrics moved to where
+> YouTube's automatic captions hear them; 3) online timed lyrics as they are (can be early if the video has an intro).
+> On the TV the line being sung fills in blue.
+
 ## 2. Parts
 - 3.5 mm Y splitter (one male to two female) and a 3.5 mm to RCA cable: TV output to both the amp and the U-Phono.
 - HDMI cable, PC to a spare TV input.

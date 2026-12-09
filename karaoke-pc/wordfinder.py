@@ -74,7 +74,11 @@ def run(cmd, **kw):
         kw["creationflags"] = LOW
     return subprocess.run(cmd, **kw)
 LRCLIB = "https://lrclib.net/api"
-RETRY = 1                                    # bump to redo only the weak songs (read off the screen / not lined up)
+BIN = r"C:\ProgramData\karaoke\bin"
+YTDLP = os.path.join(BIN, "yt-dlp.exe") if os.path.exists(os.path.join(BIN, "yt-dlp.exe")) else (shutil.which("yt-dlp") or "")
+if os.path.isdir(BIN):
+    os.environ["PATH"] = BIN + os.pathsep + os.environ.get("PATH", "")      # yt-dlp needs deno from here
+RETRY = 2                                    # bump to redo only the weak songs (read off the screen / not lined up)
 VERSION = 3                                  # bump to redo every cached song when the method changes
 
 
@@ -477,6 +481,104 @@ def merge(shown):
     return out
 
 
+# ---------- 3b. YouTube's closed captions for a music video ----------
+CAP_JUNK = re.compile(r"[♪♫♬]|\[[^\]]*\]|\((music|applause|instrumental|laughs?)\)", re.I)
+
+
+def captions(path):
+    """Download the video's English captions (the label's own, or YouTube's automatic ones) and return
+    (kind, cues, words): cues = [(start, text)] per caption, words = [(time, word)] for automatic captions."""
+    m = re.search(r"---([\w-]{6,})\.\w+$", os.path.basename(path))
+    if not m:
+        return None
+    yt, folder = m.group(1), os.path.join(CFG["cache"], "captions")
+    os.makedirs(folder, exist_ok=True)
+    have = glob.glob(os.path.join(folder, yt + ".*.json3"))
+    if not have and YTDLP and not os.path.exists(os.path.join(folder, yt + ".none")):
+        try:
+            run([YTDLP, "--skip-download", "--no-warnings", "--write-subs", "--write-auto-subs",
+                 "--sub-langs", "en,en-US,en-GB,en-orig", "--sub-format", "json3",
+                 "-o", os.path.join(folder, yt + ".%(ext)s"), "https://www.youtube.com/watch?v=" + yt],
+                capture_output=True, timeout=120)
+        except Exception as e:
+            log(f"captions {yt}: {e}")
+        have = glob.glob(os.path.join(folder, yt + ".*.json3"))
+        if not have:
+            open(os.path.join(folder, yt + ".none"), "w").close()  # none on YouTube: don't ask again
+    best = None
+    for f in sorted(have, key=lambda f: ("orig" in f, len(f))):   # plain 'en' first
+        try:
+            with open(f, encoding="utf-8") as fh:
+                ev = json.load(fh).get("events") or []
+        except Exception:
+            continue
+        cues, words, timed = [], [], 0
+        for e in ev:
+            segs = e.get("segs") or []
+            t0 = e.get("tStartMs", 0) / 1000.0
+            text = re.sub(r"\s+", " ", CAP_JUNK.sub(" ", "".join(x.get("utf8", "") for x in segs))).strip()
+            if not text:
+                continue
+            cues.append((round(t0, 2), text))
+            if sum(1 for x in segs if "tOffsetMs" in x) >= 1 or any("acAsrConf" in x for x in segs):
+                timed += 1
+            for x in segs:
+                for w in norm(CAP_JUNK.sub(" ", x.get("utf8", ""))).split():
+                    words.append((t0 + x.get("tOffsetMs", 0) / 1000.0, w))
+        if len(cues) < 4:
+            continue
+        kind = "auto" if timed > 0.3 * len(cues) else "manual"
+        if best is None or (kind == "manual" and best[0] == "auto"):
+            best = (kind, cues, words)
+    return best
+
+
+def shift_from_words(lrc, words):
+    """Line the timed lyrics up with automatic-caption words: each lyric line's first words are found in the captions,
+    and the shift most lines agree on (within 1 s) wins. Returns (shift, lines that agree)."""
+    W = [w for _, w in words]
+    deltas = []
+    for i, (t, x) in enumerate(lrc):
+        toks = norm(x).split()[:4]
+        if len(toks) < 3:
+            continue
+        for j in range(len(W) - len(toks) + 1):
+            if W[j] == toks[0] and sum(1 for k, w in enumerate(toks) if W[j + k] == w) >= len(toks) - 1:
+                deltas.append((words[j][0] - t, i))
+    if not deltas:
+        return None, 0
+    deltas.sort()
+    win = max((([x for x in deltas if 0 <= x[0] - d0 <= 1.0]) for d0, _ in deltas), key=lambda w: len({i for _, i in w}))
+    ds = sorted(d for d, _ in win)
+    return round(ds[len(ds) // 2], 2), len({i for _, i in win})
+
+
+def from_captions(path, recs):
+    """Music video words from its captions: the label's captions as they are (when they match the song's lyrics),
+    or the real lyrics moved to where YouTube's automatic captions hear them."""
+    try:
+        cap = captions(path)
+    except Exception as e:
+        log(f"captions failed: {e}")
+        cap = None
+    if not cap:
+        return None
+    kind, cues, words = cap
+    lrc = parse_lrc(recs[0].get("syncedLyrics")) if recs else []
+    if kind == "manual":
+        L = [norm(x) for _, x in lrc if len(norm(x).split()) >= 2]
+        hits = sum(1 for _, c in cues if L and max(similar(norm(c), x) for x in L) >= 0.6)
+        if (L and hits >= max(4, 0.4 * len(cues))) or (not L and len(cues) >= 10):
+            return {"v": VERSION, "status": "ready", "source": "timed", "via": "captions", "agree": hits,
+                    "shift": 0, "lines": [[t, x] for t, x in cues]}
+    if lrc and words:
+        d, n = shift_from_words(lrc, words)
+        if d is not None and n >= 4:
+            return {"v": VERSION, "status": "ready", "source": "timed", "via": "auto captions", "agree": n,
+                    "shift": d, "lines": [[round(t + d, 2), x] for t, x in lrc]}
+    return None
+
+
 # ---------- 4. the finished words for one video ----------
 def words_for_file(path):
     base = os.path.basename(path)
@@ -485,8 +587,14 @@ def words_for_file(path):
         res = video_from_karaoke(path)
         if res:
             return res
-        recs, track, artist = candidates(title)               # no karaoke twin: the timed words as they are (tap to fix)
-        if recs:
+        recs, track, artist = candidates(title)
+        res = from_captions(path, recs)                       # no karaoke twin: YouTube's captions for this video
+        if res:
+            res.update(title=(recs[0].get("trackName") if recs else None) or track,
+                       artist=(recs[0].get("artistName") if recs else None) or artist)
+            log(f"{base}: words from the video's {res['via']} ({res['agree']} lines agree, shift {res['shift']:+.2f} s)")
+            return res
+        if recs:                                              # last resort: the timed words as they are
             r = recs[0]
             return {"v": VERSION, "status": "ready", "source": "video", "title": r.get("trackName") or track,
                     "artist": r.get("artistName") or artist, "shift": 0, "agree": 0,
