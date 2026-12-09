@@ -348,7 +348,9 @@ def med(v, default):
 
 def is_video_name(base):
     p = STATE["paths"].get(base, "")
-    return is_video(p) if p else False
+    if p:
+        return is_video(p)
+    return bool((STATE["took"].get(base) or {}).get("video"))
 
 
 def is_video(path):
@@ -821,7 +823,21 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+def load_timings():
+    """Each song's saved result says how long it took: reload them so the countdowns know this PC's speed."""
+    for f in glob.glob(os.path.join(CFG["cache"], "*.json")):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                c = json.load(fh)
+            if c.get("file") and c.get("took"):
+                STATE["took"].setdefault(c["file"], {"secs": c["took"], "source": c.get("source"), "at": "",
+                                                     "video": bool(c.get("via")) or c.get("source") == "video"})
+        except Exception:
+            pass
+
+
 def main():
+    load_timings()
     if len(sys.argv) > 2 and sys.argv[1] == "--song":
         print(json.dumps(words_for_file(sys.argv[2]), indent=1))
         return
