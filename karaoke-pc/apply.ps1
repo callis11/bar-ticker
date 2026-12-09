@@ -28,6 +28,7 @@ if (-not (Test-Path $tess)) {
   Start-Process "$K\tesseract-setup.exe" -ArgumentList "/S" -Wait
 }
 
+
 Write-Host "apply: ffmpeg"
 $ff = Get-ChildItem "$K\ffmpeg\*\bin\ffmpeg.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $ff) {

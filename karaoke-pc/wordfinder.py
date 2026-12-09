@@ -100,6 +100,7 @@ def tool(name, extra=()):
 
 
 FFMPEG = tool("ffmpeg", [r"C:\ProgramData\karaoke\ffmpeg\*\bin\ffmpeg.exe", r"%LOCALAPPDATA%\Microsoft\WinGet\Links\ffmpeg.exe"])
+TESSDATA = r"C:\ProgramData\karaoke\tessdata" if os.path.exists(r"C:\ProgramData\karaoke\tessdata\eng.traineddata") else ""
 TESS = tool("tesseract", [r"C:\Program Files\Tesseract-OCR\tesseract.exe", r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"])
 
 
@@ -159,18 +160,34 @@ def scan(path, secs, start=0.0):
         frames = sorted(glob.glob(os.path.join(td, "f*.jpg")))
         if not frames:
             return []
-        lst = os.path.join(td, "list.txt")
-        with open(lst, "w", encoding="utf-8") as f:
-            f.write("\n".join(frames) + "\n")
-        out = run([TESS, lst, "stdout", "--psm", "6", "tsv"], capture_output=True, text=True,
-                             encoding="utf-8", errors="replace").stdout
+        # read the words on every other frame (lines stay up for seconds); the sweep still uses every frame.
+        # Several Tesseract runs side by side, one core each: all 4 cores while nothing plays, 2 during a song.
+        every = int(CFG.get("ocr_every", 2)) if fps >= 2 else 1
+        idx = list(range(0, len(frames), every))
+        jobs = max(1, min(int(CFG.get("ocr_jobs_idle", 4) if not STATE.get("playing") else CFG.get("ocr_jobs_busy", 2)), len(idx)))
+        parts = [idx[i::jobs] for i in range(jobs)]
+        env = dict(os.environ, OMP_THREAD_LIMIT="1")
+        procs = []
+        for n, part in enumerate(parts):
+            lst = os.path.join(td, f"list{n}.txt")
+            with open(lst, "w", encoding="utf-8") as f:
+                f.write("\n".join(frames[k] for k in part) + "\n")
+            cmd = [TESS, lst, "stdout", "--psm", "6"] + (["--oem", "1", "--tessdata-dir", TESSDATA] if TESSDATA else []) + ["-c", "tessedit_create_tsv=1"]
+            kw = {"creationflags": LOW} if os.name == "nt" else {}
+            procs.append((part, subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+                                                 text=True, encoding="utf-8", errors="replace", **kw)))
+        rows = []
+        for part, pr in procs:
+            out, _ = pr.communicate()
+            for row in out.splitlines()[1:]:
+                rows.append((part, row))
         per = {}                                                 # frame -> {(block, par, line): [words, box]}
-        for row in out.splitlines()[1:]:
+        for part, row in rows:
             c = row.split("\t")
             if len(c) < 12 or c[0] != "5" or not c[11].strip():
                 continue
             try:
-                k = int(c[1]) - 1
+                k = part[int(c[1]) - 1]
                 key = (c[2], c[3], c[4])
                 l, tp, w, h = int(c[6]), int(c[7]), int(c[8]), int(c[9])
             except ValueError:
@@ -186,7 +203,7 @@ def scan(path, secs, start=0.0):
             sw = sweep_start(frames, ka, last + 1, box, step)
             done.append({"t": txt, "a": round(start + ka * step, 2), "b": round(start + (last + 1) * step, 2),
                          "s": None if sw is None else round(start + sw, 2)})
-        for k in range(len(frames)):
+        for k in idx:
             seen = set()
             for words, box in per.get(k, {}).values():
                 ln = norm(" ".join(words))
@@ -202,13 +219,13 @@ def scan(path, secs, start=0.0):
                     open_[ln] = [ln, k, k, box]
                     seen.add(ln)
             for key in list(open_):
-                if key not in seen and k - open_[key][2] > 1:    # allow one missed read
+                if key not in seen and k - open_[key][2] > every:  # allow one missed read
                     close(key)
         for key in list(open_):
             close(key)
     done.sort(key=lambda x: x["a"])
     swept = sum(1 for x in done if x["s"] is not None)
-    log(f"read {os.path.basename(path)}: {len(frames)} frames, {len(done)} screen lines ({swept} with a sweep), {time.time() - t0:.0f} s")
+    log(f"read {os.path.basename(path)}: {len(frames)} frames ({len(idx)} read, {jobs} at once), {len(done)} screen lines ({swept} with a sweep), {time.time() - t0:.0f} s")
     return done
 
 
@@ -641,7 +658,10 @@ def words_for_file(path):
         log(f"{base}: timed words from LRCLIB, video is {d:+.2f} s from them ({n} lines agree)")
         return {"v": VERSION, "status": "ready", "source": "timed", "title": r.get("trackName") or track,
                 "artist": r.get("artistName") or artist, "shift": d, "agree": n, "lines": lines}
-    # no timed words that fit: use what's on the screen, whole song
+    # no timed words that fit: use what's on the screen, whole song -- unless the first part had hardly any words
+    if pieces and len(merge(pieces)) < 4:
+        log(f"{base}: hardly any words on the screen, giving up")
+        return {"v": VERSION, "status": "none", "source": "screen", "title": track, "artist": artist, "shift": 0, "agree": 0, "lines": []}
     shown = scan(path, 0)
     lines, last = [], None
     for s in shown:
@@ -710,6 +730,7 @@ def watcher():
     while True:
         try:
             n = pk_get("/now_playing") or {}
+            STATE["playing"] = bool(isinstance(n, dict) and n.get("now_playing") and not n.get("is_paused"))
             if isinstance(n, dict) and n.get("file") and os.path.exists(n["file"]):
                 remember(n["file"], first=True)               # our player says which file is on
             q = pk_get("/get_queue") or []
