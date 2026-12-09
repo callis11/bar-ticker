@@ -10,7 +10,7 @@
 **Roles**
 - **Karaoke PC (Z83-V):** karaoke only, running PiKaraoke. Starts by itself at power-on. Video to the TV over HDMI when wanted, or runs with nobody watching it.
 - **TV:** Spotify jukebox and the game, as now. No karaoke and no mic role.
-- **Ticker Pi:** follows PiKaraoke's song and position over the network and shows the words. No mic listening in PiKaraoke mode. (It still follows Spotify for the jukebox and Spotify Karaoke.)
+- **Ticker Pi:** display only for karaoke. It gets finished words from the PC and shows them in step with PiKaraoke. No mic listening in PiKaraoke mode. (It still follows Spotify for the jukebox and Spotify Karaoke.)
 - **Spare 1 GB Pi** and the **U-Phono:** not used.
 
 **Sound**
@@ -25,8 +25,15 @@
 - No keyboard or mouse after setup. Controlled from your phone by Remote Desktop or SSH.
 - Updates come by themselves: the PC checks GitHub every 15 minutes for changes I push, and updates PiKaraoke every Sunday at 5 am. The ticker updates itself from GitHub every 2 minutes.
 
+**Words (automatic, no tapping)**
+- The karaoke PC does all the word work. For every song PiKaraoke downloads, its **word finder** reads the lyric lines off the video, finds the song's timed words, and works out exactly how the video is shifted from them, mostly from the color sweep across each line as it's sung. It saves the finished words, timed to the video.
+- The ticker only displays: it asks the PC for the finished words and shows them in step with PiKaraoke. No tap or Early/Late buttons when the PC did the work.
+- If no timed words exist for a song, the PC sends the lines it read off the video instead.
+- Backup only: if the word finder isn't answering, the ticker does its own lookup (and the tap button comes back).
+- Tested on made-up karaoke videos: within 0.1 s on videos with a color sweep, within about 0.6 s on videos without one. Each song takes the PC a minute or two in the background, usually done before the song comes up.
+- Installed by itself through the GitHub sync (Python, Tesseract, ffmpeg and the word finder, about 150 MB). Check it at `http://karaoke.local:5556/status`. Log: `C:\ProgramData\karaoke\wordfinder.log`.
+
 **Still open**
-- Having the PC (instead of the ticker Pi) find the words: not built. The words come from the same lookup either way, so test the current setup first.
 - Real-song testing on this PC (words, timing, video smoothness).
 - The size of the receiver's extra input jack (3.5 mm or 1/4"), which decides the cable.
 
@@ -63,9 +70,9 @@
 1. Amp switch to the **mic input**. Ticker app: Music > **PiKaraoke**. Add a song with **Find & add songs**.
 2. Check: video on the TV (TV on the PC's HDMI input), sound through the speakers, mics working over the music, words on the ticker.
 3. Volume: set the slider to about 50%, then turn the amp up until it's loud enough. Leave the amp there. If it distorts, lower the Windows volume.
-4. Words off? Tap 👆 when the singer hits the line shown. It remembers that song.
+4. Words: wait for the app to say "Words lined up to the video by the karaoke PC". The first time, the PC needs about 15 minutes to install the word finder, and a minute or two per new song.
 5. Power-cut test: unplug the PC, plug it back in, wait 2 minutes. PiKaraoke should be back on the TV.
-6. Write down any song whose words are missing or wrong, and how.
+6. Write down any song whose words are missing or wrong, and how. Check `http://karaoke.local:5556/status` if no words come.
 
 ## 5. Everyday use
 - **Karaoke night:** amp switch to mic input, TV to the PC's HDMI input (if you want the video), Music tab > PiKaraoke.

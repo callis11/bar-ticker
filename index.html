@@ -3964,7 +3964,7 @@ $("#panelCheckBtn").onclick = async () => {
     if (document.activeElement !== $("#pkVol")) { $("#pkVol").value = pk.volume ?? 80; $("#pkVolN").textContent = (pk.volume ?? 80) + "%"; }
     const driving = !!(kv.on && pk.driving);
     $("#pkNote").textContent = pk.words === false ? "" : (pk.note || (driving ? "Words are on the ticker." : (n ? "Looking for the words…" : "Words start when a song plays.")));
-    $("#pkSync").hidden = !driving;
+    $("#pkSync").hidden = !driving || String(pk.source || "").startsWith("pc");   // the PC lines it up: no tapping
     $("#pkTap").hidden = !kv.next_line;
     $("#pkTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
     const q = pk.queue || [];

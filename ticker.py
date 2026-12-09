@@ -5992,7 +5992,7 @@ class PiKaraoke:
         except (OSError, ValueError):
             self.cfg = {}
         self.now, self.queue, self.up, self.err, self.note = None, [], False, "", ""
-        self.seen_at, self.driving = 0.0, False
+        self.seen_at, self.driving, self.source = 0.0, False, ""
 
     def active(self):
         return SPOTIFY.cfg.get("mode") == "pikaraoke"
@@ -6013,6 +6013,18 @@ class PiKaraoke:
                 json.dump(self.cfg, fh)
         except OSError:
             pass
+
+    def pc_words(self, title):
+        """Finished words from the karaoke PC's word finder (it reads them off the video and lines them up):
+        a dict with "status" ("ready", "working", "queued", "unknown", "none"...), or None if it isn't running."""
+        host = re.sub(r":\d+$", "", self.base())
+        url = "%s:%d/words?title=%s" % (host, int(self.cfg.get("words_port", 5556)), urllib.parse.quote(title or ""))
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "bar-ticker"}), timeout=3) as r:
+                j = json.loads(r.read() or b"null")
+            return j if isinstance(j, dict) else None
+        except Exception:
+            return None
 
     def call(self, path, post=False, timeout=3):
         req = urllib.request.Request(self.base() + path, data=b"" if post else None, method="POST" if post else "GET",
@@ -6042,7 +6054,7 @@ class PiKaraoke:
     def status(self):
         n = self.now or {}
         return {"on": self.active(), "url": self.base(), "up": self.up, "err": self.err if self.active() else "",
-                "words": self.words_on(), "driving": self.driving, "note": self.note, "offset": round(self.offset(), 2), "volume": round(float(self.cfg.get("vol", 0.8)) * 100),
+                "words": self.words_on(), "driving": self.driving, "note": self.note, "source": self.source, "offset": round(self.offset(), 2), "volume": round(float(self.cfg.get("vol", 0.8)) * 100),
                 "now": ({"title": n.get("now_playing"), "user": n.get("now_playing_user"), "pos": n.get("now_playing_position"),
                          "secs": n.get("now_playing_duration"), "paused": bool(n.get("is_paused"))} if n.get("now_playing") else None),
                 "queue": [{"title": str(q.get("title") or os.path.basename(str(q.get("file", "")))), "user": str(q.get("user", ""))}
@@ -6090,6 +6102,7 @@ PIKARAOKE = PiKaraoke()
 def pikaraoke_loop():
     """PiKaraoke night: follow the song on the second Pi and put its words on the ticker, lined up with its clock."""
     key, first_seen, lastpos, lastchg, tick = None, 0.0, None, 0.0, 0
+    pc_wait, pc_next, secs = False, 0.0, 0
     while True:
         try:
             if not PIKARAOKE.active():
@@ -6112,19 +6125,42 @@ def pikaraoke_loop():
                 time.sleep(1 if n is not None else 3)
                 continue
             k = (name, n.get("now_playing_url"))
-            if k != key:                                                     # a new song: get its words
-                key, first_seen, lastpos, PIKARAOKE.note = k, time.time(), None, ""
+            if k != key:                                                     # a new song: ask the karaoke PC for its words
+                key, first_seen, lastpos, PIKARAOKE.note, PIKARAOKE.source = k, time.time(), None, "", ""
                 secs = n.get("now_playing_duration") or 0
-                r, track, artist = pk_find_words(name, secs)
-                if r:
-                    KARAOKE.load_record(r, track, artist, secs)
+                pc_wait, pc_next = True, 0.0
+                if PIKARAOKE.driving:
+                    KARAOKE.act("stop")
+                PIKARAOKE.driving = False
+            if pc_wait and time.time() >= pc_next:
+                pc_next = time.time() + 3
+                w = PIKARAOKE.pc_words(name)
+                if w and w.get("status") == "ready" and w.get("lines"):
+                    # the PC did all the work: words already timed to this video. The ticker just shows them.
+                    lrc = "\n".join("[%02d:%05.2f]%s" % (int(max(0.0, t) // 60), max(0.0, t) % 60, x) for t, x in w["lines"])
+                    KARAOKE.load_record({"syncedLyrics": lrc, "trackName": w.get("title") or name,
+                                         "artistName": w.get("artist") or "", "duration": secs}, w.get("title") or name, w.get("artist") or "", secs)
                     with KARAOKE.lock:
-                        KARAOKE.hold = 0.0                                   # PiKaraoke's clock is the real one: no waiting
-                    PIKARAOKE.driving = True
-                else:                                                        # no words: leave the scores up, just say so on the phone
-                    if PIKARAOKE.driving:
-                        KARAOKE.act("stop")
-                    PIKARAOKE.driving, PIKARAOKE.note = False, "No timed words found for this one"
+                        KARAOKE.hold, KARAOKE.shift = 0.0, 0.0              # PiKaraoke's clock is the real one; no tap fixes needed
+                    PIKARAOKE.driving, pc_wait = True, False
+                    PIKARAOKE.source = "pc-" + str(w.get("source") or "timed")
+                    PIKARAOKE.note = ("Words lined up to the video by the karaoke PC" if w.get("source") != "screen"
+                                      else "Words read off the video by the karaoke PC")
+                elif w and w.get("status") == "none":
+                    pc_wait, PIKARAOKE.note, PIKARAOKE.source = False, "No words found for this one", "pc"
+                elif w and (w.get("status") in ("working", "queued") or time.time() - first_seen < 20):
+                    PIKARAOKE.note = "The karaoke PC is reading this song's words…"
+                else:                                                        # word finder not running (or doesn't know this song): backup
+                    pc_wait = False
+                    r, track, artist = pk_find_words(name, secs)
+                    if r:
+                        KARAOKE.load_record(r, track, artist, secs)
+                        with KARAOKE.lock:
+                            KARAOKE.hold = 0.0
+                        PIKARAOKE.driving, PIKARAOKE.source = True, "ticker"
+                        PIKARAOKE.note = "Karaoke PC word finder not answering: using the ticker's own lookup"
+                    else:
+                        PIKARAOKE.note, PIKARAOKE.source = "No timed words found for this one", "ticker"
             if PIKARAOKE.driving:
                 now, playing, pos = time.time(), not n.get("is_paused"), n.get("now_playing_position")
                 est = None

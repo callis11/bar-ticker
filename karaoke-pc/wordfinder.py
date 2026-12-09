@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+"""Karaoke PC word finder: the karaoke PC does all the word work, the ticker only shows the result.
+
+For every karaoke video PiKaraoke has downloaded it:
+  1. reads the lyric lines off the video (ffmpeg pulls 2 frames a second, Tesseract reads the text) and notes when
+     each line is on the screen,
+  2. looks up the song's timed words (LRCLIB), trying a few matches, and keeps the one that fits the screen best,
+  3. works out how far the karaoke video is shifted from those timed words, from when the lines come and go on the
+     screen (a karaoke video's intro is usually longer or shorter than the album's), and
+  4. stores the finished words, timed to the video itself.
+If no timed words exist for a song, the lines read off the video are used instead.
+
+The ticker asks  http://<this pc>:5556/words?title=<what PiKaraoke says is playing>  and gets the finished lines.
+
+Needs ffmpeg and Tesseract. Settings (optional) in wordfinder.json next to this file, e.g.
+  {"tesseract": "C:/Program Files/Tesseract-OCR/tesseract.exe", "ffmpeg": "C:/ProgramData/karaoke/ffmpeg/bin/ffmpeg.exe"}
+Try one video by hand:  python wordfinder.py --song "C:/path/Artist - Song---abc123.mp4"
+"""
+import difflib
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CFG = {
+    "pikaraoke": "http://127.0.0.1:5555",   # PiKaraoke on this PC
+    "port": 5556,                           # where the ticker asks
+    "fps": 2,                               # frames read per second of video
+    "align_secs": 150,                      # how much of the song to read to line it up
+    "width": 960,                           # frames are shrunk to this width before reading
+    "ffmpeg": "",
+    "tesseract": "",
+    "songs_dir": "",                        # PiKaraoke's download folder (found from its queue if blank)
+    "cache": os.path.join(HERE, "words-cache"),
+}
+try:
+    with open(os.path.join(HERE, "wordfinder.json"), encoding="utf-8") as f:
+        CFG.update(json.load(f))
+except Exception:
+    pass
+
+VIDEO = (".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v")
+LRCLIB = "https://lrclib.net/api"
+VERSION = 2                                  # bump to redo every cached song when the method changes
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, file=sys.stderr, flush=True)
+
+
+def tool(name, extra=()):
+    if CFG.get(name):
+        return CFG[name]
+    p = shutil.which(name)
+    if p:
+        return p
+    for c in extra:
+        for hit in glob.glob(os.path.expandvars(c), recursive=True):
+            if os.path.exists(hit):
+                return hit
+    return name
+
+
+FFMPEG = tool("ffmpeg", [r"C:\ProgramData\karaoke\ffmpeg\*\bin\ffmpeg.exe", r"%LOCALAPPDATA%\Microsoft\WinGet\Links\ffmpeg.exe"])
+TESS = tool("tesseract", [r"C:\Program Files\Tesseract-OCR\tesseract.exe", r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"])
+
+
+def norm(s):
+    s = re.sub(r"[^a-z0-9' ]+", " ", (s or "").lower())
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def similar(a, b):
+    return difflib.SequenceMatcher(None, a, b).ratio()
+
+
+# ---------- 1. read the words off the video ----------
+def sweep_start(frames, ka, kb, box, step):
+    """When the color sweep across this line starts (the moment it's sung), from how much the line's box changes
+    compared with the first frame it was on screen. None if no sweep is seen."""
+    try:
+        from PIL import Image, ImageChops, ImageStat
+    except ImportError:
+        return None
+    l, t, r, btm = box
+    crops = []
+    for k in range(ka, min(kb, len(frames))):
+        with Image.open(frames[k]) as im:
+            crops.append(im.convert("RGB").crop((max(0, l - 4), max(0, t - 4), r + 4, btm + 4)))
+    if len(crops) < 3:
+        return None
+    ref = crops[1] if len(crops) > 3 else crops[0]               # skip a fade-in frame
+    D = [sum(ImageStat.Stat(ImageChops.difference(c, ref)).mean) / 3 for c in crops]
+    dmax = max(D)
+    if dmax < 3.0:
+        return None                                              # nothing changes: no sweep in this video
+    pts = [((ka + i) * step, v) for i, v in enumerate(D) if 0.1 * dmax < v < 0.9 * dmax]
+    if len(pts) >= 2:
+        n = len(pts)
+        mt, mv = sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n
+        var = sum((p[0] - mt) ** 2 for p in pts)
+        if var > 0:
+            m = sum((p[0] - mt) * (p[1] - mv) for p in pts) / var
+            if m > 0:
+                quiet = sorted(v for j, v in enumerate(D) if v < 0.1 * dmax and crops[j] is not ref)
+                base = quiet[len(quiet) // 2] if quiet else 0.0  # picture noise between frames, before the sweep
+                return round(mt - (mv - base) / m, 2)            # where the rising line leaves the noise
+    first = next((i for i, v in enumerate(D) if v > 0.1 * dmax), None)
+    return None if first is None else round((ka + first) * step - step / 2, 2)
+
+
+def scan(path, secs):
+    """Each line of text on the screen: [{"t": text, "a": first seen, "b": gone, "s": sweep starts (sung)}, ...]."""
+    fps, t0 = float(CFG["fps"]), time.time()
+    step = 1.0 / fps
+    with tempfile.TemporaryDirectory() as td:
+        cmd = [FFMPEG, "-v", "error"] + (["-t", str(secs)] if secs else []) + [
+            "-i", path, "-vf", f"fps={fps}:round=up,scale={int(CFG['width'])}:-2", "-q:v", "2", os.path.join(td, "f%05d.jpg")]
+        subprocess.run(cmd, check=True, capture_output=True)
+        frames = sorted(glob.glob(os.path.join(td, "f*.jpg")))
+        if not frames:
+            return []
+        lst = os.path.join(td, "list.txt")
+        with open(lst, "w", encoding="utf-8") as f:
+            f.write("\n".join(frames) + "\n")
+        out = subprocess.run([TESS, lst, "stdout", "--psm", "6", "tsv"], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace").stdout
+        per = {}                                                 # frame -> {(block, par, line): [words, box]}
+        for row in out.splitlines()[1:]:
+            c = row.split("\t")
+            if len(c) < 12 or c[0] != "5" or not c[11].strip():
+                continue
+            try:
+                k = int(c[1]) - 1
+                key = (c[2], c[3], c[4])
+                l, tp, w, h = int(c[6]), int(c[7]), int(c[8]), int(c[9])
+            except ValueError:
+                continue
+            ent = per.setdefault(k, {}).setdefault(key, [[], [l, tp, l + w, tp + h]])
+            ent[0].append(c[11])
+            bx = ent[1]
+            bx[0], bx[1], bx[2], bx[3] = min(bx[0], l), min(bx[1], tp), max(bx[2], l + w), max(bx[3], tp + h)
+        open_, done = {}, []
+
+        def close(key):
+            txt, ka, last, box = open_.pop(key)
+            done.append({"t": txt, "a": round(ka * step, 2), "b": round((last + 1) * step, 2),
+                         "s": sweep_start(frames, ka, last + 1, box, step)})
+        for k in range(len(frames)):
+            seen = set()
+            for words, box in per.get(k, {}).values():
+                ln = norm(" ".join(words))
+                if len(ln.split()) < 2 or len(ln) < 6:
+                    continue
+                best = max(open_, key=lambda key: similar(key, ln), default=None)
+                if best is not None and best not in seen and similar(best, ln) >= 0.8:
+                    open_[best][2] = k
+                    seen.add(best)
+                else:
+                    if ln in open_:
+                        close(ln)
+                    open_[ln] = [ln, k, k, box]
+                    seen.add(ln)
+            for key in list(open_):
+                if key not in seen and k - open_[key][2] > 1:    # allow one missed read
+                    close(key)
+        for key in list(open_):
+            close(key)
+    done.sort(key=lambda x: x["a"])
+    swept = sum(1 for x in done if x["s"] is not None)
+    log(f"read {os.path.basename(path)}: {len(frames)} frames, {len(done)} screen lines ({swept} with a sweep), {time.time() - t0:.0f} s")
+    return done
+
+
+# ---------- 2. timed words ----------
+PK_NOISE = re.compile(r"[\(\[][^)\]]*(karaoke|instrumental|lyrics|backing|sing[- ]?along|in the style|originally|official)[^)\]]*[\)\]]", re.I)
+PK_TRAIL = re.compile(r"\s*[-|:]?\s*(karaoke|instrumental)( version| track)?\s*$", re.I)
+LRC_LINE = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
+
+
+def split_title(name):
+    s = PK_NOISE.sub("", name or "")
+    s = re.sub(r"\s+", " ", PK_TRAIL.sub("", s)).strip(" -|")
+    parts = [x.strip() for x in re.split(r"\s+[-–—]\s+", s, maxsplit=1)]
+    if len(parts) == 2 and all(parts):
+        return parts[1], parts[0], s
+    return s, "", s
+
+
+def lrclib(path):
+    req = urllib.request.Request(LRCLIB + path, headers={"User-Agent": "bar-ticker karaoke pc (github.com/callis11/bar-ticker)"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.loads(r.read())
+
+
+def parse_lrc(text):
+    out = []
+    for raw in (text or "").splitlines():
+        stamps = LRC_LINE.findall(raw)
+        words = LRC_LINE.sub("", raw).strip()
+        for m, s in stamps:
+            out.append((int(m) * 60 + float(s), words))
+    return sorted(out)
+
+
+def candidates(title):
+    """A few possible timed-word records for this song (both 'Artist - Song' and 'Song - Artist', then a search)."""
+    track, artist, whole = split_title(title)
+    found, ids = [], set()
+
+    def add(rows):
+        for r in rows or []:
+            if isinstance(r, dict) and r.get("syncedLyrics") and r.get("id") not in ids:
+                ids.add(r.get("id"))
+                found.append(r)
+    for t, a in ([(track, artist), (artist, track)] if artist else []):
+        try:
+            add(lrclib("/search?" + urllib.parse.urlencode({"track_name": t, "artist_name": a}))[:4])
+        except Exception:
+            pass
+    try:
+        add(lrclib("/search?q=" + urllib.parse.quote(whole))[:6])
+    except Exception:
+        pass
+    return found[:8], track, artist
+
+
+# ---------- 3. line the timed words up with the screen ----------
+def align(lrc, shown, min_support=4):
+    """How far the video is shifted from the timed words (video time = word time + d). Each line read off the screen
+    must be on the screen when it's sung, so every matched line gives a range of possible shifts; the shift the most
+    lines agree on wins (the middle of that range). Returns (d, how many lines agree) or (None, n)."""
+    L = [(t, norm(x)) for t, x in lrc if len(norm(x).split()) >= 3]
+    S = [(float(s["a"]), float(s["b"]), norm(s["t"]), s.get("s")) for s in shown if float(s["b"]) - float(s["a"]) >= 0.9]
+    if len(L) < 3 or not S:
+        return None, 0
+    # best: the color sweep says exactly when each line is sung
+    deltas = []
+    for i, (t, x) in enumerate(L):
+        scored = [(similar(x, s[2]), s) for s in S]
+        top = max(v for v, _ in scored)
+        if top >= 0.7:
+            deltas += [(s[3] - t, i) for v, s in scored if v >= top - 0.05 and s[3] is not None]
+    if deltas:
+        deltas.sort()
+        best = max((([x for x in deltas if 0 <= x[0] - d0 <= 0.6]) for d0, _ in deltas), key=lambda w: len({i for _, i in w}))
+        if len({i for _, i in best}) >= min_support:
+            vals = sorted(v for v, _ in best)
+            return round(vals[len(vals) // 2], 2), len({i for _, i in best})
+    spans = []
+    for i, (t, x) in enumerate(L):
+        scored = [(similar(x, s[2]), s) for s in S]
+        top = max(v for v, _ in scored)
+        if top < 0.7:
+            continue
+        for v, (a, b, _, _) in scored:                       # a chorus line is on screen several times: each is a guess
+            if v >= top - 0.05:
+                spans.append((a - t - 0.3, b - t + 0.3, i))
+    if not spans:
+        return None, 0
+    edges = sorted({e for lo, hi, _ in spans for e in (lo, hi)})
+    best, best_n = None, 0
+    for k in range(len(edges) - 1):
+        mid = (edges[k] + edges[k + 1]) / 2
+        n = len({i for lo, hi, i in spans if lo <= mid <= hi})
+        if n > best_n:
+            best_n, best = n, [edges[k], edges[k + 1]]
+        elif n == best_n and best and abs(edges[k] - best[1]) < 1e-9:
+            best[1] = edges[k + 1]                         # same count, touching: widen the winning range
+    if best_n < min_support:
+        return None, best_n
+    return round((best[0] + best[1]) / 2, 2), best_n
+
+
+def text_score(lrc, shown):
+    """How much of these timed words can be seen on the screen (0 to 1): picks the right song/version."""
+    L = [norm(x) for _, x in lrc if len(norm(x).split()) >= 3]
+    S = [norm(s["t"]) for s in shown]
+    if not L or not S:
+        return 0.0
+    hits = sum(1 for x in L[:30] if max(similar(x, s) for s in S) >= 0.7)
+    return hits / min(len(L), 30)
+
+
+# ---------- 4. the finished words for one video ----------
+def words_for_file(path):
+    base = os.path.basename(path)
+    title = title_of(base)
+    shown = scan(path, float(CFG["align_secs"]))
+    recs, track, artist = candidates(title)
+    best = None
+    for r in recs:
+        lrc = parse_lrc(r.get("syncedLyrics"))
+        if not lrc or lrc[0][0] > float(CFG["align_secs"]) - 20:
+            continue
+        sc = text_score([x for x in lrc if x[0] < float(CFG["align_secs"])], shown)
+        d, n = align(lrc, shown)
+        if d is not None and (best is None or (n, sc) > (best[1], best[2])):
+            best = (d, n, sc, r, lrc)
+    if best:
+        d, n, sc, r, lrc = best
+        lines = [[round(t + d, 2), x] for t, x in lrc]
+        log(f"{base}: timed words from LRCLIB, video is {d:+.2f} s from them ({n} lines agree)")
+        return {"v": VERSION, "status": "ready", "source": "timed", "title": r.get("trackName") or track,
+                "artist": r.get("artistName") or artist, "shift": d, "agree": n, "lines": lines}
+    # no timed words that fit: use what's on the screen, whole song
+    shown = scan(path, 0)
+    lines, last = [], None
+    for s in shown:
+        if float(s["b"]) - float(s["a"]) < 1.5 or len(s["t"].split()) < 3:
+            continue                                        # flicker and half-read lines
+        if last and similar(last, s["t"]) >= 0.8:
+            continue
+        lines.append([round(float(s["a"]), 2), s["t"].capitalize()])
+        last = s["t"]
+    log(f"{base}: no timed words fit, using {len(lines)} lines read off the screen")
+    return {"v": VERSION, "status": "ready" if lines else "none", "source": "screen", "title": track, "artist": artist,
+            "shift": 0, "agree": 0, "lines": lines}
+
+
+# ---------- background service ----------
+STATE = {"files": {}, "paths": {}, "titles": {}, "busy": None}     # base -> status; base -> path; norm title -> base
+LOCK = threading.Lock()
+
+
+def cache_path(base):
+    os.makedirs(CFG["cache"], exist_ok=True)
+    return os.path.join(CFG["cache"], re.sub(r"[^\w.-]+", "_", base)[:150] + ".json")
+
+
+def cached(base):
+    try:
+        with open(cache_path(base), encoding="utf-8") as f:
+            c = json.load(f)
+        return c if c.get("v") == VERSION else None
+    except Exception:
+        return None
+
+
+def title_of(base):
+    t = os.path.splitext(base)[0]
+    return re.sub(r"---[\w-]{6,}$", "", t).strip()          # PiKaraoke names files "Title---youtubeid.mp4"
+
+
+def remember(path, first=False):
+    base = os.path.basename(path)
+    with LOCK:
+        STATE["paths"][base] = path
+        STATE["titles"][norm(title_of(base))] = base
+        if base not in STATE["files"]:
+            STATE["files"][base] = "ready" if cached(base) is not None else "queued"
+        if first and STATE["files"][base] == "queued":       # songs in PiKaraoke's line go first
+            STATE["files"] = {base: "queued", **STATE["files"]}
+    if not CFG.get("songs_dir"):
+        CFG["songs_dir"] = os.path.dirname(path)
+
+
+def pk_get(p):
+    with urllib.request.urlopen(CFG["pikaraoke"].rstrip("/") + p, timeout=4) as r:
+        return json.loads(r.read() or b"null")
+
+
+def watcher():
+    while True:
+        try:
+            q = pk_get("/get_queue") or []
+            for it in (q if isinstance(q, list) else []):
+                f = it.get("file") if isinstance(it, dict) else None
+                if f and os.path.exists(f):
+                    remember(f, first=True)
+        except Exception:
+            pass
+        d = CFG.get("songs_dir")
+        if d and os.path.isdir(d):
+            for f in sorted(os.listdir(d), key=lambda f: -os.path.getmtime(os.path.join(d, f))):
+                if f.lower().endswith(VIDEO):
+                    remember(os.path.join(d, f))
+        time.sleep(5)
+
+
+def worker():
+    while True:
+        job = None
+        with LOCK:
+            todo = [b for b, s in STATE["files"].items() if s == "queued"]
+            if todo:
+                job = STATE["paths"].get(todo[0])
+                STATE["files"][todo[0]] = "working" if job else "missing"
+                STATE["busy"] = todo[0]
+        if not job:
+            time.sleep(2)
+            continue
+        base = os.path.basename(job)
+        try:
+            size = -1
+            while size != os.path.getsize(job):               # a download still being written: wait for it to finish
+                size = os.path.getsize(job)
+                time.sleep(3)
+            res = words_for_file(job)
+            res["file"] = base
+            with open(cache_path(base), "w", encoding="utf-8") as f:
+                json.dump(res, f)
+            st = "ready"
+        except Exception as e:
+            log("failed:", base, e)
+            st = "failed"
+        with LOCK:
+            STATE["files"][base] = st
+            STATE["busy"] = None
+
+
+def lookup(title):
+    want = norm(title)
+    with LOCK:
+        base = STATE["titles"].get(want)
+        if not base:
+            best = max(STATE["titles"], key=lambda k: similar(k, want), default=None)
+            if best and similar(best, want) >= 0.85:
+                base = STATE["titles"][best]
+        if not base:
+            return {"status": "unknown"}
+        st = STATE["files"].get(base, "queued")
+        if st == "queued":                                    # the song playing now jumps the line
+            STATE["files"] = {base: st, **STATE["files"]}
+    c = cached(base)
+    if c is not None:
+        return c
+    return {"status": st, "file": base}
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        q = urllib.parse.parse_qs(u.query)
+        if u.path == "/words":
+            body = lookup(q.get("title", [""])[0])
+        elif u.path == "/status":
+            with LOCK:
+                body = {"busy": STATE["busy"], "files": dict(STATE["files"]), "ffmpeg": FFMPEG, "tesseract": TESS,
+                        "songs_dir": CFG.get("songs_dir")}
+        else:
+            self.send_response(404)
+            self.end_headers()
+            return
+        data = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--song":
+        print(json.dumps(words_for_file(sys.argv[2]), indent=1))
+        return
+    if len(sys.argv) > 2 and sys.argv[1] == "--scan":
+        print(json.dumps(scan(sys.argv[2], float(CFG["align_secs"])), indent=1))
+        return
+    threading.Thread(target=watcher, daemon=True).start()
+    threading.Thread(target=worker, daemon=True).start()
+    log(f"word finder on port {CFG['port']} (ffmpeg: {FFMPEG}, tesseract: {TESS})")
+    ThreadingHTTPServer(("0.0.0.0", int(CFG["port"])), H).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
