@@ -6307,7 +6307,16 @@ def pikaraoke_loop():
                 elif w and w.get("status") == "none":
                     pc_wait, PIKARAOKE.note, PIKARAOKE.source = False, "No words found for this one", "pc"
                 elif w and (w.get("status") in ("working", "queued") or time.time() - first_seen < 20):
-                    PIKARAOKE.note = "The karaoke PC is reading this song's words…"
+                    if not PIKARAOKE.source:                                 # words right away from the ticker's own lookup;
+                        r, track, artist = pk_find_words(name, secs)         # the PC's lined-up words replace them when ready
+                        if r:
+                            KARAOKE.load_record(r, track, artist, secs)
+                            with KARAOKE.lock:
+                                KARAOKE.hold = 0.0
+                            PIKARAOKE.driving, PIKARAOKE.source = True, "ticker-wait"
+                        else:
+                            PIKARAOKE.source = "none-yet"
+                    PIKARAOKE.note = "Words now; the karaoke PC is lining them up exactly (a minute or two)…"
                 else:                                                        # word finder not running (or doesn't know this song): backup
                     pc_wait, pc_retry = False, time.time() + 600            # ...but keep asking the PC: its words are better
                     r, track, artist = pk_find_words(name, secs)

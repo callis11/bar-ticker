@@ -36,8 +36,8 @@ CFG = {
     "pikaraoke": "http://127.0.0.1:5555",   # PiKaraoke on this PC
     "port": 5556,                           # where the ticker asks
     "fps": 2,                               # frames read per second of video
-    "align_secs": 150,                      # how much of the song to read to line it up
-    "width": 960,                           # frames are shrunk to this width before reading
+    "align_secs": 100,                      # how much of the song to read to line it up
+    "width": 720,                           # frames are shrunk to this width before reading
     "ffmpeg": "",
     "tesseract": "",
     "songs_dir": "",                        # PiKaraoke's download folder (found from its queue if blank)
@@ -50,6 +50,28 @@ except Exception:
     pass
 
 VIDEO = (".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v")
+PARTIAL = re.compile(r"\.(temp|part|ytdl|f\d+)\.\w+$|\.part$", re.I)    # a download still in progress: not a song yet
+# stay out of the way of the video that's playing: lowest priority, and Tesseract on 2 threads, not every core
+LOW = 0x00000040 if os.name == "nt" else 0                               # IDLE_PRIORITY_CLASS
+os.environ["OMP_THREAD_LIMIT"] = "2"
+if os.name == "nt":
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), LOW)
+    except Exception:
+        pass
+else:
+    try:
+        os.nice(10)
+    except Exception:
+        pass
+
+
+def run(cmd, **kw):
+    """subprocess.run at the lowest priority (Windows) so the karaoke video never stutters."""
+    if os.name == "nt":
+        kw["creationflags"] = LOW
+    return subprocess.run(cmd, **kw)
 LRCLIB = "https://lrclib.net/api"
 VERSION = 3                                  # bump to redo every cached song when the method changes
 
@@ -126,14 +148,14 @@ def scan(path, secs):
     with tempfile.TemporaryDirectory() as td:
         cmd = [FFMPEG, "-v", "error"] + (["-t", str(secs)] if secs else []) + [
             "-i", path, "-vf", f"fps={fps}:round=up,scale={int(CFG['width'])}:-2", "-q:v", "2", os.path.join(td, "f%05d.jpg")]
-        subprocess.run(cmd, check=True, capture_output=True)
+        run(cmd, check=True, capture_output=True)
         frames = sorted(glob.glob(os.path.join(td, "f*.jpg")))
         if not frames:
             return []
         lst = os.path.join(td, "list.txt")
         with open(lst, "w", encoding="utf-8") as f:
             f.write("\n".join(frames) + "\n")
-        out = subprocess.run([TESS, lst, "stdout", "--psm", "6", "tsv"], capture_output=True, text=True,
+        out = run([TESS, lst, "stdout", "--psm", "6", "tsv"], capture_output=True, text=True,
                              encoding="utf-8", errors="replace").stdout
         per = {}                                                 # frame -> {(block, par, line): [words, box]}
         for row in out.splitlines()[1:]:
@@ -322,7 +344,7 @@ def karaoke_twin(path):
 
 def envelope(path, rate=50):
     """How 'busy' the sound is, 50 times a second (drum hits and notes starting): for lining two recordings up."""
-    raw = subprocess.run([FFMPEG, "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+    raw = run([FFMPEG, "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
                          capture_output=True, check=True).stdout
     import array
     a = array.array("h")
@@ -495,6 +517,8 @@ def title_of(base):
 
 def remember(path, first=False):
     base = os.path.basename(path)
+    if PARTIAL.search(base):
+        return
     with LOCK:
         STATE["paths"][base] = path
         STATE["titles"][norm(title_of(base))] = base
