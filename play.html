@@ -403,7 +403,7 @@ function singPaint() {
   if (!named || !SG) return;
   const n = SG.now;
   $("#sgNow").innerHTML = n ? `<div class="cat">Now playing</div><div style="font-size:19px;font-weight:700;margin-top:4px">${esc(n.track)}</div>
-      <div class="dim">${esc(n.artist)}${SG.singer ? ` · <b style="color:var(--gold)">${esc(SG.singer)}</b> ${SG.mode === "jukebox" ? "picked it" : "is singing"}` : ""}</div>
+      <div class="dim">${esc(n.artist)}${SG.singer ? `${n.artist ? " · " : ""}<b style="color:var(--gold)">${esc(SG.singer)}</b> ${SG.mode === "jukebox" ? "picked it" : "is singing"}` : ""}</div>
       ${SG.mode === "jukebox" ? `<button class="vskip" id="sgSkipVote">👎 Vote to skip <small>${SG.skip_votes || 0}/${SG.skip_need || 3}</small></button>` : ""}`
     : `<div class="cat">Now playing</div><div class="dim" style="margin-top:4px">Nothing yet. Pick a song!</div>`;
   const line = SG.requests || [];
@@ -411,7 +411,7 @@ function singPaint() {
   $("#sgLine").innerHTML = (juke && line.length ? '<p class="dim" style="margin:6px 0 4px;font-size:14px">Tap 👍 on songs you want sooner. Most votes play first.</p>' : "") +
     (line.length ? line.map((r, i) => {
       const mine = (r.voters || []).includes(me);
-      return `<div class="row ${r.who.toLowerCase() === me ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}<br><small class="dim">${esc(r.who)}</small></span>
+      return `<div class="row ${r.who.toLowerCase() === me ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}<br><small class="dim">${esc(r.who)}${r.getting ? " · ⏬ getting it ready" : ""}</small></span>
         ${juke ? `<button class="vote ${mine ? "on" : ""}" data-u="${esc(r.uri)}">👍 ${r.votes || 0}</button>` : `<span>${esc(r.who)}</span>`}</div>`; }).join("")
     : '<p class="dim" style="margin:8px 0 0">Nobody in line. You could be first.</p>');
   if ((SG.spq || []).length) $("#sgLine").innerHTML += `<p class="dim" style="margin:12px 0 2px;font-size:14px">${line.length ? "Then" : "Coming up"} on Spotify:</p>` +
@@ -442,18 +442,24 @@ async function singFind() {
   const r = await (await fetch("/api/songs?q=" + encodeURIComponent(q))).json();
   if (r.error) { $("#sgRes").innerHTML = ""; $("#sgMsg").textContent = r.error; return; }
   $("#sgRes").innerHTML = r.results.map((s, i) => `<button class="song" data-i="${i}">${s.art ? `<img src="${esc(s.art)}" alt="">` : "<img alt=''>"}
-      <span><b>${esc(s.track)}</b><small>${esc(s.artist)} · ${fmt(s.secs)}</small></span></button>`).join("") || '<p class="dim">No songs found.</p>';
+      <span><b>${esc(s.track)}</b><small>${r.pk ? (s.ready ? "✅ Ready to sing" : "⏬ New: about a minute to get it ready") + (s.dur ? " · " + esc(s.dur) : "")
+        : `${esc(s.artist)} · ${fmt(s.secs)}`}</small></span></button>`).join("") || '<p class="dim">No songs found.</p>';
   $("#sgRes").onclick = async e => {
     const b = e.target.closest(".song"); if (!b) return;
     const s = r.results[+b.dataset.i];
-    if (!confirm(`Sing "${s.track}" by ${s.artist}?`)) return;
+    if (!confirm(`Sing "${s.track}"${s.artist ? " by " + s.artist : ""}?`)) return;
     const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
-      body: JSON.stringify({who: name, uri: s.uri, track: s.track, artist: s.artist})})).json();
+      body: JSON.stringify({who: name, uri: s.uri, pk_song: s.pk_song, pk_url: s.pk_url, track: s.track, artist: s.artist})})).json();
     if (a.error) { $("#sgMsg").textContent = a.error; return; }
     $("#sgRes").innerHTML = ""; $("#sgQ").value = "";
-    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> ${SG.music_on === false ? "The music's stopped right now. Your song plays when it's back on." : SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on."}`;
+    $("#sgMsg").innerHTML = inLineMsg(s);
     singPoll();
   };
+}
+function inLineMsg(s) {
+  if (SG && SG.pk) return s.ready ? `<b style="color:var(--ok)">You're in line!</b> Your song's ready to go. Watch the TV or the ticker for the words.`
+    : `<b style="color:var(--ok)">Got it!</b> The karaoke PC is getting your song ready. It joins the line in about a minute.`;
+  return `<b style="color:var(--ok)">You're in line!</b> ${SG.music_on === false ? "The music's stopped right now. Your song plays when it's back on." : SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on."}`;
 }
 $("#sgFind").onclick = singFind;
 $("#sgQ").onkeydown = e => { if (e.key === "Enter") singFind(); };
@@ -604,19 +610,19 @@ function ideasPaint() {
       b.textContent = "…";
       try {
         const r = await (await fetch("/api/songs?q=" + encodeURIComponent(`${s.track} ${s.artist.split(",")[0]}`))).json();
-        pick = (r.results || []).find(x => norm(x.track) === norm(s.track)) || (r.results || [])[0];
+        pick = (r.results || []).find(x => x.ready && norm(x.track).includes(norm(s.track))) || (r.results || []).find(x => norm(x.track) === norm(s.track)) || (r.results || [])[0];
       } catch (err) {}
       b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing";
-      if (!pick) { ideaBusy = false; $("#sgMsg").textContent = "Couldn't find that one on Spotify. Try searching above."; return; }
+      if (!pick) { ideaBusy = false; $("#sgMsg").textContent = `Couldn't find that one${SG.pk ? "" : " on Spotify"}. Try searching above.`; return; }
     }
-    const ok = confirm(`${SG.mode === "jukebox" ? "Play" : "Sing"} "${pick.track}" by ${pick.artist}?`);
+    const ok = confirm(`${SG.mode === "jukebox" ? "Play" : "Sing"} "${pick.track}"${pick.artist ? " by " + pick.artist : ""}?`);
     ideaBusy = false;
     if (!ok) return;
     const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
-      body: JSON.stringify({who: name, uri: pick.uri, track: pick.track, artist: pick.artist})})).json();
+      body: JSON.stringify({who: name, uri: pick.uri, pk_song: pick.pk_song, pk_url: pick.pk_url, track: pick.track, artist: pick.artist})})).json();
     if (a.error) { alert(a.error); return; }
     if (navigator.vibrate) navigator.vibrate(20);
-    $("#sgMsg").innerHTML = `<b style="color:var(--ok)">You're in line!</b> ${SG.music_on === false ? "The music's stopped right now. Your song plays when it's back on." : SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on."}`;
+    $("#sgMsg").innerHTML = inLineMsg(pick);
     singPoll();
   };
 }

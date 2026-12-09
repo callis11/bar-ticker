@@ -4786,7 +4786,7 @@ class Spotify:
                                   voters=r.get("votes", []), next=bool(r.get("boost"))) for r in self.line()], "singer": self.singer,
                 "skip_votes": len(self._skip_votes) if self._skip_song and self._skip_song == (self.now or {}).get("track") else 0,
                 "skip_need": self.SKIP_VOTES,
-                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "device_name": self.cfg.get("device_name", ""), "mode": self.cfg.get("mode", "karaoke"), "music_on": self.music_on(), "song_memory": self.cfg.get("song_memory", True), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
+                "follow": self.follow, "auto": bool(self.cfg.get("auto")), "song_gap": float(self.cfg.get("song_gap", 4)), "device_name": self.cfg.get("device_name", ""), "juke_on": self.cfg.get("juke_on", "tv"), "pc_name": self.pc_name(), "mode": self.cfg.get("mode", "karaoke"), "music_on": self.music_on(), "song_memory": self.cfg.get("song_memory", True), "fill": bool(self.cfg.get("fill", True)), "fill_kinds": self.cfg.get("fill_kinds", self.FILL_DEFAULT), "clean": bool(self.cfg.get("clean")), "now": self.now, "error": self.err or (self.note[0] if time.time() - self.note[1] < 180 else ""), "seen": self.seen, "return_url": SPOTIFY_RETURN}
 
     def login_url(self, client_id, home):
         import base64, hashlib
@@ -4877,21 +4877,52 @@ class Spotify:
         """The Stop music button: while it's off, the ticker never starts music by itself."""
         return self.cfg.get("music_on", True) and self.cfg.get("mode") != "pikaraoke"   # PiKaraoke night: Spotify stays quiet
 
+    def plays_on(self):
+        """Where Spotify should play: the TV, or the karaoke PC (jukebox only: Spotify Karaoke needs the TV,
+        because that's what the PC listens to)."""
+        if self.cfg.get("mode") == "jukebox" and self.cfg.get("juke_on") == "pc":
+            return "pc"
+        return "tv"
+
+    def pc_name(self):
+        return (self.cfg.get("pc_name") or "karaoke").strip().lower()
+
     def preferred(self):
-        """The Spotify device the owner named (e.g. the karaoke PC), if it's online right now; else None."""
-        name = (self.cfg.get("device_name") or "").strip().lower()
-        if not name:
-            return None
-        if time.time() - getattr(self, "_pref_at", 0) < 15:
+        """The Spotify device to use right now (the TV or the karaoke PC), if it's online; else None (= whatever's on)."""
+        want = self.plays_on()
+        if time.time() - getattr(self, "_pref_at", 0) < 15 and getattr(self, "_pref_for", None) == want:
             return getattr(self, "_pref_id", None)
         dev = None
         try:
             ds = self.api("GET", "/me/player/devices").get("devices", [])
-            dev = next((d["id"] for d in ds if name in (d.get("name") or "").lower()), None)
+            pcn = self.pc_name()
+            is_pc = lambda d: pcn and pcn in (d.get("name") or "").lower()
+            if want == "pc":
+                dev = next((d["id"] for d in ds if is_pc(d)), None)
+            else:                                            # the TV: a Spotify device that says it's a TV
+                dev = next((d["id"] for d in ds if not is_pc(d) and (d.get("type") or "").lower() == "tv"), None)
         except Exception:
             dev = getattr(self, "_pref_id", None)
-        self._pref_at, self._pref_id = time.time(), dev
+        self._pref_at, self._pref_id, self._pref_for = time.time(), dev, want
         return dev
+
+    def move_to(self, where):
+        """Switch the jukebox between the TV and the karaoke PC; moves what's playing over if music is on."""
+        self.cfg["juke_on"] = "pc" if where == "pc" else "tv"
+        self._pref_at = 0
+        self.save()
+        if self.cfg.get("mode") != "jukebox" or not self.cfg.get("refresh"):
+            return ""
+        dev = self.preferred()
+        if not dev:
+            return ("Can't find the karaoke PC in Spotify: open Spotify on the PC and sign in" if where == "pc"
+                    else "Can't find the TV in Spotify: open Spotify on the TV")
+        try:
+            p = self.playing()
+            self.api("PUT", "/me/player", body={"device_ids": [dev], "play": bool(p and p.get("playing"))})
+        except Exception as e:
+            return "Couldn't move the music: " + str(e)[:60]
+        return ""
 
     def active_device(self):
         """The speaker/TV Spotify is on right now, or None. Things the ticker starts by itself only use this,
@@ -6017,8 +6048,11 @@ class PiKaraoke:
         u = str(self.cfg.get("url") or "http://karaoke.local:5555").strip().rstrip("/")
         return u if re.match(r"(?i)https?://", u) else "http://" + u
 
+    def where(self):
+        return "ticker" if self.cfg.get("where") == "ticker" else "tv"
+
     def words_on(self):
-        return self.cfg.get("words", True) is not False
+        return self.where() == "ticker" or self.cfg.get("words", True) is not False   # ticker only: always the words
 
     def offset(self):
         return float(self.cfg.get("offset", 0.0))
@@ -6029,6 +6063,78 @@ class PiKaraoke:
                 json.dump(self.cfg, fh)
         except OSError:
             pass
+
+    def send(self, path, data, ctype, timeout=20):
+        req = urllib.request.Request(self.base() + path, data=data, method="POST",
+                                     headers={"User-Agent": "bar-ticker", "content-type": ctype})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+
+    def search(self, q):
+        """Karaoke songs for a guest: what's already on the karaoke PC first (plays right away), then YouTube
+        karaoke versions (downloaded first, about a minute)."""
+        out, seen = [], set()
+        try:
+            page = self.call("/browse?partial=1&q=" + urllib.parse.quote(q), timeout=8).decode("utf-8", "replace")
+            for name, song in re.findall(r"title=\"Add '(.*?)' to queue\"[^>]*?data-song=\"([^\"]+)\"", page, re.S)[:8]:
+                name = html.unescape(name)
+                if song not in seen:
+                    seen.add(song)
+                    out.append({"pk_song": song, "track": name, "artist": "", "ready": True})
+        except Exception:
+            pass
+        try:
+            page = self.call("/search?search_string=" + urllib.parse.quote(q), timeout=30).decode("utf-8", "replace")
+            for li in re.findall(r"<li data-ytID=.*?</li>", page, re.S)[:10]:
+                vid = re.search(r'data-ytID="([^"]+)"', li)
+                ttl = re.search(r'data-ytTitle="([^"]*)"', li)
+                url = re.search(r'value="([^"]+)"', li)
+                song = re.search(r'data-song="([^"]+)"', li)
+                dur = re.search(r'duration-badge">([^<]+)<', li)
+                if not (vid and url):
+                    continue
+                item = {"track": html.unescape(ttl.group(1)) if ttl else "", "artist": "", "art": "https://img.youtube.com/vi/%s/mqdefault.jpg" % vid.group(1),
+                        "dur": dur.group(1).strip() if dur else ""}
+                if song:
+                    if song.group(1) in seen:
+                        continue
+                    seen.add(song.group(1))
+                    item.update(pk_song=song.group(1), ready=True)
+                else:
+                    item.update(pk_url=html.unescape(url.group(1)), ready=False)
+                out.append(item)
+        except Exception as e:
+            if not out:
+                raise ValueError("Couldn't search the karaoke PC (" + str(e)[:60] + ")")
+        return out
+
+    def guest_line(self):
+        """Who's up next on PiKaraoke, plus songs still downloading, for the guests' page."""
+        line = [{"who": str(q.get("user") or ""), "track": str(q.get("title") or os.path.basename(str(q.get("file", "")))), "uri": ""}
+                for q in self.queue if isinstance(q, dict)]
+        try:
+            d = json.loads(self.call("/queue/downloads", timeout=3) or b"{}")
+            for x in ([d.get("active")] if d.get("active") else []) + list(d.get("pending") or []):
+                line.append({"who": str(x.get("user") or ""), "track": str(x.get("title") or "a new song"), "uri": "", "getting": True})
+        except Exception:
+            pass
+        return line
+
+    def request(self, who, j):
+        who = str(who or "").strip()[:30]
+        if not who:
+            raise ValueError("Put your name in first")
+        mine = sum(1 for r in self.guest_line() if r["who"].lower() == who.lower())
+        if mine >= REQUESTS_EACH:
+            raise ValueError(f"You already have {mine} songs in line. Wait till one comes up.")
+        if j.get("pk_song"):                                 # already on the PC: straight into the line
+            body = "song_to_add=" + str(j["pk_song"]) + "&song_added_by=" + urllib.parse.quote(who)
+            self.send("/enqueue", body.encode(), "application/x-www-form-urlencoded")
+        elif j.get("pk_url"):                                # new: the PC downloads it, then puts it in line
+            body = {"song_url": j["pk_url"], "song_added_by": who, "song_title": str(j.get("track") or "")[:120], "queue": True}
+            self.send("/download", json.dumps(body).encode(), "application/json")
+        else:
+            raise ValueError("Pick a song")
 
     def pc_words(self, title):
         """Finished words from the karaoke PC's word finder (it reads them off the video and lines them up):
@@ -6070,7 +6176,7 @@ class PiKaraoke:
     def status(self):
         n = self.now or {}
         return {"on": self.active(), "url": self.base(), "up": self.up, "err": self.err if self.active() else "",
-                "words": self.words_on(), "driving": self.driving, "note": self.note, "source": self.source, "offset": round(self.offset(), 2), "volume": round(float(self.cfg.get("vol", 0.8)) * 100),
+                "words": self.words_on(), "where": self.where(), "driving": self.driving, "note": self.note, "source": self.source, "offset": round(self.offset(), 2), "volume": round(float(self.cfg.get("vol", 0.8)) * 100),
                 "now": ({"title": n.get("now_playing"), "user": n.get("now_playing_user"), "pos": n.get("now_playing_position"),
                          "secs": n.get("now_playing_duration"), "paused": bool(n.get("is_paused"))} if n.get("now_playing") else None),
                 "queue": [{"title": str(q.get("title") or os.path.basename(str(q.get("file", "")))), "user": str(q.get("user", ""))}
@@ -6090,6 +6196,9 @@ class PiKaraoke:
             self.now, self.queue, self.up = None, [], False
         elif a == "pk_words":
             self.cfg["words"] = bool(j.get("on"))
+            self.save()
+        elif a == "pk_where":                                           # TV + ticker / ticker only
+            self.cfg["where"] = "ticker" if j.get("where") == "ticker" else "tv"
             self.save()
         elif a == "pk_nudge":                                           # +0.5 = words sooner
             self.cfg["offset"] = max(-5.0, min(5.0, self.offset() - float(j.get("by", 0))))
@@ -6295,6 +6404,11 @@ def _spotify_loop():
                     key = (SPOTIFY.now or {}).get("track"), (SPOTIFY.now or {}).get("playing"), SPOTIFY.singer
                     if key != NOWPLAY["last"]:
                         NOWPLAY["last"], NOWPLAY["dirty"] = key, True
+                        tr = (SPOTIFY.now or {}).get("track")
+                        if tr and tr != NOWPLAY.get("track") and (SPOTIFY.now or {}).get("playing") and np_how() == "new":
+                            NOWPLAY["banner"] = {"text": np_text(), "t0": time.time()}
+                        if tr:
+                            NOWPLAY["track"] = tr
                 except Exception:
                     pass
                 time.sleep(5 if (PARTY.get("nowplaying") or SPOTIFY.jukebox()) and time.time() >= SPOTIFY.peek_until else 3)
@@ -6938,8 +7052,36 @@ def tune_loop():
 NOWPLAY = {"last": None}
 
 
+def np_how():
+    return "new" if PARTY.get("np_how") == "new" else "scroll"
+
+
+def np_text():
+    n = SPOTIFY.now
+    if not n or not n.get("playing"):
+        return ""
+    who = f"  ·  {SPOTIFY.singer.upper()}'S PICK" if SPOTIFY.singer and SPOTIFY.jukebox() else ""
+    return f"NOW PLAYING:  {n['track']}  ·  {n['artist']}{who}"
+
+
+def nowplaying_banner_frame(b):
+    """A new song: 'NOW PLAYING' slides across the whole ticker once. Returns the frame, or None when it's done."""
+    f = font(FONT_SIZE)
+    w = f.getlength(b["text"])
+    x = W - (time.time() - b["t0"]) * SCROLL_PX
+    if x < -w:
+        return None
+    img = Image.new("RGB", (W, ROWS))
+    d = ImageDraw.Draw(img)
+    l, top, r, bt = f.getbbox("0A")
+    d.text((x, ROWS / 2 - (bt - top) / 2 - top), b["text"], font=f, fill=(30, 215, 96))
+    return img
+
+
 def nowplaying_segments():
     if not (PARTY.get("nowplaying") or SPOTIFY.jukebox()) or KARAOKE.on:   # jukebox: always show what's on
+        return []
+    if np_how() == "new":                                  # shown once when each song starts instead, not in the crawl
         return []
     n = SPOTIFY.now
     if not n or not n.get("playing"):
@@ -7172,7 +7314,7 @@ def make_handler(ctl, feed):
             elif path == "/api/party":                   # keg, countdowns, goal horn, now playing
                 h = PARTY.get("horn") or {}
                 self.send(200, {"keg": keg_view(), "sizes": {k: v[0] for k, v in KEG_SIZES.items()},
-                                "countdowns": countdowns(), "nowplaying": bool(PARTY.get("nowplaying")),
+                                "countdowns": countdowns(), "nowplaying": bool(PARTY.get("nowplaying")), "np_how": np_how(),
                                 "horn": {"on": bool(h.get("on")), "secs": h.get("secs", 20), "songs": h.get("songs") or {},
                                          "teams": [{"key": f"{lg}|{ab}", "name": v[0].title(), "league": lg} for (lg, ab), v in MY_TEAMS.items()]},
                                 "spotify": SPOTIFY.status()["connected"] and SPOTIFY.status()["can_queue"]})
@@ -7194,6 +7336,18 @@ def make_handler(ctl, feed):
                         return self.send(200, {"results": SPOTIFY.genre(q["genre"])})
                     except Exception as e:
                         return self.send(400, {"error": str(e)})
+                if PIKARAOKE.active():                   # PiKaraoke is the music: requests go to it
+                    if q.get("q"):
+                        try:
+                            return self.send(200, {"results": PIKARAOKE.search(urllib.parse.unquote_plus(q["q"])), "pk": True})
+                        except Exception as e:
+                            return self.send(400, {"error": str(e)})
+                    n = (PIKARAOKE.now or {}) if PIKARAOKE.up else {}
+                    return self.send(200, {"ok": PIKARAOKE.up, "pk": True, "mode": "pikaraoke", "music_on": True,
+                                           "requests": PIKARAOKE.guest_line() if PIKARAOKE.up else [],
+                                           "now": {"track": n.get("now_playing"), "artist": "", "playing": not n.get("is_paused")} if n.get("now_playing") else None,
+                                           "singer": n.get("now_playing_user") or None, "each": REQUESTS_EACH, "spq": [],
+                                           "faves": [], "tonight": [], "asked": []})
                 if q.get("q"):
                     try:
                         return self.send(200, {"results": SPOTIFY.search(urllib.parse.unquote_plus(q["q"]))})
@@ -7390,6 +7544,8 @@ def make_handler(ctl, feed):
                         horn_fire(al)
                     elif a == "nowplaying":
                         PARTY.set("nowplaying", bool(j.get("on"))); NOWPLAY["dirty"] = True
+                    elif a == "np_how":                      # each new song / once per scroll (never both)
+                        PARTY.set("np_how", "new" if j.get("how") == "new" else "scroll"); NOWPLAY["dirty"] = True
                     return self.send(200, {"ok": True})              # (no restart of the scroll for these)
                 elif path == "/api/pickem":
                     j = json.loads(body or b"{}")
@@ -7412,10 +7568,16 @@ def make_handler(ctl, feed):
                             skipped = SPOTIFY.vote_skip(j.get("who"))
                             left = 0 if skipped else SPOTIFY.SKIP_VOTES - len(SPOTIFY._skip_votes)
                             return self.send(200, {"ok": True, "skipped": skipped, "left": left})
+                        elif PIKARAOKE.active():             # PiKaraoke is the music: the song goes in its line
+                            PIKARAOKE.request(j.get("who"), j)
+                            PIKARAOKE.poll(with_queue=True)
+                            return self.send(200, {"ok": True, "pk": True, "requests": PIKARAOKE.guest_line()})
                         else:
                             SPOTIFY.request(j.get("who"), j.get("uri"), j.get("track", ""), j.get("artist", ""))
                     except ValueError as e:
                         return self.send(400, {"error": str(e)})
+                    except OSError as e:
+                        return self.send(502, {"error": "Couldn't reach the karaoke PC: " + str(e)[:60]})
                     ctl.update({})
                     return self.send(200, {"ok": True, "requests": SPOTIFY.status()["requests"]})
                 elif path == "/api/karaoke":                 # load a song / go / pause / resume / nudge / stop
@@ -7524,8 +7686,14 @@ def make_handler(ctl, feed):
                             SPOTIFY.cfg["fill_kinds"] = [k for k in j["kinds"] if k in Spotify.FILL]
                         SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
-                    if j.get("action") == "spotify_device":
-                        SPOTIFY.cfg["device_name"] = str(j.get("name", ""))[:60].strip(); SPOTIFY._pref_at = 0; SPOTIFY.save()
+                    if j.get("action") == "spotify_device":          # the karaoke PC's name in Spotify
+                        SPOTIFY.cfg["pc_name"] = str(j.get("name", ""))[:60].strip(); SPOTIFY.cfg.pop("device_name", None)
+                        SPOTIFY._pref_at = 0; SPOTIFY.save()
+                    if j.get("action") == "juke_on":                 # jukebox plays on the TV / the karaoke PC
+                        msg = SPOTIFY.move_to(j.get("where"))
+                        if msg:
+                            v = KARAOKE.view(); v["warn"] = msg
+                            return self.send(200, v)
                     if j.get("action") == "song_gap":
                         SPOTIFY.cfg["song_gap"] = max(0.0, min(10.0, float(j.get("secs", 4)))); SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
@@ -7944,6 +8112,14 @@ def run_display(ctl, feed, matrix):
         if cdt:                                   # the last minute of a countdown, then the celebration: whole screen
             show(big_countdown_frame(cdt)); time.sleep(1 / 30)
             continue
+        bn = NOWPLAY.get("banner")
+        if bn and not KARAOKE.on and GAME.state == "off":   # a new song started: NOW PLAYING slides across once
+            fr = nowplaying_banner_frame(bn)
+            if fr is None:
+                NOWPLAY["banner"] = None
+            else:
+                show(fr); time.sleep(1 / 30)
+                continue
         if NOWPLAY.get("dirty"):                  # a new song on Spotify: refresh "now playing" in the crawl
             NOWPLAY["dirty"] = False
             feed.build_strip()

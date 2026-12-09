@@ -44,6 +44,17 @@
 - Real-song testing on this PC (words, timing, video smoothness).
 - The size of the receiver's extra input jack (3.5 mm or 1/4"), which decides the cable.
 
+**How each choice in the Music tab plays**
+| Pick | Music from | Words | TV |
+|---|---|---|---|
+| **PiKaraoke, TV + ticker** | karaoke PC | ticker (switch in the card) | karaoke video on the PC's HDMI input |
+| **PiKaraoke, Ticker only** | karaoke PC, no TV needed | always on the ticker | free for the game |
+| **Spotify Karaoke** | TV's Spotify | ticker, timed by the PC listening to the TV | Spotify |
+| **Spotify Jukebox** | TV or karaoke PC (your pick in the card) | none | TV pick: Spotify. PC pick: free for the game |
+- **Guests** request at ticker.local/play. With PiKaraoke picked, their requests go into PiKaraoke's line (songs already on the PC go straight in; new ones take about a minute to download). Otherwise they go to Spotify.
+- **Now playing** on the ticker: pick **When each song starts** (slides across once per new song) or **Once per scroll** (in the crawl). Never both.
+- **Jukebox on the PC** needs the Spotify app on the PC (below). Its sound goes PC → mic receiver → amp, so the amp switch goes to the mic input.
+
 ## 2. Parts
 - 3.5 mm Y splitter (one male to two female) and a 3.5 mm to RCA cable: TV output to both the amp and the U-Phono.
 - HDMI cable, PC to a spare TV input.
@@ -73,6 +84,12 @@
 11. **Ticker app:** Music tab > **PiKaraoke** > PiKaraoke settings > address `http://karaoke.local:5555` (if that doesn't connect, use the PC's IP address, shown on the TV).
 12. **Phone remote:** install **Microsoft Remote Desktop**, add PC `karaoke` (or its fixed address) with the Windows username and password, and check you can see the screen.
 13. Unplug the keyboard and mouse.
+
+## 3b. Spotify on the PC (only for "Jukebox plays on Karaoke PC")
+1. On the PC (Remote Desktop), open Edge, go to spotify.com/download and install Spotify.
+2. Sign in with the bar's Spotify account (the same one the ticker uses).
+3. Spotify > Settings > Startup and window behaviour: **Open Spotify automatically after you log into the computer: Minimized**.
+4. In the ticker app: Music > Spotify Jukebox > **Jukebox plays on: 💻 Karaoke PC**. If it says it can't find the PC, check the PC's name in Spotify (it's usually the computer's name, `KARAOKE`) and type it in **Karaoke PC's name in Spotify**.
 
 ## 4. Test
 1. Amp switch to the **mic input**. Ticker app: Music > **PiKaraoke**. Add a song with **Find & add songs**.
