@@ -4020,7 +4020,8 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spModeNote").textContent = {off: "Off: nothing plays by itself.",
       jukebox: "Spotify Jukebox: guests add songs at ticker.local/play and they just play. No words.",
       karaoke: "Spotify Karaoke: songs play from Spotify and the words scroll on the ticker.",
-      pikaraoke: "PiKaraoke: the second Pi plays karaoke videos on the TV. Spotify stays quiet."}[shown] || "";
+      pikaraoke: "PiKaraoke: the karaoke PC plays karaoke videos on the TV. Spotify stays quiet."}[shown] || "";
+    if (shown === "karaoke" && kv.engine && kv.engine.live) $("#spModeNote").textContent += " Words timed by the karaoke PC (it hears the TV).";
     if (PKON) pkPaint();
     document.querySelectorAll("#spMode button").forEach(b => b.classList.toggle("on", b.dataset.m === shown));
     document.body.classList.toggle("juke", juke);

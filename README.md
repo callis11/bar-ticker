@@ -148,3 +148,10 @@ The Music tab has four options: **Off**, **Spotify Jukebox**, **Spotify Karaoke*
 - Keep PiKaraoke's splash screen open on the TV: it reports the song position the ticker follows.
 - In the app: now playing, pause/skip/volume, the queue, and **Find & add songs** (PiKaraoke's own search, embedded).
 - **Words on the ticker**: timed lyrics come from LRCLIB, matched on the song name, and follow PiKaraoke's playback position. If a karaoke video's intro differs, tap 👆 once; the ticker remembers it for that song.
+
+## Karaoke PC does the word work (PiKaraoke and Spotify)
+
+The karaoke PC (see `karaoke-pc/GUIDE.md`) runs two helpers, installed by itself through its GitHub sync:
+- **Word finder** (port 5556): reads the lyric lines off each PiKaraoke video and lines the timed words up to it.
+- **Spotify words engine** (port 5557, `python ticker.py --engine`): hears the TV through the U-Phono, follows what the ticker says Spotify is playing, and keeps the words in time.
+The ticker only shows the PC's words. If the PC doesn't answer (or can't hear the TV while the ticker can), the ticker does the words itself, and switches back when the PC returns. The PC's address comes from the PiKaraoke setting (same machine).

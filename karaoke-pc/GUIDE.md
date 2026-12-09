@@ -10,8 +10,8 @@
 **Roles**
 - **Karaoke PC (Z83-V):** karaoke only, running PiKaraoke. Starts by itself at power-on. Video to the TV over HDMI when wanted, or runs with nobody watching it.
 - **TV:** Spotify jukebox and the game, as now. No karaoke and no mic role.
-- **Ticker Pi:** display only for karaoke. It gets finished words from the PC and shows them in step with PiKaraoke. No mic listening in PiKaraoke mode. (It still follows Spotify for the jukebox and Spotify Karaoke.)
-- **Spare 1 GB Pi** and the **U-Phono:** not used.
+- **Ticker Pi:** display only for words. It gets finished words from the PC for both PiKaraoke and Spotify Karaoke. It still controls Spotify (jukebox, requests, the pause between songs) and tells the PC what's playing.
+- **Spare 1 GB Pi:** not used. **U-Phono:** on the karaoke PC, hearing the TV for the Spotify words.
 
 **Sound**
 - The PC's sound goes **only out its headphone jack**. HDMI sound is turned off.
@@ -33,11 +33,19 @@
 - Tested on made-up karaoke videos: within 0.1 s on videos with a color sweep, within about 0.6 s on videos without one. Each song takes the PC a minute or two in the background, usually done before the song comes up.
 - Installed by itself through the GitHub sync (Python, Tesseract, ffmpeg and the word finder, about 150 MB). Check it at `http://karaoke.local:5556/status`. Log: `C:\ProgramData\karaoke\wordfinder.log`.
 
+**Spotify words (the PC does these too)**
+- The **U-Phono** plugs into the karaoke PC by USB. The TV's 3.5 mm output goes through a **Y splitter**: one side to the amp as now, the other into the U-Phono's input (3.5 mm to RCA cable). The PC hears whatever the TV plays.
+- The PC runs the **Spotify words engine**: the ticker tells it what Spotify is playing; the PC finds the words, listens to the TV (when the song really starts, the singing, and songs it has learned), and keeps them in time. The ticker just shows the PC's words.
+- If the PC doesn't answer, the ticker does the Spotify words itself, as before. It switches back by itself when the PC returns.
+- Installed by itself through the GitHub sync. It starts when Windows logs in. Check it at `http://karaoke.local:5557/engine/state` (or the PC's address). Log: `C:\ProgramData\karaoke\engine\engine.log`.
+- The Music tab says "Words timed by the karaoke PC" in Spotify Karaoke when it's working.
+
 **Still open**
 - Real-song testing on this PC (words, timing, video smoothness).
 - The size of the receiver's extra input jack (3.5 mm or 1/4"), which decides the cable.
 
 ## 2. Parts
+- 3.5 mm Y splitter (one male to two female) and a 3.5 mm to RCA cable: TV output to both the amp and the U-Phono.
 - HDMI cable, PC to a spare TV input.
 - Audio cable, PC headphone jack to the mic receiver's extra input: **3.5 mm to 3.5 mm**, or **3.5 mm to 1/4"** if that jack is 1/4".
 - A network cable if one reaches (Wi-Fi works too).

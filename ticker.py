@@ -4486,7 +4486,8 @@ class Karaoke:
                     "lines": len(self.lines),
                     "next_line": (lambda j: (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[j][1]) if j is not None else "")(self.next_index(p) if p is not None else None),
                     "offset": round(self.offset, 2), "mismatch": self.mismatch, "start_delay": self.start_delay, "holding": round(self.hold, 1),
-                    "spotify": SPOTIFY.status(), "pikaraoke": PIKARAOKE.status(), "mic": MIC.status(), "ver": CODE_VER}
+                    "spotify": SPOTIFY.status(), "pikaraoke": PIKARAOKE.status(),
+                    "mic": (ENGINE.mic or MIC.status()) if ENGINE.live() else MIC.status(), "engine": ENGINE.status(), "ver": CODE_VER}
 
     def next_index(self, p):
         """The line about to be sung (or the one that just started, within 1.5 s)."""
@@ -5239,7 +5240,20 @@ class Mic:
 
     @staticmethod
     def find():
-        """The USB mic's ALSA card, from `arecord -l` ("card 2: Device [USB PnP Sound Device]...")."""
+        """The USB mic's ALSA card, from `arecord -l` ("card 2: Device [USB PnP Sound Device]...").
+        On the Windows karaoke PC: the line-in box's name, from ffmpeg's list of recording devices."""
+        if os.name == "nt":
+            try:
+                out = subprocess.run([ENGINE_FFMPEG, "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+                                     capture_output=True, text=True, errors="replace", timeout=15).stderr
+            except (OSError, subprocess.SubprocessError):
+                return None, None
+            names = re.findall(r'"([^"]+)"\s*\(audio\)', out)
+            for pat in (r"codec|uca|ufo|line", r"usb", r"."):
+                for n in names:
+                    if re.search(pat, n, re.I):
+                        return n, None
+            return None, None
         try:
             out = subprocess.run(["arecord", "-l"], capture_output=True, text=True, timeout=5).stdout
         except (OSError, subprocess.SubprocessError):
@@ -5254,7 +5268,7 @@ class Mic:
         return (f"plughw:{cards[0][0]},0", cards[0][0]) if cards else (None, None)
 
     def set_gain(self, pct):
-        if self.card is None:
+        if self.card is None or os.name == "nt":
             return
         for ctl_name in ("Mic", "Capture"):
             try:
@@ -5278,8 +5292,10 @@ class Mic:
             self.device, self.card = dev, card
             self.set_gain(SPOTIFY.cfg.get("mic_gain", 40))
             try:
-                proc = subprocess.Popen(["arecord", "-q", "-D", dev, "-f", "S16_LE", "-r", str(self.RATE), "-c", "1", "-t", "raw"],
-                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                cmd = ([ENGINE_FFMPEG, "-hide_banner", "-loglevel", "error", "-f", "dshow", "-audio_buffer_size", "40",
+                        "-i", "audio=" + dev, "-ac", "1", "-ar", str(self.RATE), "-f", "s16le", "-"] if os.name == "nt" else
+                       ["arecord", "-q", "-D", dev, "-f", "S16_LE", "-r", str(self.RATE), "-c", "1", "-t", "raw"])
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             except OSError as e:
                 self.ok, self.err = False, f"Can't open the mic ({e})"
                 time.sleep(10)
@@ -6292,6 +6308,7 @@ def _spotify_loop():
             SPOTIFY.err, p = str(e)[:120], None
             time.sleep(5)
             continue
+        SPOTIFY.last_p = p
         SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
         if SPOTIFY.auto_on:                                 # started by itself: back to the ticker 30 s after the music stops
             if p and p["playing"]:
@@ -6326,11 +6343,14 @@ def _spotify_loop():
                 SPOTIFY.sent = None
                 k = hit["who"].lower(); SPOTIFY.sung[k] = SPOTIFY.sung.get(k, 0) + 1
             SPOTIFY.requests = [r for r in SPOTIFY.requests if time.time() - r["at"] < 3 * 3600]
-            try:                                           # a new song: get its words
-                r = lrclib_match(p["track"], p["artist"], p["album"], p["secs"])
-            except Exception:
+            if ENGINE.live():                              # the karaoke PC finds this song's words and times them
                 r = None
-            KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
+            else:
+                try:                                       # a new song: get its words
+                    r = lrclib_match(p["track"], p["artist"], p["album"], p["secs"])
+                except Exception:
+                    r = None
+                KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
             SYNCLOG.note("source", "request" if hit else "mix" if p.get("uri") in SPOTIFY.mix else "other")
             if held and hit:
                 KARAOKE.intro = {"who": hit["who"], "track": p["track"], "artist": p["artist"], "until": gap_end}
@@ -6359,7 +6379,8 @@ def _spotify_loop():
                 except Exception as e:
                     SPOTIFY.note = ("Couldn't restart the song after the pause (" + str(e)[:60] + "). Press play, or set the pause to 0 s.", time.time())
                 KARAOKE.intro = None
-                KARAOKE.rearm_mic()
+                if not ENGINE.live():
+                    KARAOKE.rearm_mic()
                 continue                                   # fresh look at Spotify before lining up the words
         SPOTIFY.save_requests()
         if SPOTIFY.sent and time.time() - SPOTIFY.sent["sent_at"] > 20 * 60:
@@ -6381,13 +6402,231 @@ def _spotify_loop():
                 SPOTIFY.note = ("Couldn't start the next request: " + str(e)[:60], time.time())
         if p:
             PLAYS.seen(p, SPOTIFY.singer)
-            KARAOKE.sync(p["pos"] + (time.time() - p["at"]), p["playing"])
-        elif KARAOKE.on and KARAOKE.title:
+            if not ENGINE.live():
+                KARAOKE.sync(p["pos"] + (time.time() - p["at"]), p["playing"])
+        elif KARAOKE.on and KARAOKE.title and not ENGINE.live():
             KARAOKE.sync(None, False)
         if KARAOKE.hold:                                   # watching for Spotify's catch-up at the start of a song
             time.sleep(1)
             continue
         time.sleep(2)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Karaoke PC "words engine" for Spotify. The karaoke PC (same machine as PiKaraoke) hears the TV through the U-Phono
+# and runs ALL of the Spotify word work: finding the words, following the song, and listening (start of the song,
+# the singing, song memory) to keep them in time. The ticker sends it what Spotify says is playing and gets back the
+# finished timeline (the words and when the song started), then just shows it. Same code as the ticker's own
+# listening, run on the PC: `python ticker.py --engine`. If the PC doesn't answer, the ticker does it all itself.
+
+ENGINE_PORT = 5557
+ENGINE_FFMPEG = os.environ.get("KARAOKE_FFMPEG") or "ffmpeg"
+
+
+class EngineLink:
+    """The ticker's side: talk to the karaoke PC, and copy its timeline onto the ticker's own karaoke words."""
+
+    def __init__(self):
+        self.until, self.key, self.mic, self.err, self.rtt = 0.0, None, None, "", None
+
+    def url(self):
+        u = str(SPOTIFY.cfg.get("engine_url") or "").strip().rstrip("/")
+        if not u:                                              # same PC as PiKaraoke, its own port
+            u = re.sub(r":\d+$", "", PIKARAOKE.base()) + ":%d" % ENGINE_PORT
+        return u if re.match(r"(?i)https?://", u) else "http://" + u
+
+    def wanted(self):
+        return (SPOTIFY.cfg.get("engine", True) is not False and SPOTIFY.follow and not PIKARAOKE.active()
+                and not SPOTIFY.jukebox())
+
+    def live(self):
+        return self.wanted() and time.time() < self.until
+
+    def status(self):
+        return {"live": self.live(), "url": self.url(), "err": self.err if self.wanted() else "",
+                "rtt": None if self.rtt is None else round(self.rtt * 1000)}
+
+    def act(self, action, val=0):
+        try:
+            data = json.dumps({"action": action, "by": val}).encode()
+            urllib.request.urlopen(urllib.request.Request(self.url() + "/engine/act", data=data, method="POST",
+                                   headers={"content-type": "application/json"}), timeout=2).read()
+        except Exception as e:
+            self.err = "Couldn't reach the karaoke PC: " + str(e)[:60]
+
+    def takeover(self):
+        """The PC stopped doing the words mid-song: the ticker picks this song up itself."""
+        self.key = None
+        p = getattr(SPOTIFY, "last_p", None)
+        if p:
+            try:
+                r = lrclib_match(p["track"], p["artist"], p["album"], p["secs"])
+            except Exception:
+                r = None
+            KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
+
+    def step(self):
+        p = getattr(SPOTIFY, "last_p", None)
+        feed = {"now": time.time(), "key": self.key, "follow": True, "held": bool(SPOTIFY.held),
+                "p": p, "cfg": {k: SPOTIFY.cfg.get(k) for k in ("mic_sync", "words_sync", "song_memory", "clean", "song_gap")}}
+        t_send = time.time()
+        req = urllib.request.Request(self.url() + "/engine/sync", data=json.dumps(feed).encode(), method="POST",
+                                     headers={"content-type": "application/json"})
+        with urllib.request.urlopen(req, timeout=1.5) as r:
+            st = json.loads(r.read())
+        t_recv = time.time()
+        self.rtt = t_recv - t_send
+        d = (t_recv - self.rtt / 2) - float(st["now"])         # the PC's clock -> the ticker's clock
+        if MIC.ok and not (st.get("mic") or {}).get("ok"):       # the ticker can hear the TV and the PC can't (yet): keep the ticker's
+            was = self.until > time.time()
+            self.mic, self.until = st.get("mic"), 0.0
+            if was:
+                self.takeover()
+            self.err = "The karaoke PC can't hear the TV yet (plug the U-Phono into it): the ticker is doing the words"
+            return
+        with KARAOKE.lock:
+            if st.get("lines") is not None:
+                KARAOKE.lines = [tuple(x) for x in st["lines"]]
+                self.key = st.get("key")
+            KARAOKE.on = bool(st.get("on"))
+            KARAOKE.title, KARAOKE.artist = st.get("title") or "", st.get("artist") or ""
+            KARAOKE.secs, KARAOKE.mismatch = int(st.get("secs") or 0), int(st.get("mismatch") or 0)
+            KARAOKE.t0 = None if st.get("t0") is None else float(st["t0"]) + d
+            KARAOKE.paused = None if st.get("paused") is None else float(st["paused"]) + d
+            KARAOKE.hold, KARAOKE.mic_wait = 0.0, bool(st.get("mic_wait"))
+        self.mic, self.err, self.until = st.get("mic"), "", time.time() + 4
+
+
+ENGINE = EngineLink()
+
+
+def engine_mirror_loop():
+    """The ticker: while Spotify karaoke is on, keep its words a copy of the karaoke PC's (about 3 times a second)."""
+    was = False
+    while True:
+        if not ENGINE.wanted():
+            ENGINE.key, was = None, False
+            time.sleep(1)
+            continue
+        try:
+            ENGINE.step()
+            was = True
+            time.sleep(0.3)
+        except Exception as e:
+            ENGINE.err = "Karaoke PC not answering (" + str(e)[:50] + "): the ticker is doing the words itself"
+            if was and time.time() < ENGINE.until:             # one missed reply: try again shortly
+                time.sleep(1)
+                continue
+            if was:                                            # gone for a few seconds: the ticker takes over this song
+                was = False
+                ENGINE.until = 0.0
+                ENGINE.takeover()
+            time.sleep(5)
+
+
+# ---- the PC's side ----
+EFEED = {"at": 0.0, "d": 0.0, "follow": False, "held": False, "p": None, "cfg": {}}
+
+
+def engine_follow_loop():
+    """The karaoke PC: follow what the ticker says Spotify is playing, with the PC's own ears on the TV."""
+    last_id, was_held = None, False
+    SPOTIFY.follow = False
+    while True:
+        time.sleep(0.5)
+        try:
+            fresh = time.time() - EFEED["at"] < 6
+            SPOTIFY.follow = bool(fresh and EFEED["follow"])
+            for k, v in (EFEED["cfg"] or {}).items():
+                if v is not None:
+                    SPOTIFY.cfg[k] = v
+            if not SPOTIFY.follow:
+                if KARAOKE.on or KARAOKE.title:
+                    KARAOKE.act("stop")
+                last_id = None
+                continue
+            p = EFEED["p"]
+            if p and p.get("at") is not None:
+                p = dict(p, at=float(p["at"]) + EFEED["d"])          # the ticker's clock -> this PC's clock
+            if p and p.get("id") != last_id:
+                last_id = p.get("id")
+                try:
+                    r = lrclib_match(p["track"], p["artist"], p.get("album", ""), p["secs"])
+                except Exception:
+                    r = None
+                KARAOKE.load_record(r, p["track"], p["artist"], p["secs"])
+            held = bool(EFEED["held"])
+            if was_held and not held:                         # the pause between songs just ended: hear the real start
+                KARAOKE.rearm_mic()
+            was_held = held
+            if held:
+                continue
+            if p:
+                KARAOKE.sync(p["pos"] + (time.time() - p["at"]), p["playing"])
+            elif KARAOKE.on and KARAOKE.title:
+                KARAOKE.sync(None, False)
+        except Exception as e:
+            print("engine follow:", e, file=sys.stderr)
+
+
+def engine_state(key):
+    with KARAOKE.lock:
+        k = KARAOKE
+        mine = (k.title + "|" + k.artist + "|" + str(len(k.lines)) + "|" + str(k.lines[0][0] if k.lines else ""))
+        st = {"now": time.time(), "on": k.on, "title": k.title, "artist": k.artist, "secs": k.secs, "mismatch": k.mismatch,
+              "t0": k.t0, "paused": k.paused, "mic_wait": k.mic_wait, "key": mine,
+              "lines": None if key == mine else [list(x) for x in k.lines]}
+    st["mic"] = MIC.status()
+    return st
+
+
+def start_engine_web(port):
+    class EH(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def reply(self, code, obj):
+            data = json.dumps(obj).encode()
+            self.send_response(code)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            if self.path.startswith("/engine/state"):
+                return self.reply(200, engine_state(None))
+            self.reply(404, {"error": "not here"})
+
+        def do_POST(self):
+            n = int(self.headers.get("content-length") or 0)
+            try:
+                j = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                return self.reply(400, {"error": "bad json"})
+            if self.path.startswith("/engine/sync"):
+                now = time.time()
+                EFEED.update({"at": now, "d": now - float(j.get("now", now)), "follow": bool(j.get("follow")),
+                              "held": bool(j.get("held")), "p": j.get("p"), "cfg": j.get("cfg") or {}})
+                return self.reply(200, engine_state(j.get("key")))
+            if self.path.startswith("/engine/act"):
+                KARAOKE.act(j.get("action"), j.get("by", 0))
+                return self.reply(200, engine_state(None))
+            self.reply(404, {"error": "not here"})
+
+    srv = ThreadingHTTPServer(("0.0.0.0", port), EH)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    print("karaoke PC words engine on port %d (ffmpeg: %s)" % (port, ENGINE_FFMPEG))
+
+
+def run_engine(port):
+    """`python ticker.py --engine`: the karaoke PC's Spotify words. No LEDs, no control page."""
+    SPOTIFY.save = lambda *a, **k: None                       # the ticker owns the Spotify settings
+    start_engine_web(port)
+    for fn in (engine_follow_loop, MIC.run, mic_align_loop, WORDS.run, songmem_loop):
+        threading.Thread(target=fn, daemon=True).start()
+    while True:
+        time.sleep(3600)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -7339,6 +7578,8 @@ def make_handler(ctl, feed):
                             KARAOKE.load(j.get("id"))
                         except Exception as e:
                             return self.send(502, {"error": "Couldn't get those words: " + str(e)})
+                    elif ENGINE.live() and j.get("action") in ("nudge", "tapsync", "go"):
+                        ENGINE.act(j.get("action"), j.get("by", 0))   # the karaoke PC owns the timing: tell it
                     else:
                         KARAOKE.act(j.get("action"), j.get("by", 0))
                     ctl.update({})
@@ -8035,8 +8276,14 @@ if __name__ == "__main__":
     ap.add_argument("--preview", action="store_true", help="write preview.gif")
     ap.add_argument("--test-alert", choices=["td", "win", "close", "wx", "stock"], help="write an alert GIF")
     ap.add_argument("--test-panels", action="store_true", help="number each panel 1-5 to check the wiring")
+    ap.add_argument("--engine", action="store_true", help="karaoke PC: run the Spotify words engine (hears the TV), no LEDs")
+    ap.add_argument("--ffmpeg", help="karaoke PC: path to ffmpeg.exe")
     args = ap.parse_args()
-    if args.test_panels:
+    if args.ffmpeg:
+        ENGINE_FFMPEG = args.ffmpeg
+    if args.engine:
+        run_engine(args.port or ENGINE_PORT)
+    elif args.test_panels:
         run_test_panels(Control())
     elif args.test_alert:
         run_test_alert(args.test_alert)
@@ -8062,5 +8309,6 @@ if __name__ == "__main__":
             threading.Thread(target=WORDS.run, daemon=True).start()
             threading.Thread(target=synclog_loop, daemon=True).start()
             threading.Thread(target=songmem_loop, daemon=True).start()
+            threading.Thread(target=engine_mirror_loop, daemon=True).start()
             start_web(ctl, feed, args.port or (8080 if args.sim else WEB_PORT))
             run_display(ctl, feed, SimMatrix() if args.sim else open_matrix(ctl))
