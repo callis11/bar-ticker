@@ -65,6 +65,7 @@ Set-Content "$E\engine_start.py" $launcher -Encoding ASCII
 $pyw = "C:\Program Files\Python312\pythonw.exe"
 $user = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" -ErrorAction SilentlyContinue).DefaultUserName
 if (-not $user) { $user = "karaoke" }
+if ($user -notlike "*\*") { $user = "$env:COMPUTERNAME\$user" }       # as SYSTEM, Windows needs PC\name for a person's task
 $eact = New-ScheduledTaskAction -Execute $pyw -Argument "`"$E\engine_start.py`"" -WorkingDirectory $E
 $etrg = New-ScheduledTaskTrigger -AtLogOn -User $user
 $eprn = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
@@ -96,12 +97,12 @@ Set-Content "$P\player_start.py" $plaunch -Encoding ASCII
 $pact = New-ScheduledTaskAction -Execute $pyw -Argument "`"$P\player_start.py`"" -WorkingDirectory $P
 Register-ScheduledTask -TaskName "Bar Karaoke player" -Action $pact -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) -Principal $eprn -Settings $set -Force | Out-Null
 # retire PiKaraoke: it no longer starts by itself (still installed; nothing else changes)
-$startup = "C:\Users\$user\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup"
+$startup = "C:\Users\$($user.Split('\')[-1])\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup"
 Get-ChildItem $startup -Filter "*PiKaraoke*" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*pikaraoke*" -and $_.CommandLine -notlike "*barkaoke*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Unregister-ScheduledTask -TaskName "PiKaraoke weekly update" -Confirm:$false -ErrorAction SilentlyContinue
 $yact = New-ScheduledTaskAction -Execute "$BIN\yt-dlp.exe" -Argument "-U"
-Register-ScheduledTask -TaskName "yt-dlp weekly update" -Action $yact -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 5am) -RunLevel Highest -Force | Out-Null
+Register-ScheduledTask -TaskName "yt-dlp weekly update" -Action $yact -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 5am) -Principal (New-ScheduledTaskPrincipal -UserId "SYSTEM" -RunLevel Highest) -Force | Out-Null
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*player_start.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like "*localhost:5555/tv*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-ScheduledTask -TaskName "Bar Karaoke player"
