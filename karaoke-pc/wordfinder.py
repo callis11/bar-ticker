@@ -68,11 +68,46 @@ else:
         pass
 
 
-def run(cmd, **kw):
-    """subprocess.run at the lowest priority (Windows) so the karaoke video never stutters."""
+def kill_tree(p):
+    """Stop a program and everything it started (yt-dlp starts deno, which can keep the output pipe open)."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, timeout=20)
+        else:
+            p.kill()
+    except Exception:
+        pass
+
+
+def run(cmd, timeout=600, check=False, capture_output=False, text=False, encoding=None, errors=None, **kw):
+    """subprocess.run at the lowest priority (Windows) so the karaoke video never stutters -- and never stuck:
+    after `timeout` seconds the program and anything it started are stopped."""
     if os.name == "nt":
         kw["creationflags"] = LOW
-    return subprocess.run(cmd, **kw)
+    if capture_output:
+        kw["stdout"] = kw["stderr"] = subprocess.PIPE
+    else:
+        kw.setdefault("stdout", subprocess.DEVNULL)
+        kw.setdefault("stderr", subprocess.DEVNULL)
+    p = subprocess.Popen(cmd, text=text or bool(encoding), encoding=encoding, errors=errors, **kw)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_tree(p)
+        for f in (p.stdout, p.stderr):
+            try:
+                f and f.close()
+            except Exception:
+                pass
+        try:
+            p.wait(10)
+        except Exception:
+            pass
+        log(f"stopped after {timeout} s: {os.path.basename(str(cmd[0]))}")
+        raise
+    if check and p.returncode:
+        raise subprocess.CalledProcessError(p.returncode, cmd, out, err)
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
 LRCLIB = "https://lrclib.net/api"
 BIN = r"C:\ProgramData\karaoke\bin"
 YTDLP = os.path.join(BIN, "yt-dlp.exe") if os.path.exists(os.path.join(BIN, "yt-dlp.exe")) else (shutil.which("yt-dlp") or "")
@@ -179,7 +214,11 @@ def tess_read(frames, idx, td):
                                              text=True, encoding="utf-8", errors="replace", **kw)))
     rows = []
     for part, pr in procs:
-        out, _ = pr.communicate()
+        try:
+            out, _ = pr.communicate(timeout=600)
+        except subprocess.TimeoutExpired:
+            kill_tree(pr)
+            out = ""
         for row in out.splitlines()[1:]:
             rows.append((part, row))
     per = {}                                                 # frame -> {(block, par, line): [words, box]}
@@ -610,7 +649,7 @@ def captions(path):
             run([YTDLP, "--skip-download", "--no-warnings", "--write-subs", "--write-auto-subs",
                  "--sub-langs", "en,en-US,en-GB,en-orig", "--sub-format", "json3",
                  "-o", os.path.join(folder, yt + ".%(ext)s"), "https://www.youtube.com/watch?v=" + yt],
-                capture_output=True, timeout=120)
+                timeout=90)
         except Exception as e:
             log(f"captions {yt}: {e}")
         have = glob.glob(os.path.join(folder, yt + ".*.json3"))
@@ -902,6 +941,18 @@ def ocr_bench():
     log(f"OCR: using {eng} ({OCR_PICK['why']})")
 
 
+def limited(fn, arg, secs):
+    """Run one song's work with a time limit, so one bad video can never hold up the rest."""
+    box = {}
+    th = threading.Thread(target=lambda: box.update(r=fn(arg)), daemon=True)
+    th.start()
+    th.join(secs)
+    if th.is_alive() or "r" not in box:
+        log(f"{os.path.basename(arg)}: gave up after {secs} s" if th.is_alive() else f"{os.path.basename(arg)}: failed")
+        return {"v": VERSION, "status": "none", "source": "timeout" if th.is_alive() else "error", "lines": []}
+    return box["r"]
+
+
 def worker():
     time.sleep(20)                                            # let the watcher find the songs first
     try:
@@ -926,7 +977,7 @@ def worker():
                 size = os.path.getsize(job)
                 time.sleep(3)
             t0 = time.time()
-            res = words_for_file(job)
+            res = limited(words_for_file, job, int(CFG.get("song_limit", 900)))
             res["file"] = base
             res["took"] = round(time.time() - t0, 1)
             res["retry"] = RETRY             # seconds this PC needed (shown on /status)

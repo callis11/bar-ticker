@@ -360,7 +360,9 @@ class Downloader:
         fmt = (f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/b[height<={h}][ext=mp4]/bv*[height<={h}]+ba/b[height<={h}]/b")
         cmd = [YTDLP, "--no-playlist", "--newline", "--no-warnings", "-f", fmt, "--merge-output-format", "mp4",
                "--ffmpeg-location", FFMPEG, "-o", out, "https://www.youtube.com/watch?v=" + j["yt"]]
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        kw = {"creationflags": 0x40} if (os.name == "nt" and j.get("low")) else {}   # background ones at idle priority,
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,   # same as the word finder
+                             encoding="utf-8", errors="replace", **kw)
         for line in p.stdout:
             m = re.search(r"\[download\]\s+([\d.]+)%", line)
             e_ = re.search(r"ETA\s+(?:(\d+):)?(\d+):(\d+)", line)
