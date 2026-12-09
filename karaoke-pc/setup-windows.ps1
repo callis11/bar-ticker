@@ -52,6 +52,9 @@ Register-ScheduledTask -TaskName "Karaoke PC sync" -Action $sact -Trigger $strg 
 
 Write-Host "8/8 Name the PC 'karaoke' (restart needed)"
 if ($env:COMPUTERNAME -ne "KARAOKE") { Rename-Computer -NewName karaoke -Force }
+# Windows 11 hides netplwiz's "Users must enter a user name and password" box until this is off (needed for auto-login)
+New-Item -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device" -Force | Out-Null
+Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device" -Name DevicePasswordLessBuildVersion -Value 0 -Type DWord
 
 Write-Host ""
 Write-Host "Done. Restart now:  Restart-Computer" -ForegroundColor Green

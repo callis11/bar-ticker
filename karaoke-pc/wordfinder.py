@@ -200,7 +200,7 @@ def _img_height(p):
 
 def tess_read(frames, idx, td):
     """Tesseract on the given frames, one core per job: all 4 cores while nothing plays, 2 during a song."""
-    jobs = max(1, min(int(CFG.get("ocr_jobs_idle", 4) if not STATE.get("playing") else CFG.get("ocr_jobs_busy", 2)), len(idx)))
+    jobs = max(1, min(ocr_jobs(), len(idx)))
     parts = [idx[i::jobs] for i in range(jobs)]
     env = dict(os.environ, OMP_THREAD_LIMIT="1")
     procs = []
@@ -250,6 +250,14 @@ try:
 except Exception:
     WINOCR = False
 OCR_PICK = {"engine": "tesseract", "why": "not tested yet"}
+import platform
+PC_ID = f"{platform.node()}|{os.cpu_count()}|{platform.processor()}"   # tests and timings belong to this PC
+
+
+def ocr_jobs():
+    """How many words-reading jobs at once: every core but one while nothing plays, half of them during a song."""
+    n = os.cpu_count() or 4
+    return int(CFG.get("ocr_jobs_idle") or max(2, n - 1)) if not STATE.get("playing") else int(CFG.get("ocr_jobs_busy") or max(1, n // 2))
 
 
 async def _win_read(paths):
@@ -273,8 +281,19 @@ async def _win_read(paths):
 
 
 def win_read(paths):
-    """[[(line text, [l, t, r, b]), ...] per frame] from Windows' OCR."""
-    return asyncio.run(_win_read(paths))
+    """[[(line text, [l, t, r, b]), ...] per frame] from Windows' OCR, several frames at once (one engine per thread)."""
+    jobs = max(1, min(ocr_jobs(), len(paths)))
+    if jobs == 1:
+        return asyncio.run(_win_read(paths))
+    from concurrent.futures import ThreadPoolExecutor
+    parts = [paths[i::jobs] for i in range(jobs)]
+    with ThreadPoolExecutor(jobs) as ex:
+        res = list(ex.map(lambda ps: asyncio.run(_win_read(ps)), parts))
+    out = [None] * len(paths)
+    for i, r in enumerate(res):
+        for j, lines in enumerate(r):
+            out[i + j * jobs] = lines
+    return out
 
 
 def scan(path, secs, start=0.0, engine=None, band=None):
@@ -892,7 +911,7 @@ def ocr_bench():
     try:
         with open(pick_file, encoding="utf-8") as f:
             saved = json.load(f)
-        if saved.get("v") == 2:
+        if saved.get("v") == 2 and saved.get("pc") == PC_ID:
             OCR_PICK.update(saved)
             return
     except Exception:
@@ -935,7 +954,7 @@ def ocr_bench():
         rows.append(row)
         log(f"OCR test {row['song']}: tesseract {t}, windows {w}")
     eng = "windows" if wins >= max(2, len(rows) - 1) else "tesseract"
-    OCR_PICK.update(v=2, engine=eng, why=f"Windows OCR passed {wins} of {len(rows)} songs", tests=rows)
+    OCR_PICK.update(v=2, pc=PC_ID, engine=eng, why=f"Windows OCR passed {wins} of {len(rows)} songs", tests=rows)
     with open(pick_file, "w", encoding="utf-8") as f:
         json.dump(OCR_PICK, f)
     log(f"OCR: using {eng} ({OCR_PICK['why']})")
@@ -980,7 +999,8 @@ def worker():
             res = limited(words_for_file, job, int(CFG.get("song_limit", 900)))
             res["file"] = base
             res["took"] = round(time.time() - t0, 1)
-            res["retry"] = RETRY             # seconds this PC needed (shown on /status)
+            res["retry"] = RETRY
+            res["pc"] = PC_ID             # seconds this PC needed (shown on /status)
             with LOCK:
                 STATE["took"][base] = {"secs": res["took"], "source": res.get("source"), "at": time.strftime("%m-%d %H:%M")}
             with open(cache_path(base), "w", encoding="utf-8") as f:
@@ -1051,7 +1071,7 @@ def load_timings():
         try:
             with open(f, encoding="utf-8") as fh:
                 c = json.load(fh)
-            if c.get("file") and c.get("took"):
+            if c.get("file") and c.get("took") and c.get("pc") == PC_ID:   # only this PC's own speed
                 STATE["took"].setdefault(c["file"], {"secs": c["took"], "source": c.get("source"), "at": "",
                                                      "video": bool(c.get("via")) or c.get("source") == "video"})
         except Exception:
