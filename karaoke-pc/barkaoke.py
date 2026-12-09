@@ -322,7 +322,9 @@ def prep(songs):
             for kind in ("karaoke", "video"):
                 if have_song(track, kind):
                     continue
-                res = [r for r in search(f"{artist} {track}".strip(), kind) if r["score"] >= 2 and not r["have"]]
+                want = [w for w in norm(re.sub(r"\s*[\(\[-].*$", "", track)).split() if len(w) > 1] or norm(track).split()
+                res = [r for r in search(f"{artist} {track}".strip(), kind) if r["score"] >= 2 and not r["have"]
+                       and all(w in norm(r["title"]) for w in want)]   # the song itself, not just the same artist
                 if res:
                     DL.want(res[0]["yt"], res[0]["title"], kind, res[0]["channel"], res[0]["dur"], low=True)
                     PREP["queued"] += 1
