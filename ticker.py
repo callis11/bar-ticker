@@ -6338,6 +6338,13 @@ def pikaraoke_loop():
                 w = PIKARAOKE.pc_words(name)
                 if w and w.get("status") == "ready" and w.get("lines"):
                     pc_wait, pc_next = True, 0.0
+            if n.get("now_playing_position") is not None:              # count it for the Basement Top 10 (both versions = one song)
+                try:
+                    tr, ar, _ = pk_split(name)
+                    PLAYS.seen({"id": "pk:" + re.sub(r"\W+", "", (tr + "|" + ar).lower()), "track": tr, "artist": ar,
+                                "playing": not n.get("is_paused"), "pos": float(n["now_playing_position"])}, n.get("now_playing_user"))
+                except Exception:
+                    pass
             if PIKARAOKE.driving:
                 now, playing, pos = time.time(), not n.get("is_paused"), n.get("now_playing_position")
                 est = None
@@ -6453,6 +6460,8 @@ def _spotify_loop():
                 try:
                     p = SPOTIFY.playing()
                     SPOTIFY.now = {k: p[k] for k in ("track", "artist", "playing")} if p else None
+                    if p and SPOTIFY.jukebox():
+                        PLAYS.seen(p, SPOTIFY.singer)          # jukebox songs count for the Basement Top 10 too
                     key = (SPOTIFY.now or {}).get("track"), (SPOTIFY.now or {}).get("playing"), SPOTIFY.singer
                     if key != NOWPLAY["last"]:
                         NOWPLAY["last"], NOWPLAY["dirty"] = key, True
@@ -7402,7 +7411,7 @@ def make_handler(ctl, feed):
                                            "requests": PIKARAOKE.guest_line() if PIKARAOKE.up else [],
                                            "now": {"track": n.get("now_playing"), "artist": "", "playing": not n.get("is_paused")} if n.get("now_playing") else None,
                                            "singer": n.get("now_playing_user") or None, "each": REQUESTS_EACH, "spq": [],
-                                           "faves": [], "tonight": [], "asked": []})
+                                           "faves": PLAYS.faves(), "tonight": PLAYS.tonight(), "asked": PLAYS.asked()})
                 if q.get("q"):
                     try:
                         return self.send(200, {"results": SPOTIFY.search(urllib.parse.unquote_plus(q["q"]))})
