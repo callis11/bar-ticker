@@ -518,7 +518,7 @@ def words_for_file(path):
 
 
 # ---------- background service ----------
-STATE = {"files": {}, "paths": {}, "titles": {}, "busy": None}     # base -> status; base -> path; norm title -> base
+STATE = {"files": {}, "paths": {}, "titles": {}, "busy": None, "took": {}}     # base -> status; base -> path; norm title -> base
 LOCK = threading.Lock()
 
 
@@ -602,8 +602,12 @@ def worker():
             while size != os.path.getsize(job):               # a download still being written: wait for it to finish
                 size = os.path.getsize(job)
                 time.sleep(3)
+            t0 = time.time()
             res = words_for_file(job)
             res["file"] = base
+            res["took"] = round(time.time() - t0, 1)             # seconds this PC needed (shown on /status)
+            with LOCK:
+                STATE["took"][base] = {"secs": res["took"], "source": res.get("source"), "at": time.strftime("%m-%d %H:%M")}
             with open(cache_path(base), "w", encoding="utf-8") as f:
                 json.dump(res, f)
             st = "ready"
@@ -646,7 +650,7 @@ class H(BaseHTTPRequestHandler):
         elif u.path == "/status":
             with LOCK:
                 body = {"busy": STATE["busy"], "files": dict(STATE["files"]), "ffmpeg": FFMPEG, "tesseract": TESS,
-                        "songs_dir": CFG.get("songs_dir")}
+                        "songs_dir": CFG.get("songs_dir"), "took": dict(STATE["took"])}
         else:
             self.send_response(404)
             self.end_headers()
