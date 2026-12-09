@@ -19,9 +19,9 @@ One-time, on the PC (Remote Desktop is fine):
 3. Right-click **Speakers / Headphones** (the 3.5 mm jack) and choose **Set as Default Device**.
 4. Set the Windows volume to about **80 to 100%** and leave it. Use the ticker app's slider for loudness. If it distorts, lower Windows to about 60%.
 5. Plug the 3.5 mm cable from the PC's jack to the amp (through your panel jack and RCA cable).
-**How it's wired at the amp:** the wireless mic receiver (two mics, each with its own volume knob) goes into the amp's mic input with its 1/4" cord. The amp's other input is the music input. The TV and the PC both go through a **2-input RCA audio switch**, and the switch output goes into that music input (RCA to 3.5 mm cable). That input is line level, so no attenuator is needed. Mic volume and music volume stay independent.
-- Parts: a 2-in 1-out RCA audio switch (about $10 to $15), two 3.5 mm to RCA cables (TV jack to the switch, PC headphone jack to the switch), and one RCA to 3.5 mm cable (switch to the amp).
-- Flip the switch to the PC for karaoke and to the TV for the game or Spotify.
+**How it's wired at the amp:** the wireless mic receiver (two mics, each with its own volume knob) has an extra input. The **PC's headphone jack plugs into that receiver input**. The receiver sends the mics plus the PC's music to the amp over its 1/4" cord, into the amp's mic input. The **TV keeps its own 3.5 mm input** on the amp. Both stay plugged in, so there is nothing to switch. Mic volume and music volume stay independent.
+- Parts: a 3.5 mm cable for the PC (or 3.5 mm to 1/4" if that receiver jack is 1/4").
+- Levels: start with Windows at about 50% and the ticker slider at about 50%, then raise. If it distorts, lower Windows.
 
 Then the **volume slider in the ticker app** (Music tab > PiKaraoke) is the only volume control. It sets PiKaraoke's player volume from 0 to 100%. Keep the amp's own knob at a level that is loud enough at about 70%.
 Known limit: this controls PiKaraoke's volume only. Spotify on the TV keeps using the TV's own volume.
