@@ -315,7 +315,7 @@ def prep(songs):
         return
     PREP.update(running=True, at=time.strftime("%Y-%m-%d %H:%M"), asked=len(songs), queued=0)
     try:
-        for sg in songs[:30]:
+        for sg in songs[:60]:
             track, artist = str(sg.get("track") or "").strip(), str(sg.get("artist") or "").split(",")[0].strip()
             if not track:
                 continue

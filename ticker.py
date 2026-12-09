@@ -4722,6 +4722,16 @@ class Plays:
                          key=lambda kv: (-kv[1]["sung"], -kv[1].get("last", 0)))[:n]
             return [{"uri": "spotify:track:" + k, "track": v["track"], "artist": v["artist"], "n": v["sung"]} for k, v in top]
 
+    def recent(self, days=7):
+        """Every song played in the last few days (newest first, each once) -- e.g. last weekend's karaoke night."""
+        with self.lock:
+            since, seen, out = time.time() - days * 86400, set(), []
+            for e in reversed(self.d["log"]):
+                if e["at"] > since and e["id"] not in seen:
+                    seen.add(e["id"])
+                    out.append({"uri": "spotify:track:" + e["id"], "track": e["track"], "artist": e["artist"]})
+            return out
+
     def tonight(self):
         with self.lock:
             since = time.time() - 8 * 3600
@@ -6268,7 +6278,8 @@ PIKARAOKE = PiKaraoke()
 
 
 def prep_popular():
-    """Send the karaoke PC the songs people sing most (Basement Top 10 and more) so it gets both versions ready.
+    """Send the karaoke PC the songs people sing most (Basement Top 10, guests' requests and everything played in
+    the last week) so it gets both versions ready.
     Returns how many songs were sent, or None if our player isn't there."""
     try:
         info = json.loads(PIKARAOKE.call("/api/info", timeout=3) or b"{}")
@@ -6277,13 +6288,13 @@ def prep_popular():
     if info.get("app") != "barkaoke":
         return None
     seen, songs = set(), []
-    for x in PLAYS.faves(25) + PLAYS.asked(15) + PLAYS.tonight():
+    for x in PLAYS.tonight() + PLAYS.asked(15) + PLAYS.recent(7) + PLAYS.faves(25):
         k = (x["track"].lower(), x["artist"].lower())
         if k not in seen:
             seen.add(k)
             songs.append({"track": x["track"], "artist": x["artist"]})
-    PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:30]}).encode(), "application/json", timeout=5)
-    return len(songs[:30])
+    PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:60]}).encode(), "application/json", timeout=5)
+    return len(songs[:60])
 
 
 def prep_loop():
