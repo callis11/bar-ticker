@@ -575,6 +575,14 @@ def watcher():
                     remember(f, first=True)
         except Exception:
             pass
+        if not CFG.get("songs_dir"):                          # find the player's song folder without waiting for a song
+            try:
+                CFG["songs_dir"] = (pk_get("/api/info") or {}).get("songs_dir") or ""
+            except Exception:
+                pass
+            if not CFG["songs_dir"]:
+                found = glob.glob(r"C:\Users\*\karaoke-songs")
+                CFG["songs_dir"] = found[0] if found else ""
         d = CFG.get("songs_dir")
         if d and os.path.isdir(d):
             folders = [d] + [os.path.join(d, x) for x in ("karaoke", "video") if os.path.isdir(os.path.join(d, x))]

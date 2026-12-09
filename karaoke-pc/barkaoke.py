@@ -529,7 +529,7 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith("/media/"):
             return self.media(u.path[len("/media/"):])
         if u.path == "/api/info":
-            return self.reply(200, {"app": "barkaoke", "ver": 1, "prep": PREP, "songs": len(LIB)})
+            return self.reply(200, {"app": "barkaoke", "ver": 1, "prep": PREP, "songs": len(LIB), "songs_dir": CFG["songs"]})
         if u.path == "/api/tv":
             return self.reply(200, tv_state())
         if u.path == "/now_playing":
