@@ -20,6 +20,12 @@ if (-not (Test-Path $py)) {
   Start-Process "$K\python-setup.exe" -ArgumentList "/quiet InstallAllUsers=1 PrependPath=1 Include_test=0" -Wait
 }
 & $py -m pip install --quiet --upgrade pillow vosk 2>&1 | Out-String | Write-Host
+# Windows' own OCR for the word finder (much quicker than Tesseract on short lines); it's tested against Tesseract first
+& $py -m pip install --quiet --upgrade winrt-runtime winrt-Windows.Media.Ocr winrt-Windows.Globalization winrt-Windows.Storage winrt-Windows.Storage.Streams winrt-Windows.Graphics.Imaging winrt-Windows.Foundation winrt-Windows.Foundation.Collections 2>&1 | Out-String | Write-Host
+try {
+  $cap = Get-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"
+  if ($cap.State -ne "Installed") { Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0" | Out-Null }
+} catch { Write-Host "OCR language: $_" }
 
 Write-Host "apply: Tesseract (reads the words off the video)"
 $tess = "C:\Program Files\Tesseract-OCR\tesseract.exe"

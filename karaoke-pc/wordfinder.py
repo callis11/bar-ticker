@@ -148,14 +148,105 @@ def sweep_start(frames, ka, kb, box, step):
     return None if first is None else round((ka + first) * step - step / 2, 2)
 
 
-def scan(path, secs, start=0.0):
+def _img_height(p):
+    with open(p, "rb") as f:
+        data = f.read(65536)
+    i = 2
+    while i < len(data):                                      # JPEG: find the frame header for the height
+        if data[i] != 0xFF:
+            i += 1
+            continue
+        m = data[i + 1]
+        if m in (0xC0, 0xC1, 0xC2):
+            return int.from_bytes(data[i + 5:i + 7], "big")
+        i += 2 + int.from_bytes(data[i + 2:i + 4], "big")
+    return 0
+
+
+def tess_read(frames, idx, td):
+    """Tesseract on the given frames, one core per job: all 4 cores while nothing plays, 2 during a song."""
+    jobs = max(1, min(int(CFG.get("ocr_jobs_idle", 4) if not STATE.get("playing") else CFG.get("ocr_jobs_busy", 2)), len(idx)))
+    parts = [idx[i::jobs] for i in range(jobs)]
+    env = dict(os.environ, OMP_THREAD_LIMIT="1")
+    procs = []
+    for n, part in enumerate(parts):
+        lst = os.path.join(td, f"list{n}.txt")
+        with open(lst, "w", encoding="utf-8") as f:
+            f.write("\n".join(frames[k] for k in part) + "\n")
+        cmd = [TESS, lst, "stdout", "--psm", "6"] + (["--oem", "1", "--tessdata-dir", TESSDATA] if TESSDATA else []) + ["-c", "tessedit_create_tsv=1"]
+        kw = {"creationflags": LOW} if os.name == "nt" else {}
+        procs.append((part, subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+                                             text=True, encoding="utf-8", errors="replace", **kw)))
+    rows = []
+    for part, pr in procs:
+        out, _ = pr.communicate()
+        for row in out.splitlines()[1:]:
+            rows.append((part, row))
+    per = {}                                                 # frame -> {(block, par, line): [words, box]}
+    for part, row in rows:
+        c = row.split("\t")
+        if len(c) < 12 or c[0] != "5" or not c[11].strip():
+            continue
+        try:
+            k = part[int(c[1]) - 1]
+            key = (c[2], c[3], c[4])
+            l, tp, w, h = int(c[6]), int(c[7]), int(c[8]), int(c[9])
+        except ValueError:
+            continue
+        ent = per.setdefault(k, {}).setdefault(key, [[], [l, tp, l + w, tp + h]])
+        ent[0].append(c[11])
+        bx = ent[1]
+        bx[0], bx[1], bx[2], bx[3] = min(bx[0], l), min(bx[1], tp), max(bx[2], l + w), max(bx[3], tp + h)
+    return per
+
+
+# ---------- Windows' own OCR (faster than Tesseract); used once a side-by-side test shows it's as good ----------
+try:
+    import asyncio
+    from winrt.windows.media.ocr import OcrEngine
+    from winrt.windows.globalization import Language
+    from winrt.windows.storage import StorageFile, FileAccessMode
+    from winrt.windows.graphics.imaging import BitmapDecoder
+    WINOCR = True
+except Exception:
+    WINOCR = False
+OCR_PICK = {"engine": "tesseract", "why": "not tested yet"}
+
+
+async def _win_read(paths):
+    eng = OcrEngine.try_create_from_language(Language("en-US")) or OcrEngine.try_create_from_user_profile_languages()
+    if eng is None:
+        raise RuntimeError("no English OCR on this PC")
+    out = []
+    for p in paths:
+        f = await StorageFile.get_file_from_path_async(os.path.abspath(p))
+        stream = await f.open_async(FileAccessMode.READ)
+        bmp = await (await BitmapDecoder.create_async(stream)).get_software_bitmap_async()
+        res = await eng.recognize_async(bmp)
+        lines = []
+        for ln in res.lines:
+            rs = [w.bounding_rect for w in ln.words]
+            if rs:
+                lines.append((ln.text, [int(min(r.x for r in rs)), int(min(r.y for r in rs)),
+                                        int(max(r.x + r.width for r in rs)), int(max(r.y + r.height for r in rs))]))
+        out.append(lines)
+    return out
+
+
+def win_read(paths):
+    """[[(line text, [l, t, r, b]), ...] per frame] from Windows' OCR."""
+    return asyncio.run(_win_read(paths))
+
+
+def scan(path, secs, start=0.0, engine=None, band=None):
     """Each line of text on the screen: [{"t": text, "a": first seen, "b": gone, "s": sweep starts (sung)}, ...].
     Reads `secs` seconds of the video from `start` (0 secs = to the end)."""
     fps, t0 = float(CFG["fps"]), time.time()
     step = 1.0 / fps
     with tempfile.TemporaryDirectory() as td:
+        crop = f",crop=iw:ih*{band[1] - band[0]:.3f}:0:ih*{band[0]:.3f}" if band else ""   # only the lyric band
         cmd = [FFMPEG, "-v", "error"] + (["-ss", "%.2f" % start] if start else []) + (["-t", str(secs)] if secs else []) + [
-            "-i", path, "-vf", f"fps={fps}:round=up,scale={int(CFG['width'])}:-2", "-q:v", "2", os.path.join(td, "f%05d.jpg")]
+            "-i", path, "-vf", f"fps={fps}:round=up{crop},scale={int(CFG['width'])}:-2", "-q:v", "2", os.path.join(td, "f%05d.jpg")]
         run(cmd, check=True, capture_output=True)
         frames = sorted(glob.glob(os.path.join(td, "f*.jpg")))
         if not frames:
@@ -164,45 +255,33 @@ def scan(path, secs, start=0.0):
         # Several Tesseract runs side by side, one core each: all 4 cores while nothing plays, 2 during a song.
         every = int(CFG.get("ocr_every", 2)) if fps >= 2 else 1
         idx = list(range(0, len(frames), every))
-        jobs = max(1, min(int(CFG.get("ocr_jobs_idle", 4) if not STATE.get("playing") else CFG.get("ocr_jobs_busy", 2)), len(idx)))
-        parts = [idx[i::jobs] for i in range(jobs)]
-        env = dict(os.environ, OMP_THREAD_LIMIT="1")
-        procs = []
-        for n, part in enumerate(parts):
-            lst = os.path.join(td, f"list{n}.txt")
-            with open(lst, "w", encoding="utf-8") as f:
-                f.write("\n".join(frames[k] for k in part) + "\n")
-            cmd = [TESS, lst, "stdout", "--psm", "6"] + (["--oem", "1", "--tessdata-dir", TESSDATA] if TESSDATA else []) + ["-c", "tessedit_create_tsv=1"]
-            kw = {"creationflags": LOW} if os.name == "nt" else {}
-            procs.append((part, subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
-                                                 text=True, encoding="utf-8", errors="replace", **kw)))
-        rows = []
-        for part, pr in procs:
-            out, _ = pr.communicate()
-            for row in out.splitlines()[1:]:
-                rows.append((part, row))
-        per = {}                                                 # frame -> {(block, par, line): [words, box]}
-        for part, row in rows:
-            c = row.split("\t")
-            if len(c) < 12 or c[0] != "5" or not c[11].strip():
-                continue
+        engine = engine or OCR_PICK["engine"]
+        try:
+            hgt = _img_height(frames[0])
+        except Exception:
+            hgt = 0
+        per = {}                                                 # frame -> {(line no.): [words, box]}
+        if engine == "windows" and WINOCR:
             try:
-                k = part[int(c[1]) - 1]
-                key = (c[2], c[3], c[4])
-                l, tp, w, h = int(c[6]), int(c[7]), int(c[8]), int(c[9])
-            except ValueError:
-                continue
-            ent = per.setdefault(k, {}).setdefault(key, [[], [l, tp, l + w, tp + h]])
-            ent[0].append(c[11])
-            bx = ent[1]
-            bx[0], bx[1], bx[2], bx[3] = min(bx[0], l), min(bx[1], tp), max(bx[2], l + w), max(bx[3], tp + h)
+                for k, lines in zip(idx, win_read([frames[k] for k in idx])):
+                    for n, (txt, box) in enumerate(lines):
+                        per.setdefault(k, {})[("w", "0", str(n))] = [txt.split(), box]
+            except Exception as e:
+                log(f"Windows OCR failed ({e}); using Tesseract")
+                per, engine = {}, "tesseract"
+        if engine != "windows" or not WINOCR:
+            per = tess_read(frames, idx, td)
         open_, done = {}, []
 
         def close(key):
             txt, ka, last, box = open_.pop(key)
             sw = sweep_start(frames, ka, last + 1, box, step)
-            done.append({"t": txt, "a": round(start + ka * step, 2), "b": round(start + (last + 1) * step, 2),
-                         "s": None if sw is None else round(start + sw, 2)})
+            ent = {"t": txt, "a": round(start + ka * step, 2), "b": round(start + (last + 1) * step, 2),
+                   "s": None if sw is None else round(start + sw, 2)}
+            if hgt:                                              # where on the screen (0 top .. 1 bottom), for the band
+                lo, hi = band or (0.0, 1.0)
+                ent["y0"], ent["y1"] = round(lo + (hi - lo) * box[1] / hgt, 3), round(lo + (hi - lo) * box[3] / hgt, 3)
+            done.append(ent)
         for k in idx:
             seen = set()
             for words, box in per.get(k, {}).values():
@@ -225,7 +304,7 @@ def scan(path, secs, start=0.0):
             close(key)
     done.sort(key=lambda x: x["a"])
     swept = sum(1 for x in done if x["s"] is not None)
-    log(f"read {os.path.basename(path)}: {len(frames)} frames ({len(idx)} read, {jobs} at once), {len(done)} screen lines ({swept} with a sweep), {time.time() - t0:.0f} s")
+    log(f"read {os.path.basename(path)}: {len(frames)} frames ({len(idx)} read, {engine}{', band %.2f-%.2f' % band if band else ''}), {len(done)} screen lines ({swept} with a sweep), {time.time() - t0:.0f} s")
     return done
 
 
@@ -611,6 +690,16 @@ def from_captions(path, recs):
     return None
 
 
+def lyric_band(shown):
+    """The strip of the screen the lyrics use (from the lines read so far), with room to spare; None = whole screen.
+    Reading only that strip is quicker, and titles/logos elsewhere can't get in the way."""
+    ys = [(x["y0"], x["y1"]) for x in shown if "y0" in x and x.get("s") is not None and len(x["t"].split()) >= 3]
+    if len(ys) < 3:
+        return None
+    lo, hi = max(0.0, min(a for a, _ in ys) - 0.08), min(1.0, max(b for _, b in ys) + 0.08)
+    return (round(lo, 3), round(hi, 3)) if hi - lo < 0.85 else None
+
+
 # ---------- 4. the finished words for one video ----------
 def words_for_file(path):
     base = os.path.basename(path)
@@ -639,7 +728,7 @@ def words_for_file(path):
     pieces, at, end, best = [], 0.0, float(CFG["align_secs"]), None
     while at < end and lrcs:
         ln = 40.0 if at == 0 else 30.0
-        pieces += scan(path, ln + 4, at)                     # a little overlap so no line is lost at the seam
+        pieces += scan(path, ln + 4, at, band=lyric_band(pieces))   # a little overlap so no line is lost at the seam
         at += ln
         shown = merge(pieces)
         best = None
@@ -757,7 +846,68 @@ def watcher():
         time.sleep(5)
 
 
+def ocr_bench():
+    """Race Windows' OCR against Tesseract on 3 songs we already lined up (first 60 s each), and keep Windows' only
+    if it's quicker and lands on the same timing. The result shows on /status under "ocr"."""
+    pick_file = os.path.join(CFG["cache"], "ocr_pick.json")
+    try:
+        with open(pick_file, encoding="utf-8") as f:
+            saved = json.load(f)
+        if saved.get("v") == 2:
+            OCR_PICK.update(saved)
+            return
+    except Exception:
+        pass
+    if not WINOCR:
+        OCR_PICK.update(engine="tesseract", why="Windows OCR isn't installed")
+        return
+    songs = []
+    for f in sorted(glob.glob(os.path.join(CFG["cache"], "*.json"))):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                c = json.load(fh)
+        except Exception:
+            continue
+        p = STATE["paths"].get(c.get("file") or "")
+        if c.get("source") == "timed" and not c.get("via") and c.get("agree", 0) >= 6 and p and os.path.exists(p):
+            songs.append((p, c))
+        if len(songs) >= 3:
+            break
+    if not songs:
+        OCR_PICK.update(engine="tesseract", why="no songs to test on yet")
+        return
+    rows, wins = [], 0
+    for p, c in songs:
+        lrc = [(t - float(c["shift"]), x) for t, x in c["lines"]]
+        row = {"song": title_of(os.path.basename(p))[:50], "want": c["shift"]}
+        for eng in ("tesseract", "windows"):
+            t0 = time.time()
+            try:
+                shown = scan(p, 60, 0, engine=eng)
+                d, n = align(lrc, shown)
+            except Exception as e:
+                d, n = None, 0
+                row[eng + "_err"] = str(e)[:80]
+            row[eng] = {"secs": round(time.time() - t0, 1), "lines": n,
+                        "off": None if d is None else round(d - float(c["shift"]), 2)}
+        w, t = row["windows"], row["tesseract"]
+        if w["off"] is not None and abs(w["off"]) <= 0.3 and w["lines"] >= 4 and w["secs"] < 0.8 * t["secs"]:
+            wins += 1
+        rows.append(row)
+        log(f"OCR test {row['song']}: tesseract {t}, windows {w}")
+    eng = "windows" if wins >= max(2, len(rows) - 1) else "tesseract"
+    OCR_PICK.update(v=2, engine=eng, why=f"Windows OCR passed {wins} of {len(rows)} songs", tests=rows)
+    with open(pick_file, "w", encoding="utf-8") as f:
+        json.dump(OCR_PICK, f)
+    log(f"OCR: using {eng} ({OCR_PICK['why']})")
+
+
 def worker():
+    time.sleep(20)                                            # let the watcher find the songs first
+    try:
+        ocr_bench()
+    except Exception as e:
+        log("OCR test failed:", e)
     while True:
         job = None
         with LOCK:
@@ -830,7 +980,7 @@ class H(BaseHTTPRequestHandler):
                         "avg_video": med([x["secs"] for b, x in STATE["took"].items() if is_video_name(b)], 30),
                         "busy_for": round(time.time() - STATE.get("busy_at", time.time())) if STATE["busy"] else 0,
                         "order": [b for b, st in STATE["files"].items() if st == "queued"],
-                        "songs_dir": CFG.get("songs_dir"), "took": dict(STATE["took"])}
+                        "songs_dir": CFG.get("songs_dir"), "took": dict(STATE["took"]), "ocr": OCR_PICK}
         else:
             self.send_response(404)
             self.end_headers()
