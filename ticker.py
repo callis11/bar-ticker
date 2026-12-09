@@ -6660,6 +6660,8 @@ class EngineLink:
             KARAOKE.t0 = None if st.get("t0") is None else float(st["t0"]) + d
             KARAOKE.paused = None if st.get("paused") is None else float(st["paused"]) + d
             KARAOKE.hold, KARAOKE.mic_wait = 0.0, bool(st.get("mic_wait"))
+            if st.get("offset") is not None:
+                KARAOKE.offset = float(st["offset"])             # so Early/Late on the phone shows the PC's timing
         self.mic, self.err, self.until = st.get("mic"), "", time.time() + 4
 
 
@@ -6739,7 +6741,7 @@ def engine_state(key):
     with KARAOKE.lock:
         k = KARAOKE
         mine = (k.title + "|" + k.artist + "|" + str(len(k.lines)) + "|" + str(k.lines[0][0] if k.lines else ""))
-        st = {"now": time.time(), "on": k.on, "title": k.title, "artist": k.artist, "secs": k.secs, "mismatch": k.mismatch,
+        st = {"now": time.time(), "on": k.on, "title": k.title, "artist": k.artist, "secs": k.secs, "mismatch": k.mismatch, "offset": k.offset,
               "t0": k.t0, "paused": k.paused, "mic_wait": k.mic_wait, "key": mine,
               "lines": None if key == mine else [list(x) for x in k.lines]}
     st["mic"] = MIC.status()

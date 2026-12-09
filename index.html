@@ -83,7 +83,8 @@
   #karaQ, #spId { font:inherit; font-size:17px; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
   #karaSearch { border-radius:10px; }
   @keyframes flash { 0% { background:#2ecc71; color:#000; transform:scale(.94); } 100% { background:transparent; transform:scale(1); } }
-  #spNudge button.flash, #spTap.flash, #scenes button.flash { animation:flash .6s ease-out; }
+  #spNudge button.flash, #pkNudge button.flash, #spTap.flash, #pkTap.flash, #scenes button.flash { animation:flash .6s ease-out; }
+  .nudgeVal { margin:6px 0 0; font-size:14px; font-weight:700; color:#7fd3ff; text-align:center; }
   .tin { font:inherit; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
   .hornrow { border-top:1px solid var(--line); padding:8px 0; }
   .hornrow .res button { display:block; width:100%; text-align:left; margin-top:6px; }
@@ -635,6 +636,7 @@
     <div id="pkSync" hidden>
       <button class="btn" id="pkTap" style="width:100%;padding:14px;background:#ff46c8;color:#000;font-weight:700;line-height:1.25">👆 Words off? Tap when the singer hits this line<br><small id="pkTapLine"></small></button>
       <div class="seg" id="pkNudge" style="margin-top:10px"><span class="segLabel">Words are</span><button data-by="-0.5">🐢 Early (wait)</button><button data-by="0.5">🐇 Late (hurry)</button></div>
+      <p class="nudgeVal" id="pkNudgeVal"></p>
       <p class="hint">Karaoke videos often have a different intro than the album version. Tap once and it remembers that song.</p>
     </div>
     <div class="lbl" style="margin:12px 0 4px">🙋 Up next</div>
@@ -916,6 +918,7 @@
         <p class="hint" id="micWords" hidden style="margin:6px 0 0"></p>
       </div>
     <div class="karaOnly seg" id="spNudge" style="margin-top:10px"><span class="segLabel">Words are</span><button data-by="-0.5">🐢 Early (wait)</button><button data-by="0.5">🐇 Late (hurry)</button></div>
+    <p class="karaOnly nudgeVal" id="spNudgeVal"></p>
     <p class="karaOnly hint center" id="spOffset" style="margin:6px 0 0;font-weight:600"></p>
     <button class="karaOnly btn ghost" id="spReset" style="margin-top:6px">↺ Reset timing to zero</button>
     <div class="seg" id="spStart" style="margin-top:10px"><span class="segLabel">New song: words wait</span><button data-s="0">Off</button><button data-s="3">3 s</button><button data-s="5">5 s</button><button data-s="7">7 s</button></div>
@@ -3969,6 +3972,8 @@ $("#panelCheckBtn").onclick = async () => {
     return j;
   };
   const mmssP = x => x == null ? "–" : `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
+  const nudgeText = v => Math.abs(v) < 0.05 ? "Timing: as found (no change)"
+    : `Timing now: words ${Math.abs(v).toFixed(1)} s ${v > 0 ? "sooner" : "later"}`;
   let pkKind = "karaoke";
   try { pkKind = localStorage.getItem("pk_kind") || "karaoke"; } catch (e) {}
   const pkPaint = () => {
@@ -3992,6 +3997,7 @@ $("#panelCheckBtn").onclick = async () => {
     const driving = !!(kv.on && pk.driving);
     $("#pkNote").textContent = pk.words === false ? "" : (pk.note || (driving ? "Words are on the ticker." : (n ? "Looking for the words…" : "Words start when a song plays.")));
     $("#pkSync").hidden = !driving || ["pc-timed", "pc-screen"].includes(pk.source);   // the PC lined it up: no tapping
+    $("#pkNudgeVal").textContent = nudgeText(-(pk.offset || 0));
     $("#pkTap").hidden = !kv.next_line;
     $("#pkTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
     const q = pk.queue || [], ours = pk.app === "barkaoke";
@@ -4062,7 +4068,10 @@ $("#panelCheckBtn").onclick = async () => {
     {tv: "📺 TV only", both: "📺 TV + ticker", ticker: "🎞️ Ticker only: PC plays it, words on the ticker"}[b.dataset.w]); };
   $("#pkWords").onchange = e => pkDo({action: "pk_words", on: e.target.checked}, e.target.checked ? "Words on the ticker" : "Words off");
   $("#pkTap").onclick = () => pkDo({action: "tapsync"}, "Synced to your tap");
-  $("#pkNudge").onclick = e => { const b = e.target.closest("button"); if (b) pkDo({action: "pk_nudge", by: +b.dataset.by}); };
+  $("#pkNudge").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+    b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
+    if (navigator.vibrate) navigator.vibrate(25);
+    pkDo({action: "pk_nudge", by: +b.dataset.by}, +b.dataset.by > 0 ? "🐇 Words 0.5 s sooner" : "🐢 Words 0.5 s later"); };
   $("#pkSave").onclick = () => pkDo({action: "pk_url", url: $("#pkUrl").value.trim()}, "Address saved");
   $("#pkFind").onclick = () => {
     const f = $("#pkFrame"), url = (((kv.pikaraoke || {}).url) || "").replace(/\/+$/, "") + "/";
@@ -4075,6 +4084,8 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spOn").hidden = !sp.connected;
     if (document.activeElement !== $("#spDevName")) $("#spDevName").value = sp.pc_name || "karaoke";
     $("#spNudge").hidden = !follow;
+    $("#spNudgeVal").hidden = !follow;
+    $("#spNudgeVal").textContent = nudgeText(kv.offset || 0);
     $("#spTap").hidden = !follow || !kv.next_line;
     $("#spTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
     $("#spAuto").checked = !!sp.auto;
