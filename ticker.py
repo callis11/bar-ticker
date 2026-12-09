@@ -3317,7 +3317,7 @@ class Feed:
         pl = (pl_core if ctl.pl_style == "scroll" else []) + extra_segments(self, ctl)      # ParlayLabs, then stocks, then weather
         build = time_segments if ctl.group == "time" else score_segments
         game_segs = build(games, None, ctl.show_odds(), "week", raw) if ctl.sports_style == "scroll" else []
-        segs = self.warn + sched_segments(ctl) + nowplaying_segments() + game_segs + pl   # warnings, your scheduled messages, games, ParlayLabs, stocks, weather
+        segs = self.warn + sched_segments(ctl) + pk_next_segments() + nowplaying_segments() + game_segs + pl   # warnings, your scheduled messages, games, ParlayLabs, stocks, weather
         self.sports_cards = self.game_cards(games)
         self.pl_cards = make_cards(pl_core)[1:]                          # the clock card isn't one of them
         # nothing in the scroll but there are held items: they just keep cycling (no going back to a blank ticker)
@@ -3389,7 +3389,7 @@ class Feed:
         rest = [g for g in games if g["id"] not in ids]
         if not rest:                                     # you picked only the held games: the rest of your sports crawls underneath
             rest, raw = [g for g in visible_games(self.games, ctl.leagues, ctl.days) if g["id"] not in ids], False
-        segs = self.warn + sched_segments(ctl) + nowplaying_segments() + (build(rest, None, ctl.show_odds(), "week", raw) if ctl.sports_style == "scroll" else []) + pl
+        segs = self.warn + sched_segments(ctl) + pk_next_segments() + nowplaying_segments() + (build(rest, None, ctl.show_odds(), "week", raw) if ctl.sports_style == "scroll" else []) + pl
         # sports set to Cut / Fade / Slide...: the other games take turns on the bottom row, one at a time, in that style
         self.bottom_cards = [] if ctl.sports_style == "scroll" else pair_cards(rest[:40], tuple(ctl.show_odds()))
         self.bottom_extra = bool(segs) or bool(ctl.msg_in_scroll and ctl.message.strip())   # something besides games to crawl
@@ -3984,6 +3984,33 @@ def draw_join_qr(img, x=2):
     return size
 
 
+def pk_next_info():
+    """(name, song, seconds until it starts or None) for the next song in the karaoke PC's line, or None."""
+    try:
+        if not PIKARAOKE.active() or not PIKARAOKE.up:
+            return None
+        for q in PIKARAOKE.status()["queue"]:
+            if q.get("title"):
+                return (str(q.get("user") or "").upper(), q["title"], q.get("starts_in"))
+    except Exception:
+        pass
+    return None
+
+
+def pk_next_text():
+    n = pk_next_info()
+    if not n:
+        return ""
+    who, song, left = n
+    when = f"  ·  IN {left // 60}:{left % 60:02d}" if isinstance(left, int) and left > 0 else ""
+    return f"UP NEXT:  {who + '  ·  ' if who else ''}{song}{when}"
+
+
+def pk_next_segments():
+    t = pk_next_text()
+    return [(f"   {t}   ", KARAOKE_COLOR), DOT] if t else []
+
+
 def up_next_names(limit=4):
     """Who's singing after this song, for the ticker (like karaoke bars scroll the next singers)."""
     try:
@@ -4558,7 +4585,11 @@ def intro_frame(it):
     f = font(fit_size(song, area, 16, lo=10))
     d.text((cx, 34), song, font=f, fill=(220, 220, 220), anchor="mm")
     nxt = up_next_names()
-    tail = f"THEN: {nxt}" if nxt else "SCAN TO ADD A SONG  ·  ticker.local/play"
+    pkn = pk_next_info()
+    if pkn and isinstance(pkn[2], int) and pkn[2] > 0:
+        tail = f"THEN: {pkn[0] or pkn[1]}  ·  IN {pkn[2] // 60}:{pkn[2] % 60:02d}"
+    else:
+        tail = f"THEN: {nxt}" if nxt else "SCAN TO ADD A SONG  ·  ticker.local/play"
     f3 = font(fit_size(tail, area, 13, lo=9))
     d.text((cx, 54), tail, font=f3, fill=(0, 200, 255), anchor="mm")
     return img

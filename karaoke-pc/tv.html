@@ -84,7 +84,7 @@ let cur = null, src = "", seekSeq = -1, cmdDone = null, ended = false, err = nul
 
 function rows(list, n) {
   return list.slice(0, n).map((e, i) => `<div class="row"><span class="n">${i + 1}</span><span class="nm">${esc(e.who)}</span>
-    <span class="sg">${esc(e.song || e.title)}</span><span class="st">${e.status === "getting" ? (e.progress ? e.progress + "%" : "getting ready") : e.status === "failed" ? "couldn't get it" : ""}</span></div>`).join("");
+    <span class="sg">${esc(e.song || e.title)}</span><span class="st">${e.status === "getting" ? (e.progress ? e.progress + "%" : "getting ready") : e.status === "failed" ? "couldn't get it" : (e.starts_in > 0 ? "in " + Math.floor(e.starts_in / 60) + ":" + String(Math.floor(e.starts_in % 60)).padStart(2, "0") : "")}</span></div>`).join("");
 }
 
 function show(st) {
