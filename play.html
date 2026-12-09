@@ -616,7 +616,7 @@ function ideasPaint() {
       $("#sgTabs").scrollIntoView({block: "start", behavior: "smooth"}); return; }
     const b = e.target.closest("button[data-i]"); if (!b || b.disabled) return;
     const s = L[+b.dataset.i];
-    let pick = s.uri ? s : null;
+    let pick = s.uri && !(SG && SG.pk) ? s : null;          // karaoke PC: find this song's karaoke version / music video first
     ideaBusy = true;
     if (!pick) {
       b.textContent = "…";
