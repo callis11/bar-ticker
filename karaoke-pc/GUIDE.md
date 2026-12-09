@@ -86,9 +86,13 @@
 13. Unplug the keyboard and mouse.
 
 ## 3b. Spotify on the PC (only for "Jukebox plays on Karaoke PC")
-1. On the PC (Remote Desktop), open Edge, go to spotify.com/download and install Spotify.
-2. Sign in with the bar's Spotify account (the same one the ticker uses).
-3. Spotify > Settings > Startup and window behaviour: **Open Spotify automatically after you log into the computer: Minimized**.
+1. On the PC (Remote Desktop), open a **normal** PowerShell window (not administrator) and run:
+   ```
+   irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/setup-spotify.ps1 | iex
+   ```
+   It installs Spotify if needed and sets it to open by itself, minimized, at every login.
+2. Spotify opens: sign in with the bar's Spotify account (the same one the ticker uses). Only the first time.
+3. (If you ever change it by hand: Spotify > Settings > Startup and window behaviour: **Minimized**.)
 4. In the ticker app: Music > Spotify Jukebox > **Jukebox plays on: 💻 Karaoke PC**. If it says it can't find the PC, check the PC's name in Spotify (it's usually the computer's name, `KARAOKE`) and type it in **Karaoke PC's name in Spotify**.
 
 ## 4. Test
