@@ -6049,10 +6049,14 @@ class PiKaraoke:
         return u if re.match(r"(?i)https?://", u) else "http://" + u
 
     def where(self):
-        return "ticker" if self.cfg.get("where") == "ticker" else "tv"
+        """Where karaoke shows: the TV only (video, no ticker words), the TV and the ticker, or the ticker only."""
+        w = self.cfg.get("show")
+        if w in ("tv", "both", "ticker"):
+            return w
+        return "ticker" if self.cfg.get("where") == "ticker" else ("both" if self.cfg.get("words", True) is not False else "tv")
 
     def words_on(self):
-        return self.where() == "ticker" or self.cfg.get("words", True) is not False   # ticker only: always the words
+        return self.where() != "tv"
 
     def offset(self):
         return float(self.cfg.get("offset", 0.0))
@@ -6230,8 +6234,9 @@ class PiKaraoke:
             except urllib.error.HTTPError as e:
                 raise ValueError(json.loads(e.read() or b"{}").get("error") or "The karaoke PC said no")
             self.poll(with_queue=True)
-        elif a == "pk_where":                                           # TV + ticker / ticker only
-            self.cfg["where"] = "ticker" if j.get("where") == "ticker" else "tv"
+        elif a == "pk_where":                                           # TV only / TV + ticker / ticker only
+            w = j.get("where")
+            self.cfg["show"] = w if w in ("tv", "both", "ticker") else "both"
             self.save()
         elif a == "pk_nudge":                                           # +0.5 = words sooner
             self.cfg["offset"] = max(-5.0, min(5.0, self.offset() - float(j.get("by", 0))))

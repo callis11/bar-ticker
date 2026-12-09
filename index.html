@@ -612,7 +612,11 @@
   
   
   <div id="pkBox" hidden>
-    <div class="seg" id="pkWhere" style="margin:0 0 6px"><span class="segLabel">Show it on</span><button data-w="tv">📺 TV + ticker</button><button data-w="ticker">🎞️ Ticker only</button></div>
+    <div class="lbl" style="margin:0 0 6px">Show it on</div>
+    <div class="ptiles" id="pkWhere" style="margin:0 0 6px;grid-template-columns:repeat(3,1fr)">
+      <button data-w="tv"><span class="ico">📺</span><b>TV only</b><i>Video, no ticker words</i></button>
+      <button data-w="both"><span class="ico">📺</span><b>TV + ticker</b><i>Video and ticker words</i></button>
+      <button data-w="ticker"><span class="ico">🎞️</span><b>Ticker only</b><i>Words on ticker, no TV</i></button></div>
     <p class="hint" id="pkWhereNote" style="margin:0 0 10px"></p>
     <p class="hint" id="pkStat" style="margin:0 0 10px"></p>
     <div id="pkNow" hidden style="background:#ffffff08;border-radius:12px;padding:12px;margin-bottom:10px">
@@ -991,7 +995,7 @@
     const L = kline();
     const pkOn = K.mode === "pikaraoke";
     if (pkOn) K.on = PK.words;
-    return {pikaraoke: {on: pkOn, url: PK.url, up: true, err: "", words: PK.words || PK.where === "ticker", where: PK.where || "tv", volume: PK.vol ?? 80, driving: pkOn && PK.words, note: "", offset: PK.offset,
+    return {pikaraoke: {on: pkOn, url: PK.url, up: true, err: "", words: (PK.where || "both") !== "tv", where: PK.where || "both", volume: PK.vol ?? 80, driving: pkOn && PK.words, note: "", offset: PK.offset,
               now: pkOn ? {title: "Journey - Don't Stop Believin' (Karaoke Version)", user: "Sue", pos: (Date.now() / 1000 - PK.t0) % 250, secs: 250, paused: PK.paused} : null,
               queue: pkOn ? PK.queue : []},
             on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
@@ -1044,7 +1048,7 @@
         else if (body.action === "pk_words") PK.words = !!body.on;
         else if (body.action === "pk_nudge") K.offset += +body.by || 0;
         else if (body.action === "pk_url") PK.url = body.url;
-        else if (body.action === "pk_where") PK.where = body.where;
+        else if (body.action === "pk_where") { PK.where = body.where; PK.words = body.where !== "tv"; }
         else if (body.action === "juke_on") K.juke_on = body.where;
         else if (body.action === "pk_vol" && "level" in body) PK.vol = +body.level;
         else if (body.action === "fill") { if ("on" in body) K.fill = body.on; if (body.kinds) K.kinds = body.kinds; }
@@ -3978,11 +3982,12 @@ $("#panelCheckBtn").onclick = async () => {
       $("#pkPause").textContent = n.paused ? "▶️ Resume" : "⏸ Pause";
     }
     $("#pkWords").checked = pk.words !== false;
-    const tOnly = pk.where === "ticker";
-    document.querySelectorAll("#pkWhere button").forEach(b => b.classList.toggle("on", b.dataset.w === (tOnly ? "ticker" : "tv")));
-    $("#pkWordsRow").hidden = tOnly;
-    $("#pkWhereNote").textContent = tOnly ? "The karaoke PC plays the music with no TV needed, and the words are on the ticker. Amp switch on the mic input."
-      : "Switch the TV to the karaoke PC's HDMI input to see the video. Words on the ticker are your choice below.";
+    const wh = ["tv", "both", "ticker"].includes(pk.where) ? pk.where : "both";
+    document.querySelectorAll("#pkWhere button").forEach(b => b.classList.toggle("on", b.dataset.w === wh));
+    $("#pkWordsRow").hidden = true;                                   // the three choices above cover it
+    $("#pkWhereNote").textContent = {tv: "TV only: switch the TV to the karaoke PC's HDMI input. Words are on the video (and over music videos); the ticker keeps showing scores.",
+      both: "TV + ticker: switch the TV to the karaoke PC's HDMI input. The words are on the TV and on the ticker.",
+      ticker: "Ticker only: the karaoke PC plays the music with no TV needed; the words are on the ticker. Amp switch on the mic input."}[wh];
     if (document.activeElement !== $("#pkVol")) { $("#pkVol").value = pk.volume ?? 80; $("#pkVolN").textContent = (pk.volume ?? 80) + "%"; }
     const driving = !!(kv.on && pk.driving);
     $("#pkNote").textContent = pk.words === false ? "" : (pk.note || (driving ? "Words are on the ticker." : (n ? "Looking for the words…" : "Words start when a song plays.")));
@@ -4053,7 +4058,8 @@ $("#panelCheckBtn").onclick = async () => {
   $("#pkSkip").onclick = () => pkDo({action: "pk_skip"}, "⏭ Skipped");
   $("#pkVol").oninput = e => { $("#pkVolN").textContent = e.target.value + "%"; };
   $("#pkVol").onchange = e => pkDo({action: "pk_vol", level: +e.target.value});
-  $("#pkWhere").onclick = e => { const b = e.target.closest("button"); if (b) pkDo({action: "pk_where", where: b.dataset.w}, b.dataset.w === "ticker" ? "🎞️ Ticker only: PC plays it, words on the ticker" : "📺 TV + ticker"); };
+  $("#pkWhere").onclick = e => { const b = e.target.closest("button"); if (b) pkDo({action: "pk_where", where: b.dataset.w},
+    {tv: "📺 TV only", both: "📺 TV + ticker", ticker: "🎞️ Ticker only: PC plays it, words on the ticker"}[b.dataset.w]); };
   $("#pkWords").onchange = e => pkDo({action: "pk_words", on: e.target.checked}, e.target.checked ? "Words on the ticker" : "Words off");
   $("#pkTap").onclick = () => pkDo({action: "tapsync"}, "Synced to your tap");
   $("#pkNudge").onclick = e => { const b = e.target.closest("button"); if (b) pkDo({action: "pk_nudge", by: +b.dataset.by}); };
