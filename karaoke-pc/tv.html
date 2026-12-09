@@ -46,7 +46,10 @@
   /* music videos: the words, sung line bright, next line dim */
   .words { position:fixed; left:50%; bottom:7vw; transform:translateX(-50%); width:80vw; text-align:center; transition:opacity .4s;
     text-shadow:0 .25vw 1.2vw rgba(0,0,0,.9), 0 0 .3vw #000; }
-  .w1 { font-size:3.6vw; font-weight:800; color:#fff; min-height:4.4vw; }
+  .w1 { font-size:3.6vw; font-weight:800; color:#fff; min-height:4.4vw; text-shadow:none; filter:drop-shadow(0 .2vw .6vw rgba(0,0,0,.95)); }
+  /* the line being sung fills in blue from left to right, like the karaoke version */
+  .w1 span { --p:0%; background:linear-gradient(90deg, #3fa9ff var(--p), #fff var(--p)); -webkit-background-clip:text;
+    background-clip:text; color:transparent; -webkit-text-stroke:.06vw rgba(0,0,0,.55); }
   .w2 { font-size:2.4vw; font-weight:600; color:rgba(255,255,255,.62); margin-top:.6vw; min-height:3vw; }
   .words.hidden { opacity:0; }
 </style>
@@ -68,7 +71,7 @@
   <div class="ring" id="inRing" style="--p:100"><span id="inLeft"></span></div>
 </div>
 
-<div class="words hidden" id="words"><div class="w1" id="w1"></div><div class="w2" id="w2"></div></div>
+<div class="words hidden" id="words"><div class="w1" id="w1"><span id="w1s"></span></div><div class="w2" id="w2"></div></div>
 <div class="now faded" id="now"><span class="pill" id="nowKind">KARAOKE</span>
   <div style="min-width:0"><div class="who" id="nowWho"></div><div class="what" id="nowSong"></div></div></div>
 <div class="next faded" id="next"><h3>UP NEXT</h3><div id="nextList"></div></div>
@@ -157,10 +160,18 @@ function drawWords() {
   let i = -1;
   for (let k = 0; k < W.lines.length; k++) { if (W.lines[k][0] <= t) i = k; else break; }
   const cur = i >= 0 ? W.lines[i][1] : "", nxt = W.lines[i + 1] ? W.lines[i + 1][1] : "";
-  if ($("#w1").textContent !== cur) $("#w1").textContent = cur;
+  if ($("#w1s").textContent !== cur) $("#w1s").textContent = cur;
   if ($("#w2").textContent !== nxt) $("#w2").textContent = nxt;
+  // blue sweep: the line takes most of the time until the next one starts (singers rest a beat), at most 8 s
+  let p = 0;
+  if (i >= 0) {
+    const start = W.lines[i][0], gap = W.lines[i + 1] ? W.lines[i + 1][0] - start : 4;
+    const dur = Math.max(0.8, Math.min(8, gap * 0.85));
+    p = Math.max(0, Math.min(100, (t - start) / dur * 100));
+  }
+  $("#w1s").style.setProperty("--p", p.toFixed(1) + "%");
 }
-setInterval(drawWords, 100);
+setInterval(drawWords, 50);
 
 v.onended = () => { ended = true; };
 v.onerror = () => { err = (v.error && v.error.message) || "can't play this file"; };

@@ -74,6 +74,7 @@ def run(cmd, **kw):
         kw["creationflags"] = LOW
     return subprocess.run(cmd, **kw)
 LRCLIB = "https://lrclib.net/api"
+RETRY = 1                                    # bump to redo only the weak songs (read off the screen / not lined up)
 VERSION = 3                                  # bump to redo every cached song when the method changes
 
 
@@ -213,8 +214,16 @@ PK_TRAIL = re.compile(r"\s*[-|:]?\s*(karaoke|instrumental)( version| track)?\s*$
 LRC_LINE = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
 
 
+TAGS = re.compile(r"\b(karaoke[- ]?version|karaoke|karafun|sing king|instrumental|backing track|lyrics?|official (music )?video)\b", re.I)
+FAMOUS = re.compile(r"^(.*?)\s+as made famous by\s+(.+)$", re.I)
+
+
 def split_title(name):
     s = PK_NOISE.sub("", name or "")
+    s = re.sub(r"[\(\[]\s*[\)\]]", "", TAGS.sub("", s))           # 'Golden - KPop Demon Hunters | Karaoke Version | KaraFun'
+    m = FAMOUS.match(re.sub(r"\s+", " ", s).strip(" -|"))
+    if m:                                                    # 'Hero As Made Famous By Papaya'
+        s = m.group(2) + " - " + m.group(1)
     s = re.sub(r"\s+", " ", PK_TRAIL.sub("", s)).strip(" -|")
     parts = [x.strip() for x in re.split(r"\s+[-–—]\s+", s, maxsplit=1)]
     if len(parts) == 2 and all(parts):
@@ -335,11 +344,15 @@ def is_video(path):
 def karaoke_twin(path):
     """The karaoke version of this music video, if the player has it (it fetches it in the background)."""
     want = song_key(title_of(os.path.basename(path)))
+    tr, ar, _ = split_title(title_of(os.path.basename(path)))
+    if ar:                                                    # 'Neil Diamond - Sweet Caroline' -> look for the song
+        want = norm(tr) if len(norm(tr)) >= 4 else want
     folder = os.path.join(os.path.dirname(os.path.dirname(path)), "karaoke")
     best, score = None, 0.0
     for f in os.listdir(folder) if os.path.isdir(folder) else []:
         if f.lower().endswith(VIDEO):
-            sc = similar(want, song_key(title_of(f)))
+            tr, ar, _ = split_title(title_of(f))
+            sc = max(similar(want, song_key(title_of(f))), similar(want, norm(tr)), similar(want, norm(ar)))
             if sc > score:
                 best, score = os.path.join(folder, f), sc
     return best if score >= 0.8 else None
@@ -442,6 +455,9 @@ def video_from_karaoke(path):
                 return sa + (sb - sa) * (t - ta) / (tb - ta)
         return pts[-1][1]
     lines = [[round(t + shift_at(t), 2), x] for t, x in k["lines"]]
+    if len(pts) < 3 or (lines and lines[0][0] < 0):          # too few pieces agree, or words before the video starts
+        log(f"{os.path.basename(path)}: match to the karaoke version too weak ({len(pts)} pieces), not used")
+        return None
     log(f"{os.path.basename(path)}: words from the karaoke version, shifted {pts[0][1]:+.2f} s ({len(pts)} pieces), {time.time() - t0:.0f} s")
     return {"v": VERSION, "status": "ready", "source": "timed", "via": "karaoke version", "title": k.get("title"),
             "artist": k.get("artist"), "shift": pts[0][1], "agree": len(pts), "lines": lines}
@@ -531,7 +547,10 @@ def cached(base):
     try:
         with open(cache_path(base), encoding="utf-8") as f:
             c = json.load(f)
-        return c if c.get("v") == VERSION else None
+        if c.get("v") != VERSION:
+            return None
+        weak = c.get("source") in ("screen", "video") or c.get("status") == "none" or (c.get("via") and c.get("agree", 0) < 3)
+        return None if weak and c.get("retry", 0) < RETRY else c
     except Exception:
         return None
 
@@ -613,7 +632,8 @@ def worker():
             t0 = time.time()
             res = words_for_file(job)
             res["file"] = base
-            res["took"] = round(time.time() - t0, 1)             # seconds this PC needed (shown on /status)
+            res["took"] = round(time.time() - t0, 1)
+            res["retry"] = RETRY             # seconds this PC needed (shown on /status)
             with LOCK:
                 STATE["took"][base] = {"secs": res["took"], "source": res.get("source"), "at": time.strftime("%m-%d %H:%M")}
             with open(cache_path(base), "w", encoding="utf-8") as f:
