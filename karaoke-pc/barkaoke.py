@@ -1,0 +1,601 @@
+#!/usr/bin/env python3
+"""Bar Karaoke: the karaoke PC's own player (replaces PiKaraoke). Our code, run from the ticker app.
+
+- Search YouTube for a song as a KARAOKE version or the real MUSIC VIDEO (yt-dlp), ranked so real karaoke channels /
+  official videos come first; songs already on the PC come first of all.
+- Download (yt-dlp, 720p mp4 so the PC plays it smoothly), keep the line, and play it full screen on the TV
+  (tv.html in a kiosk browser). Between songs the TV shows who's up next.
+- Every song can be switched between its karaoke version and its music video; the other version is fetched in the
+  background so the switch is quick, and it picks up at the same spot.
+- Talks the same language as PiKaraoke (/now_playing, /get_queue, /skip, /pause, /volume...) so the ticker and the
+  word finder keep working, plus its own /api/... for search, adding songs and switching versions.
+
+Runs on the karaoke PC: python barkaoke.py   (settings in barkaoke.json next to it: port, songs folder, tools)
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CFG = {
+    "port": 5555,                                              # same port PiKaraoke used: the ticker already points here
+    "songs": os.path.join(os.path.expanduser("~"), "karaoke-songs"),
+    "ytdlp": "", "ffmpeg": "", "browser": "",
+    "open_tv": True,                                           # open the TV screen in a full-screen browser at start
+    "intro_secs": 8,                                           # the "up next" card between songs
+    "height": 720,                                             # video size to download (the PC plays 720p smoothly)
+}
+try:
+    with open(os.path.join(HERE, "barkaoke.json"), encoding="utf-8") as f:
+        CFG.update(json.load(f))
+except Exception:
+    pass
+
+
+def tool(name, extra=()):
+    if CFG.get(name):
+        return CFG[name]
+    for c in extra:
+        if c and os.path.exists(c):
+            return c
+    return shutil.which(name) or name
+
+
+BIN = r"C:\ProgramData\karaoke\bin"
+YTDLP = tool("ytdlp", [os.path.join(BIN, "yt-dlp.exe")]) if os.name == "nt" else tool("ytdlp", [shutil.which("yt-dlp") or ""])
+FFMPEG = tool("ffmpeg")
+os.environ["PATH"] = BIN + os.pathsep + os.path.dirname(FFMPEG) + os.pathsep + os.environ.get("PATH", "")
+os.makedirs(CFG["songs"], exist_ok=True)
+LIB_FILE = os.path.join(CFG["songs"], "library.json")
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, file=sys.stderr, flush=True)
+
+
+def norm(s):
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9' ]+", " ", (s or "").lower())).strip()
+
+
+NOISE = re.compile(r"[\(\[][^)\]]*(karaoke|instrumental|lyrics?|official|video|audio|hd|4k|remaster\w*|version|with vocals|sing ?along|backing track|in the style of)[^)\]]*[\)\]]", re.I)
+
+
+def song_name(title):
+    """'Journey - Don't Stop Believin' (Official Karaoke Version) | Sing King' -> "Journey - Don't Stop Believin'"."""
+    t = NOISE.sub("", title or "")
+    t = re.split(r"\s+[|│]\s+", t)[0]
+    t = re.sub(r"\b(karaoke|official music video|official video|lyric video|lyrics)\b", "", t, flags=re.I)
+    return re.sub(r"\s+", " ", t).strip(" -–—|:")
+
+
+KARAOKE_CHANNELS = ("sing king", "karafun", "stingray karaoke", "the karaoke channel", "karaoke version", "party tyme",
+                    "cc karaoke", "zzang karaoke", "karaokey", "sunfly", "musisi karaoke", "karaoke hits", "singsong")
+
+
+def rank(r, kind):
+    t, ch = (r.get("title") or "").lower(), (r.get("channel") or "").lower()
+    sc = 0.0
+    if kind == "karaoke":
+        sc += 4 if any(k in ch for k in KARAOKE_CHANNELS) else 0
+        sc += 2 if "karaoke" in t else -3
+        sc -= 2 if re.search(r"\b(with lyrics|lyric video|cover|live|reaction|tutorial|duet with me|male key|female key)\b", t) else 0
+    else:
+        sc += 4 if (ch.endswith("vevo") or "official" in ch or "records" in ch) else 0
+        sc += 2 if "official" in t and "video" in t else 0
+        sc -= 4 if "karaoke" in t else 0
+        sc -= 2 if re.search(r"\b(lyrics?|cover|live|reaction|tutorial|instrumental|8d|slowed|sped up|remix)\b", t) else 0
+    d = r.get("duration") or 0
+    sc -= 3 if d and (d < 90 or d > 600) else 0                  # shorts and hour-long mixes
+    return sc
+
+
+# ---------------- library: songs already on the PC ----------------
+LOCK = threading.RLock()
+try:
+    with open(LIB_FILE, encoding="utf-8") as f:
+        LIB = json.load(f)                                     # "ytid": {title, channel, kind, dur, file, added}
+except Exception:
+    LIB = {}
+
+
+def save_lib():
+    with LOCK:
+        tmp = LIB_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(LIB, f)
+        os.replace(tmp, LIB_FILE)
+
+
+def have(yt):
+    x = LIB.get(yt)
+    return x if x and x.get("file") and os.path.exists(x["file"]) else None
+
+
+def search(q, kind):
+    """Songs for a search: on the PC already first, then YouTube, best match first."""
+    kind = "video" if kind == "video" else "karaoke"
+    want = norm(q)
+    local = [dict(v, yt=k, have=True, score=10.0) for k, v in LIB.items()
+             if v.get("kind") == kind and want and all(w in norm(v.get("title")) for w in want.split()) and have(k)][:5]
+    query = f"{q} karaoke" if kind == "karaoke" else f"{q} official music video"
+    try:
+        out = subprocess.run([YTDLP, "-j", "--flat-playlist", "--no-warnings", f"ytsearch12:{query}"],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60).stdout
+    except Exception as e:
+        log("search failed:", e)
+        out = ""
+    found = []
+    for line in out.splitlines():
+        try:
+            j = json.loads(line)
+        except ValueError:
+            continue
+        if not j.get("id") or not j.get("title"):
+            continue
+        r = {"yt": j["id"], "title": j["title"], "channel": j.get("channel") or j.get("uploader") or "",
+             "dur": int(j.get("duration") or 0), "kind": kind, "have": bool(have(j["id"])),
+             "thumb": f"https://i.ytimg.com/vi/{j['id']}/mqdefault.jpg"}
+        r["score"] = rank({"title": r["title"], "channel": r["channel"], "duration": r["dur"]}, kind)
+        found.append(r)
+    found.sort(key=lambda r: -r["score"])                     # stable: YouTube's order breaks ties
+    seen = {r["yt"] for r in local}
+    res = local + [r for r in found if r["yt"] not in seen and r["score"] > -3][:10]
+    for r in res:
+        r.setdefault("thumb", f"https://i.ytimg.com/vi/{r['yt']}/mqdefault.jpg")
+        r["song"] = song_name(r["title"])
+    return res
+
+
+# ---------------- the line ----------------
+STATE = {"queue": [], "now": None, "volume": 0.8, "seq": 0, "cmd": None,      # now: entry being played (or in its intro)
+         "player": {"pos": 0.0, "paused": False, "at": 0.0, "id": None, "dur": 0.0}, "history": []}
+
+
+def new_entry(who, yt, title, kind, channel="", dur=0):
+    return {"id": uuid.uuid4().hex[:10], "who": (who or "").strip()[:30] or "Guest", "yt": yt, "title": title,
+            "song": song_name(title), "kind": kind, "channel": channel, "dur": dur, "added": time.time(),
+            "alt": None, "alt_kind": "video" if kind == "karaoke" else "karaoke", "status": "ready" if have(yt) else "getting",
+            "progress": 0.0, "err": ""}
+
+
+def add(who, yt, title, kind, channel="", dur=0):
+    if not re.match(r"^[\w-]{6,20}$", yt or ""):
+        raise ValueError("That's not a song I can get")
+    e = new_entry(who, yt, title, "video" if kind == "video" else "karaoke", channel, dur)
+    with LOCK:
+        STATE["queue"].append(e)
+    DL.want(yt, title, e["kind"], channel, dur)
+    threading.Thread(target=find_alt, args=(e,), daemon=True).start()
+    return e
+
+
+def find_alt(e):
+    """Line up the other version of this song (music video <-> karaoke) in the background, so a switch is quick."""
+    try:
+        res = [r for r in search(e["song"], e["alt_kind"]) if r["score"] >= 0]
+        if res:
+            e["alt"] = res[0]["yt"]
+            DL.want(res[0]["yt"], res[0]["title"], e["alt_kind"], res[0]["channel"], res[0]["dur"], low=True)
+    except Exception as ex:
+        log("alt search failed:", ex)
+
+
+def entry_file(e):
+    x = have(e["yt"])
+    return x["file"] if x else None
+
+
+def public(e):
+    if not e:
+        return None
+    x = have(e["yt"]) or {}
+    return {"id": e["id"], "who": e["who"], "title": e["title"], "song": e["song"], "kind": e["kind"], "yt": e["yt"],
+            "status": e["status"], "progress": round(e.get("progress", 0)), "err": e.get("err", ""),
+            "dur": x.get("dur") or e.get("dur") or 0, "alt_ready": bool(e.get("alt") and have(e["alt"])),
+            "switching": bool(e.get("switch_to")), "file": x.get("file", "")}
+
+
+# ---------------- downloads ----------------
+class Downloader:
+    def __init__(self):
+        self.jobs = []                                        # {yt,title,kind,channel,dur,low,status,progress,err}
+        self.active = None
+        threading.Thread(target=self.loop, daemon=True).start()
+
+    def want(self, yt, title, kind, channel="", dur=0, low=False):
+        if have(yt):
+            self.done_one(yt)
+            return
+        with LOCK:
+            j = next((j for j in self.jobs if j["yt"] == yt), None)
+            if j:
+                if not low and j["low"]:
+                    j["low"] = False                          # someone wants it now: jump ahead of background fetches
+                return
+            self.jobs.append({"yt": yt, "title": title, "kind": kind, "channel": channel, "dur": dur, "low": low,
+                              "status": "waiting", "progress": 0.0, "err": ""})
+
+    def status(self):
+        """PiKaraoke's /queue/downloads: guests' songs still being fetched (background versions left out)."""
+        def info(j):
+            return {"title": j["title"], "user": next((e["who"] for e in STATE["queue"] if e["yt"] == j["yt"]), ""),
+                    "progress": round(j["progress"])}
+        with LOCK:
+            act = self.active if self.active and not self.active["low"] else None
+            pend = [info(j) for j in self.jobs if not j["low"] and j is not self.active]
+        return {"active": info(act) if act else None, "pending": pend, "errors": []}
+
+    def loop(self):
+        while True:
+            with LOCK:
+                todo = sorted([j for j in self.jobs if j["status"] == "waiting"], key=lambda j: j["low"])
+                j = todo[0] if todo else None
+                if j:
+                    j["status"], self.active = "getting", j
+            if not j:
+                time.sleep(1)
+                continue
+            try:
+                self.fetch(j)
+                with LOCK:
+                    self.jobs.remove(j)
+                self.done_one(j["yt"])
+            except Exception as ex:
+                log("download failed:", j["title"], ex)
+                with LOCK:
+                    self.jobs.remove(j)
+                    for e in STATE["queue"]:
+                        if e["yt"] == j["yt"]:
+                            e["status"], e["err"] = "failed", "Couldn't get this one. Try another version."
+            finally:
+                self.active = None
+
+    def fetch(self, j):
+        folder = os.path.join(CFG["songs"], j["kind"])
+        os.makedirs(folder, exist_ok=True)
+        safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", j["title"])[:90].strip() or j["yt"]
+        out = os.path.join(folder, f"{safe}---{j['yt']}.%(ext)s")   # "Title---id.mp4": the word finder reads the title
+        h = int(CFG["height"])
+        fmt = (f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/b[height<={h}][ext=mp4]/bv*[height<={h}]+ba/b[height<={h}]/b")
+        cmd = [YTDLP, "--no-playlist", "--newline", "--no-warnings", "-f", fmt, "--merge-output-format", "mp4",
+               "--ffmpeg-location", FFMPEG, "-o", out, "https://www.youtube.com/watch?v=" + j["yt"]]
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        for line in p.stdout:
+            m = re.search(r"\[download\]\s+([\d.]+)%", line)
+            if m:
+                j["progress"] = float(m.group(1))
+                for e in STATE["queue"]:
+                    if e["yt"] == j["yt"]:
+                        e["progress"] = j["progress"]
+        if p.wait() != 0:
+            raise RuntimeError("yt-dlp exit %s" % p.returncode)
+        hits = [f for f in os.listdir(folder) if f.endswith(f"---{j['yt']}.mp4")]
+        if not hits:
+            raise RuntimeError("no mp4 came out")
+        with LOCK:
+            LIB[j["yt"]] = {"title": j["title"], "channel": j["channel"], "kind": j["kind"], "dur": j["dur"],
+                            "file": os.path.join(folder, hits[0]), "added": time.time()}
+            save_lib()
+        log("got", j["title"])
+
+    def done_one(self, yt):
+        with LOCK:
+            for e in STATE["queue"] + ([STATE["now"]] if STATE["now"] else []):
+                if e["yt"] == yt and e["status"] != "ready":
+                    e["status"], e["progress"] = "ready", 100.0
+                if e.get("switch_to") == yt:                  # a switch was waiting for this version: do it now
+                    do_switch(e)
+
+
+DL = Downloader()
+
+
+# ---------------- playing ----------------
+def player_pos():
+    p = STATE["player"]
+    if p["id"] is None:
+        return 0.0
+    return p["pos"] + (0 if p["paused"] else max(0.0, time.time() - p["at"]))
+
+
+def advance():
+    """Pick the next song: the first one in line that's ready (a song still downloading waits its turn)."""
+    with LOCK:
+        if STATE["now"]:
+            STATE["history"] = ([STATE["now"]] + STATE["history"])[:30]
+        nxt = next((e for e in STATE["queue"] if e["status"] == "ready"), None)
+        if nxt:
+            STATE["queue"].remove(nxt)
+            nxt["phase"], nxt["phase_at"], nxt["seek"] = "intro", time.time(), 0.0
+        STATE["now"] = nxt
+        STATE["player"].update(pos=0.0, paused=False, at=time.time(), id=None)
+        STATE["seq"] += 1
+
+
+def do_switch(e):
+    """Swap the song that's on between its karaoke version and its music video, at the same spot."""
+    alt = e.get("alt")
+    if not alt:
+        return False
+    if not have(alt):
+        e["switch_to"] = alt
+        DL.want(alt, LIB.get(alt, {}).get("title", e["song"]), e["alt_kind"])
+        return True
+    at = player_pos() if STATE["now"] is e else 0.0
+    old_yt, old_kind = e["yt"], e["kind"]
+    e["yt"], e["kind"], e["alt"], e["alt_kind"] = alt, e["alt_kind"], old_yt, old_kind
+    e["title"] = LIB[alt]["title"]
+    e.pop("switch_to", None)
+    if STATE["now"] is e and e.get("phase") == "play":
+        e["seek"] = at
+        STATE["seq"] += 1
+    return True
+
+
+def watchdog():
+    """Starts the next song when nothing's on; moves past the 'up next' card; skips a song that won't play."""
+    while True:
+        time.sleep(0.5)
+        try:
+            with LOCK:
+                now = STATE["now"]
+                if now is None:
+                    if any(e["status"] == "ready" for e in STATE["queue"]):
+                        advance()
+                    continue
+                if now.get("phase") == "intro" and time.time() - now["phase_at"] >= float(CFG["intro_secs"]):
+                    now["phase"] = "play"
+                    STATE["seq"] += 1
+                if now.get("phase") == "play" and STATE["player"]["id"] != now["id"] and time.time() - now["phase_at"] > float(CFG["intro_secs"]) + 25:
+                    log("TV never started", now["title"], "- skipping")
+                    advance()
+        except Exception as ex:
+            log("watchdog:", ex)
+
+
+def tv_state():
+    """What the TV screen should show (it asks twice a second)."""
+    with LOCK:
+        now = STATE["now"]
+        nxt = [public(e) for e in STATE["queue"][:5]]
+        st = {"seq": STATE["seq"], "volume": STATE["volume"], "next": nxt, "cmd": STATE.get("cmd"),
+              "now": None, "phase": "idle"}
+        if now:
+            st["now"] = public(now)
+            st["phase"] = now.get("phase", "intro")
+            st["intro_left"] = max(0.0, float(CFG["intro_secs"]) - (time.time() - now.get("phase_at", 0)))
+            st["intro_total"] = float(CFG["intro_secs"])
+            st["src"] = "/media/" + urllib.parse.quote(os.path.relpath(entry_file(now) or "", CFG["songs"]).replace("\\", "/"))
+            st["seek"] = now.get("seek", 0.0)
+        return st
+
+
+def now_playing():
+    """PiKaraoke's /now_playing, so the ticker and the word finder work unchanged."""
+    with LOCK:
+        now = STATE["now"]
+        if not now or now.get("phase") != "play":
+            return {"now_playing": None, "now_playing_user": None, "now_playing_position": None, "is_paused": False,
+                    "up_next": STATE["queue"][0]["title"] if STATE["queue"] else None,
+                    "next_user": STATE["queue"][0]["who"] if STATE["queue"] else None}
+        p = STATE["player"]
+        x = have(now["yt"]) or {}
+        return {"now_playing": now["title"], "now_playing_user": now["who"], "now_playing_url": now["id"] + ":" + now["yt"],
+                "now_playing_duration": p.get("dur") or x.get("dur") or now.get("dur"),
+                "now_playing_position": round(player_pos(), 2) if p["id"] == now["id"] else 0.0,
+                "is_paused": bool(p["paused"]), "kind": now["kind"], "alt_ready": bool(now.get("alt") and have(now["alt"])),
+                "switching": bool(now.get("switch_to")), "file": x.get("file", ""), "id": now["id"]}
+
+
+def get_queue():
+    with LOCK:
+        return [{"title": e["title"], "user": e["who"], "file": entry_file(e) or "", "id": e["id"], "kind": e["kind"],
+                 "status": e["status"], "progress": round(e.get("progress", 0)), "song": e["song"]} for e in STATE["queue"]]
+
+
+def control(what, val=None):
+    with LOCK:
+        if what == "skip":
+            advance()
+        elif what == "pause":
+            STATE["cmd"] = {"n": STATE["seq"] + 1, "do": "toggle"}
+            STATE["seq"] += 1
+        elif what == "restart" and STATE["now"]:
+            STATE["now"]["seek"] = 0.0
+            STATE["seq"] += 1
+        elif what == "volume":
+            STATE["volume"] = max(0.0, min(1.0, float(val)))
+            STATE["seq"] += 1
+        elif what == "switch" and STATE["now"]:
+            if not do_switch(STATE["now"]):
+                raise ValueError("No other version found for this song")
+        elif what == "remove":
+            STATE["queue"] = [e for e in STATE["queue"] if e["id"] != val]
+        elif what == "up":
+            q = STATE["queue"]
+            i = next((k for k, e in enumerate(q) if e["id"] == val), None)
+            if i:
+                q.insert(i - 1, q.pop(i))
+        elif what == "switch_entry":
+            e = next((e for e in STATE["queue"] if e["id"] == val), None)
+            if e and e.get("alt"):
+                do_switch(e)
+                e["status"] = "ready" if have(e["yt"]) else "getting"
+                if e["status"] == "getting":
+                    DL.want(e["yt"], e["title"], e["kind"])
+
+
+# ---------------- web ----------------
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, obj, ctype="application/json", extra=None):
+        data = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("content-type", ctype)
+        self.send_header("content-length", str(len(data)))
+        self.send_header("cache-control", "no-store")
+        self.send_header("access-control-allow-origin", "*")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def media(self, rel):
+        path = os.path.realpath(os.path.join(CFG["songs"], urllib.parse.unquote(rel)))
+        if not path.startswith(os.path.realpath(CFG["songs"])) or not os.path.isfile(path):
+            return self.reply(404, {"error": "no such song"})
+        size = os.path.getsize(path)
+        rng = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("range") or "")
+        start, end = 0, size - 1
+        if rng:
+            if rng.group(1):
+                start = int(rng.group(1))
+                end = int(rng.group(2)) if rng.group(2) else size - 1
+            elif rng.group(2):
+                start = max(0, size - int(rng.group(2)))
+        end = min(end, size - 1)
+        self.send_response(206 if rng else 200)
+        self.send_header("content-type", "video/mp4")
+        self.send_header("accept-ranges", "bytes")
+        self.send_header("content-length", str(end - start + 1))
+        if rng:
+            self.send_header("content-range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        with open(path, "rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            try:
+                while left > 0:
+                    chunk = f.read(min(256 * 1024, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        q = urllib.parse.parse_qs(u.query)
+        if u.path in ("/", "/tv"):
+            with open(os.path.join(HERE, "tv.html"), "rb") as f:
+                return self.reply(200, f.read(), "text/html; charset=utf-8")
+        if u.path.startswith("/media/"):
+            return self.media(u.path[len("/media/"):])
+        if u.path == "/api/info":
+            return self.reply(200, {"app": "barkaoke", "ver": 1})
+        if u.path == "/api/tv":
+            return self.reply(200, tv_state())
+        if u.path == "/now_playing":
+            return self.reply(200, now_playing())
+        if u.path == "/get_queue":
+            return self.reply(200, get_queue())
+        if u.path == "/queue/downloads":
+            return self.reply(200, DL.status())
+        if u.path == "/api/search":
+            qq = (q.get("q") or [""])[0].strip()
+            if not qq:
+                return self.reply(400, {"error": "Type a song"})
+            return self.reply(200, {"results": search(qq, (q.get("kind") or ["karaoke"])[0])})
+        if u.path == "/api/state":
+            with LOCK:
+                return self.reply(200, {"now": public(STATE["now"]), "queue": [public(e) for e in STATE["queue"]],
+                                        "volume": STATE["volume"], "pos": round(player_pos(), 1)})
+        self.reply(404, {"error": "not here"})
+
+    def do_POST(self):
+        n = int(self.headers.get("content-length") or 0)
+        raw = self.rfile.read(n) if n else b""
+        try:
+            j = json.loads(raw or b"{}") if raw[:1] in (b"{", b"[") or not raw else {}
+        except ValueError:
+            j = {}
+        u = urllib.parse.urlparse(self.path)
+        try:
+            if u.path == "/api/player":                         # the TV screen reports where it is
+                with LOCK:
+                    p = STATE["player"]
+                    p.update(pos=float(j.get("pos") or 0), paused=bool(j.get("paused")), at=time.time(),
+                             id=j.get("id"), dur=float(j.get("dur") or 0))
+                    now = STATE["now"]
+                    if j.get("ended") and now and j.get("id") == now["id"]:
+                        advance()
+                    elif j.get("error") and now and j.get("id") == now["id"]:
+                        log("TV couldn't play", now["title"], j.get("error"))
+                        advance()
+                    if j.get("seeked") and now and j.get("id") == now["id"]:
+                        now["seek"] = None                     # done
+                    if j.get("cmd_done") and STATE.get("cmd") and STATE["cmd"]["n"] == j["cmd_done"]:
+                        STATE["cmd"] = None
+                return self.reply(200, tv_state())
+            if u.path == "/api/add":
+                e = add(j.get("who"), j.get("yt"), j.get("title") or "", j.get("kind"), j.get("channel", ""), int(j.get("dur") or 0))
+                return self.reply(200, {"ok": True, "entry": public(e)})
+            if u.path == "/api/control":
+                control(j.get("do"), j.get("value", j.get("id")))
+                return self.reply(200, {"ok": True})
+            if u.path == "/skip":
+                control("skip")
+            elif u.path == "/pause":
+                control("pause")
+            elif u.path == "/vol_up":
+                control("volume", STATE["volume"] + 0.1)
+            elif u.path == "/vol_down":
+                control("volume", STATE["volume"] - 0.1)
+            elif u.path.startswith("/volume/"):
+                control("volume", u.path.rsplit("/", 1)[1])
+            else:
+                return self.reply(404, {"error": "not here"})
+            return self.reply(200, {"ok": True})
+        except ValueError as e:
+            return self.reply(400, {"error": str(e)})
+
+
+def open_tv():
+    """The TV screen: full screen in Edge (or Chrome), sound allowed to start by itself."""
+    if not CFG.get("open_tv") or os.name != "nt":
+        return
+    cands = [CFG.get("browser"), r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+             r"C:\Program Files\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Google\Chrome\Application\chrome.exe"]
+    exe = next((c for c in cands if c and os.path.exists(c)), None)
+    if not exe:
+        log("no browser found for the TV screen")
+        return
+    prof = os.path.join(HERE, "tv-browser")
+    url = "http://localhost:%d/tv" % int(CFG["port"])
+    args = [exe, "--kiosk", url, "--no-first-run", "--autoplay-policy=no-user-gesture-required",
+            "--user-data-dir=" + prof, "--disable-features=Translate", "--noerrdialogs", "--disable-session-crashed-bubble"]
+    if "msedge" in exe.lower():
+        args.insert(2, "--edge-kiosk-type=fullscreen")
+    subprocess.Popen(args)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        pass                                                  # a TV/phone hanging up mid-video is normal
+
+
+def main():
+    threading.Thread(target=watchdog, daemon=True).start()
+    srv = Server(("0.0.0.0", int(CFG["port"])), H)
+    log(f"Bar Karaoke on port {CFG['port']} (songs: {CFG['songs']}, yt-dlp: {YTDLP})")
+    threading.Thread(target=lambda: (time.sleep(2), open_tv()), daemon=True).start()
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

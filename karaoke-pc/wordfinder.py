@@ -51,7 +51,7 @@ except Exception:
 
 VIDEO = (".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v")
 LRCLIB = "https://lrclib.net/api"
-VERSION = 2                                  # bump to redo every cached song when the method changes
+VERSION = 3                                  # bump to redo every cached song when the method changes
 
 
 def log(*a):
@@ -292,10 +292,151 @@ def text_score(lrc, shown):
     return hits / min(len(L), 30)
 
 
+# ---------- 3b. music videos: borrow the karaoke version's timing ----------
+NOISE = re.compile(r"[\(\[][^)\]]*(karaoke|instrumental|lyrics?|official|video|audio|hd|4k|remaster\w*|version|with vocals|sing ?along|backing track|in the style of)[^)\]]*[\)\]]", re.I)
+
+
+def song_key(title):
+    t = NOISE.sub("", title or "")
+    t = re.split(r"\s+[|│]\s+", t)[0]
+    t = re.sub(r"\b(karaoke|official music video|official video|lyric video|lyrics)\b", "", t, flags=re.I)
+    return norm(t)
+
+
+def is_video(path):
+    return os.sep + "video" + os.sep in path or "/video/" in path.replace("\\", "/")
+
+
+def karaoke_twin(path):
+    """The karaoke version of this music video, if the player has it (it fetches it in the background)."""
+    want = song_key(title_of(os.path.basename(path)))
+    folder = os.path.join(os.path.dirname(os.path.dirname(path)), "karaoke")
+    best, score = None, 0.0
+    for f in os.listdir(folder) if os.path.isdir(folder) else []:
+        if f.lower().endswith(VIDEO):
+            sc = similar(want, song_key(title_of(f)))
+            if sc > score:
+                best, score = os.path.join(folder, f), sc
+    return best if score >= 0.8 else None
+
+
+def envelope(path, rate=50):
+    """How 'busy' the sound is, 50 times a second (drum hits and notes starting): for lining two recordings up."""
+    raw = subprocess.run([FFMPEG, "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    import array
+    a = array.array("h")
+    a.frombytes(raw[: len(raw) // 2 * 2])
+    n = 8000 // rate
+    env, prev = [], 0.0
+    for i in range(0, len(a) - n, n):
+        seg = a[i:i + n]
+        e = sum(abs(seg[k] - seg[k - 1]) for k in range(1, n, 2)) / n       # bright, quick sounds
+        v = (e + 1.0) ** 0.5
+        env.append(max(0.0, v - prev))
+        prev = v
+    m = sum(env) / max(1, len(env))
+    sd = (sum((x - m) ** 2 for x in env) / max(1, len(env))) ** 0.5 or 1.0
+    return [(x - m) / sd for x in env]
+
+
+def best_lag(a, b, lags, step=1, start=0, stop=None):
+    """The shift (in samples) that makes b line up with a: b[i + lag] ~ a[i]."""
+    stop = len(a) if stop is None else min(stop, len(a))
+    best, top, tot, cnt = 0, -1e18, 0.0, 0
+    for lag in lags:
+        s_ = 0.0
+        for i in range(start, stop, step):
+            j = i + lag
+            if 0 <= j < len(b):
+                s_ += a[i] * b[j]
+        tot += s_
+        cnt += 1
+        if s_ > top:
+            best, top = lag, s_
+    mean = tot / max(1, cnt)
+    return best, top, mean
+
+
+def video_from_karaoke(path):
+    """Music video words = the karaoke version's lined-up words, moved to where the music video plays the same music.
+    The two recordings are matched by their sound (beats and notes), in pieces along the song, so a longer intro or a
+    slightly different speed is handled."""
+    twin = karaoke_twin(path)
+    if not twin:
+        return None
+    k = cached(os.path.basename(twin))
+    if k is None:
+        k = words_for_file(twin)
+        k["file"] = os.path.basename(twin)
+        with open(cache_path(os.path.basename(twin)), "w", encoding="utf-8") as f:
+            json.dump(k, f)
+    if not k.get("lines") or k.get("source") != "timed":
+        return None
+    t0 = time.time()
+    ea, eb = envelope(twin), envelope(path)
+    # rough first (10 a second, up to a minute either way), then exact (50 a second)
+    A = [sum(ea[i:i + 5]) for i in range(0, len(ea) - 5, 5)]
+    Bv = [sum(eb[i:i + 5]) for i in range(0, len(eb) - 5, 5)]
+    lag10, top, mean = best_lag(A, Bv, range(-600, 601), stop=min(len(A), 1800))
+    if top <= mean * 1.5 + 1:
+        log(f"{os.path.basename(path)}: couldn't match it to the karaoke version")
+        return None
+    glob_lag = lag10 * 5
+    pts = []                                                  # (karaoke time, shift) along the song
+    for c in range(750, len(ea) - 750, 1500):                 # every 30 s, a 30 s piece
+        lag, tp, mn = best_lag(ea, eb, range(glob_lag - 100, glob_lag + 101), start=c - 750, stop=c + 750)
+        if tp > 4 * abs(mn) + 30:
+            pts.append((c / 50.0, lag / 50.0))
+    if not pts:
+        pts = [(0.0, glob_lag / 50.0)]
+    pts.sort()
+    if len(pts) >= 3:                                         # throw out pieces that disagree with their neighbors
+        good = [pts[0]] + [p for i, p in enumerate(pts[1:-1], 1)
+                           if abs(p[1] - sorted([pts[i - 1][1], p[1], pts[i + 1][1]])[1]) < 0.4] + [pts[-1]]
+        pts = good or pts
+
+    fit = None
+    if len(pts) >= 2:                                         # a steady speed difference: a straight line fits
+        n = len(pts)
+        mt, ms = sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n
+        var = sum((p[0] - mt) ** 2 for p in pts)
+        if var > 0:
+            b = sum((p[0] - mt) * (p[1] - ms) for p in pts) / var
+            a = ms - b * mt
+            if max(abs(p[1] - (a + b * p[0])) for p in pts) < 0.3 and abs(b) < 0.05:
+                fit = (a, b)
+
+    def shift_at(t):
+        if fit:
+            return fit[0] + fit[1] * t
+        if t <= pts[0][0]:
+            return pts[0][1]
+        for (ta, sa), (tb, sb) in zip(pts, pts[1:]):
+            if ta <= t <= tb:
+                return sa + (sb - sa) * (t - ta) / (tb - ta)
+        return pts[-1][1]
+    lines = [[round(t + shift_at(t), 2), x] for t, x in k["lines"]]
+    log(f"{os.path.basename(path)}: words from the karaoke version, shifted {pts[0][1]:+.2f} s ({len(pts)} pieces), {time.time() - t0:.0f} s")
+    return {"v": VERSION, "status": "ready", "source": "timed", "via": "karaoke version", "title": k.get("title"),
+            "artist": k.get("artist"), "shift": pts[0][1], "agree": len(pts), "lines": lines}
+
+
 # ---------- 4. the finished words for one video ----------
 def words_for_file(path):
     base = os.path.basename(path)
     title = title_of(base)
+    if is_video(path):                                        # a music video: no words on screen to read
+        res = video_from_karaoke(path)
+        if res:
+            return res
+        recs, track, artist = candidates(title)               # no karaoke twin: the timed words as they are (tap to fix)
+        if recs:
+            r = recs[0]
+            return {"v": VERSION, "status": "ready", "source": "video", "title": r.get("trackName") or track,
+                    "artist": r.get("artistName") or artist, "shift": 0, "agree": 0,
+                    "lines": [[t, x] for t, x in parse_lrc(r.get("syncedLyrics"))]}
+        return {"v": VERSION, "status": "none", "source": "video", "lines": []}
     shown = scan(path, float(CFG["align_secs"]))
     recs, track, artist = candidates(title)
     best = None
@@ -362,7 +503,8 @@ def remember(path, first=False):
         if first and STATE["files"][base] == "queued":       # songs in PiKaraoke's line go first
             STATE["files"] = {base: "queued", **STATE["files"]}
     if not CFG.get("songs_dir"):
-        CFG["songs_dir"] = os.path.dirname(path)
+        d = os.path.dirname(path)
+        CFG["songs_dir"] = os.path.dirname(d) if os.path.basename(d).lower() in ("karaoke", "video") else d
 
 
 def pk_get(p):
@@ -373,6 +515,9 @@ def pk_get(p):
 def watcher():
     while True:
         try:
+            n = pk_get("/now_playing") or {}
+            if isinstance(n, dict) and n.get("file") and os.path.exists(n["file"]):
+                remember(n["file"], first=True)               # our player says which file is on
             q = pk_get("/get_queue") or []
             for it in (q if isinstance(q, list) else []):
                 f = it.get("file") if isinstance(it, dict) else None
@@ -382,9 +527,10 @@ def watcher():
             pass
         d = CFG.get("songs_dir")
         if d and os.path.isdir(d):
-            for f in sorted(os.listdir(d), key=lambda f: -os.path.getmtime(os.path.join(d, f))):
-                if f.lower().endswith(VIDEO):
-                    remember(os.path.join(d, f))
+            folders = [d] + [os.path.join(d, x) for x in ("karaoke", "video") if os.path.isdir(os.path.join(d, x))]
+            files = [os.path.join(fd, f) for fd in folders for f in os.listdir(fd) if f.lower().endswith(VIDEO)]
+            for f in sorted(files, key=lambda f: -os.path.getmtime(f)):
+                remember(f)
         time.sleep(5)
 
 
@@ -459,6 +605,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(data)))
+        self.send_header("access-control-allow-origin", "*")         # the TV screen asks for music videos' words
         self.end_headers()
         self.wfile.write(data)
 

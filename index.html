@@ -336,7 +336,7 @@
     <button data-sc="trivia"><span class="ico">🧠</span><b>Trivia night</b><i>Join screen up</i></button>
     <button data-sc="karaoke"><span class="ico">🎤</span><b>Karaoke night</b><i>Words follow Spotify</i></button>
     <button data-sc="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>Guests pick the music</i></button>
-    <button data-sc="pikaraoke"><span class="ico">📺</span><b>PiKaraoke night</b><i>Video karaoke + words</i></button>
+    <button data-sc="pikaraoke"><span class="ico">📺</span><b>Karaoke PC night</b><i>Karaoke + music videos</i></button>
     <button data-sc="closing"><span class="ico">🌙</span><b>Closing time</b><i>Music off, dim, scores</i></button>
   </div>
 </div>
@@ -603,7 +603,7 @@
     <button data-m="off"><span class="ico">🔇</span><b>Off</b><i>Nothing starts by itself</i></button>
     <button data-m="jukebox"><span class="ico">🎵</span><b>Spotify Jukebox</b><i>Guests' songs just play</i></button>
     <button data-m="karaoke"><span class="ico">🎤</span><b>Spotify Karaoke</b><i>Words on the ticker</i></button>
-    <button data-m="pikaraoke"><span class="ico">📺</span><b>PiKaraoke</b><i>Video karaoke on the TV</i></button>
+    <button data-m="pikaraoke"><span class="ico">📺</span><b>Karaoke PC</b><i>Karaoke or music videos</i></button>
   </div>
   <p class="hint" id="spModeNote" style="margin:0 0 12px"></p>
   <div class="seg" id="jukeOn" hidden style="margin:0 0 12px"><span class="segLabel">Jukebox plays on</span><button data-on="tv">📺 TV</button><button data-on="pc">💻 Karaoke PC</button></div>
@@ -617,12 +617,13 @@
     <p class="hint" id="pkStat" style="margin:0 0 10px"></p>
     <div id="pkNow" hidden style="background:#ffffff08;border-radius:12px;padding:12px;margin-bottom:10px">
       <div style="font-weight:700" id="pkTitle"></div>
-      <div class="dim" id="pkWho" style="font-size:13px"></div>
+      <div class="dim" id="pkWhoNow" style="font-size:13px"></div>
       <div class="dim" id="pkTime" style="font-size:13px;margin-top:2px"></div>
       <div style="display:flex;gap:8px;margin-top:10px">
         <button class="btn" id="pkPause" style="flex:1">⏯ Pause</button>
         <button class="btn" id="pkSkip" style="flex:1">⏭ Skip</button>
       </div>
+      <div id="pkVer" hidden style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="pkSwitch" style="flex:2"></button><button class="btn ghost" id="pkRestart" style="flex:1">⏮ Start over</button></div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span>🔉</span><input type="range" id="pkVol" min="0" max="100" step="5" style="flex:1"><span>🔊</span><b id="pkVolN" style="min-width:3.2em;text-align:right"></b></div>
     </div>
     <div class="switch" id="pkWordsRow" style="margin:0 0 6px"><span>📝 Words on the ticker <small class="dim">(sing along on the LEDs)</small></span><input type="checkbox" id="pkWords"></div>
@@ -634,14 +635,21 @@
     </div>
     <div class="lbl" style="margin:12px 0 4px">🙋 Up next</div>
     <div id="pkQueue" class="dim" style="font-size:14px"></div>
+    <div id="pkSearch" hidden style="margin-top:14px">
+      <div class="lbl" style="margin:0 0 6px">🔎 Add a song</div>
+      <div class="seg" id="pkKind" style="margin:0 0 8px"><span class="segLabel">Play the</span><button data-k="karaoke">🎤 Karaoke version</button><button data-k="video">🎬 Music video</button></div>
+      <div style="display:flex;gap:8px;margin-bottom:8px"><input id="pkWho" type="text" placeholder="Singer's name" style="flex:1;min-width:0;width:auto"></div>
+      <div style="display:flex;gap:8px"><input id="pkQ" type="text" placeholder="Song or artist" enterkeyhint="search" style="flex:1;min-width:0;width:auto"><button class="btn" id="pkGo" style="flex:0 0 auto;width:auto;padding:0 18px">Find</button></div>
+      <div id="pkRes" style="margin-top:8px"></div>
+    </div>
     <button class="btn" id="pkFind" style="width:100%;margin-top:12px;padding:14px">🔎 Find &amp; add songs</button>
     <div id="pkFrameBox" hidden style="margin-top:10px">
       <iframe id="pkFrame" title="PiKaraoke" style="width:100%;height:70vh;border:0;border-radius:12px;background:#fff"></iframe>
     </div>
     <p class="hint" id="pkHttps" hidden>This preview page is secure (https), so the search can't open inside it. Use the link below.</p>
     <a id="pkOpen" class="hint" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px">Open PiKaraoke in a new tab</a>
-    <details style="margin-top:12px"><summary>PiKaraoke settings</summary>
-      <p class="hint">Where is PiKaraoke running? On the second Pi it's usually <b>http://karaoke.local:5555</b>. Keep the TV on PiKaraoke's splash screen so the ticker can follow the song.</p>
+    <details style="margin-top:12px"><summary>Karaoke PC settings</summary>
+      <p class="hint">The karaoke PC's address, usually <b>http://karaoke.local:5555</b> or its number, like <b>http://192.168.4.90:5555</b>.</p>
       <input id="pkUrl" type="text" inputmode="url" autocapitalize="off" autocorrect="off" style="width:100%">
       <button class="btn" id="pkSave" style="width:100%;margin-top:8px">Save address</button>
     </details>
@@ -699,7 +707,7 @@
       </ol>
       <div style="display:flex;gap:8px"><input id="spId" placeholder="Client ID" style="flex:1;min-width:0" autocomplete="off"><button class="btn" id="spConnect" style="width:auto;padding:0 16px">Connect</button></div>
       <div class="lbl" style="margin:10px 0 4px">Karaoke PC's name in Spotify <small class="dim">(for the jukebox on the PC; usually karaoke)</small></div>
-      <div style="display:flex;gap:8px"><input id="spDevName" type="text" placeholder="karaoke" autocapitalize="off" autocorrect="off" style="flex:1;min-width:0;width:auto"><button class="btn" id="spDevSave">Save</button></div>
+      <div style="display:flex;gap:8px"><input id="spDevName" type="text" placeholder="karaoke" autocapitalize="off" autocorrect="off" style="flex:1;min-width:0;width:auto"><button class="btn" id="spDevSave" style="flex:0 0 auto;width:auto;padding:0 18px">Save</button></div>
       <p class="hint" id="spErr" style="color:#ff6b6b"></p>
       <button class="btn ghost" id="spOff" hidden style="margin-top:6px">Disconnect Spotify</button>
     </details>
@@ -3957,13 +3965,15 @@ $("#panelCheckBtn").onclick = async () => {
     return j;
   };
   const mmssP = x => x == null ? "–" : `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
+  let pkKind = "karaoke";
+  try { pkKind = localStorage.getItem("pk_kind") || "karaoke"; } catch (e) {}
   const pkPaint = () => {
     const pk = kv.pikaraoke || {};
-    $("#pkStat").textContent = !pk.up ? `⚠️ Can't reach PiKaraoke at ${pk.url || "?"}${pk.err ? " (" + pk.err + ")" : ""}. Is the second Pi on and PiKaraoke running?` : "✅ Connected to PiKaraoke";
+    $("#pkStat").textContent = !pk.up ? `⚠️ Can't reach the karaoke PC at ${pk.url || "?"}. Is it on and the player running?` : (pk.app === "barkaoke" ? "✅ Connected to the karaoke PC" : "✅ Connected to PiKaraoke");
     const n = pk.now;
     $("#pkNow").hidden = !n;
     if (n) {
-      $("#pkTitle").textContent = n.title; $("#pkWho").textContent = n.user ? "🎤 " + n.user : "";
+      $("#pkTitle").textContent = n.title; $("#pkWhoNow").textContent = (n.kind === "video" ? "🎬 Music video" : "🎤 Karaoke") + (n.user ? " · " + n.user : "");
       $("#pkTime").textContent = `${n.paused ? "⏸ Paused" : "▶️ Playing"} · ${mmssP(n.pos)} / ${mmssP(n.secs)}`;
       $("#pkPause").textContent = n.paused ? "▶️ Resume" : "⏸ Pause";
     }
@@ -3976,21 +3986,70 @@ $("#panelCheckBtn").onclick = async () => {
     if (document.activeElement !== $("#pkVol")) { $("#pkVol").value = pk.volume ?? 80; $("#pkVolN").textContent = (pk.volume ?? 80) + "%"; }
     const driving = !!(kv.on && pk.driving);
     $("#pkNote").textContent = pk.words === false ? "" : (pk.note || (driving ? "Words are on the ticker." : (n ? "Looking for the words…" : "Words start when a song plays.")));
-    $("#pkSync").hidden = !driving || String(pk.source || "").startsWith("pc");   // the PC lines it up: no tapping
+    $("#pkSync").hidden = !driving || ["pc-timed", "pc-screen"].includes(pk.source);   // the PC lined it up: no tapping
     $("#pkTap").hidden = !kv.next_line;
     $("#pkTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
-    const q = pk.queue || [];
+    const q = pk.queue || [], ours = pk.app === "barkaoke";
     const box = $("#pkQueue"); box.textContent = "";
-    if (!q.length) box.textContent = "Nothing in line.";
-    q.forEach((it, i) => { const d = document.createElement("div"); d.textContent = `${i + 1}. ${it.title}${it.user ? " · " + it.user : ""}`; box.appendChild(d); });
+    if (!q.length) box.textContent = pk.next_up ? `Up next: ${pk.next_up.user} · ${pk.next_up.title}` : "Nothing in line.";
+    q.forEach((it, i) => {
+      const d = document.createElement("div");
+      d.style.cssText = "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #ffffff10";
+      const t = document.createElement("span"); t.style.flex = "1";
+      t.textContent = `${i + 1}. ${it.user ? it.user + " · " : ""}${it.title}${it.kind === "video" ? " 🎬" : ""}${it.status === "getting" ? ` (getting it ${it.progress ? it.progress + "%" : "ready"})` : it.status === "failed" ? " (couldn't get it)" : ""}`;
+      d.appendChild(t);
+      if (ours && it.id) d.insertAdjacentHTML("beforeend", (i ? `<button class="btn ghost" data-up="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">⬆</button>` : "") + `<button class="btn ghost" data-rm="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">✕</button>`);
+      box.appendChild(d); });
+    $("#pkSearch").hidden = !ours;
+    $("#pkFind").hidden = ours || $("#pkFind").hidden; $("#pkOpen").hidden = ours;
+    $("#pkVer").hidden = !(ours && n);
+    if (ours && n) {
+      const other = n.kind === "video" ? "🎤 Switch to karaoke" : "🎬 Switch to music video";
+      $("#pkSwitch").textContent = n.switching ? "Getting the other version…" : n.alt_ready ? other : other + " (getting it)";
+      $("#pkSwitch").disabled = !!n.switching;
+      $("#pkWho").placeholder = "Singer's name";
+    }
+    document.querySelectorAll("#pkKind button").forEach(b => b.classList.toggle("on", b.dataset.k === pkKind));
     if (document.activeElement !== $("#pkUrl")) $("#pkUrl").value = pk.url || "";
     const url = (pk.url || "").replace(/\/+$/, "");
     $("#pkOpen").href = url + "/";
     const secure = location.protocol === "https:";
-    $("#pkHttps").hidden = !secure; $("#pkFind").hidden = secure;
+    $("#pkHttps").hidden = !secure || pk.app === "barkaoke"; $("#pkFind").hidden = secure || pk.app === "barkaoke";
   };
   const pkDo = async (body, msg) => { try { kv = await kcall(body); kpaint(); if (msg) toast(msg); } catch (e) {} };
   $("#pkPause").onclick = () => pkDo({action: "pk_pause"});
+  $("#pkSwitch").onclick = () => pkDo({action: "pk_switch"}, "Switching… same spot in the song");
+  $("#pkRestart").onclick = () => pkDo({action: "pk_restart"}, "⏮ Starting over");
+  $("#pkQueue").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.rm) pkDo({action: "pk_remove", id: b.dataset.rm}, "✕ Taken out of line");
+    else if (b.dataset.up) pkDo({action: "pk_up", id: b.dataset.up}, "⬆ Moved up"); };
+  $("#pkKind").onclick = e => { const b = e.target.closest("button"); if (!b) return; pkKind = b.dataset.k;
+    try { localStorage.setItem("pk_kind", pkKind); } catch (x) {} kpaint(); if ($("#pkQ").value.trim()) pkFind(); };
+  try { $("#pkWho").value = localStorage.getItem("pk_who") || ""; } catch (e) {}
+  let pkResults = [];
+  const pkFind = async () => {
+    const q = $("#pkQ").value.trim(); if (!q) return;
+    $("#pkRes").innerHTML = '<p class="hint">Looking…</p>';
+    try {
+      const r = await (await fetch("/api/songs?kind=" + pkKind + "&q=" + encodeURIComponent(q))).json();
+      if (r.error) { $("#pkRes").innerHTML = `<p class="hint">${esc(r.error)}</p>`; return; }
+      pkResults = r.results || [];
+      $("#pkRes").innerHTML = pkResults.map((x, i) => `<button class="btn ghost" data-i="${i}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin:4px 0;padding:6px">
+        ${x.art ? `<img src="${esc(x.art)}" alt="" style="width:72px;height:40px;object-fit:cover;border-radius:6px">` : ""}
+        <span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.title || x.track)}</b>
+        <small class="dim">${x.ready ? "✅ On the PC" : "⏬ Gets it first (about a minute)"}${x.artist ? " · " + esc(x.artist) : ""}${x.dur ? " · " + esc(x.dur) : ""}</small></span></button>`).join("") || '<p class="hint">Nothing found.</p>';
+    } catch (e) { $("#pkRes").innerHTML = '<p class="hint">Couldn\'t search the karaoke PC.</p>'; }
+  };
+  $("#pkGo").onclick = pkFind;
+  $("#pkQ").onkeydown = e => { if (e.key === "Enter") pkFind(); };
+  $("#pkRes").onclick = async e => { const b = e.target.closest("button[data-i]"); if (!b) return;
+    const x = pkResults[+b.dataset.i], who = $("#pkWho").value.trim() || "House";
+    try { localStorage.setItem("pk_who", $("#pkWho").value.trim()); } catch (er) {}
+    const r = await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify(Object.assign({who}, x))}).then(r => r.json()).catch(() => ({error: "Couldn't reach the ticker"}));
+    if (r.error) { toast(r.error); return; }
+    toast(x.ready ? `🎤 ${who} is in line` : `⏬ Getting it ready for ${who}`); $("#pkRes").innerHTML = ""; $("#pkQ").value = "";
+    kv = await kcall().catch(() => kv); kpaint(); };
   $("#pkSkip").onclick = () => pkDo({action: "pk_skip"}, "⏭ Skipped");
   $("#pkVol").oninput = e => { $("#pkVolN").textContent = e.target.value + "%"; };
   $("#pkVol").onchange = e => pkDo({action: "pk_vol", level: +e.target.value});
@@ -4033,7 +4092,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spModeNote").textContent = {off: "Off: nothing plays by itself.",
       jukebox: "Spotify Jukebox: guests add songs at ticker.local/play and they just play. No words.",
       karaoke: "Spotify Karaoke: songs play from Spotify and the words scroll on the ticker.",
-      pikaraoke: "PiKaraoke: the karaoke PC plays karaoke videos on the TV. Spotify stays quiet."}[shown] || "";
+      pikaraoke: "Karaoke PC: plays karaoke versions or music videos, on the TV or just the speakers. Spotify stays quiet."}[shown] || "";
     if (shown === "karaoke" && kv.engine && kv.engine.live) $("#spModeNote").textContent += " Words timed by the karaoke PC (it hears the TV).";
     if (PKON) pkPaint();
     $("#jukeOn").hidden = shown !== "jukebox";

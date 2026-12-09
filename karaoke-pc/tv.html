@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bar Karaoke</title>
+<style>
+  :root { --bg:#07080d; --ink:#f4f6fb; --dim:#9aa3b8; --pink:#ff46c8; --cyan:#3fd8ff; --glass:rgba(10,12,20,.62); --line:rgba(255,255,255,.08); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; background:var(--bg); color:var(--ink); overflow:hidden; cursor:none;
+    font-family:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,sans-serif; }
+  video { position:fixed; inset:0; width:100vw; height:100vh; object-fit:contain; background:#000; }
+  .screen { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+    background: radial-gradient(1200px 700px at 15% 10%, rgba(255,70,200,.22), transparent 60%),
+                radial-gradient(1000px 700px at 90% 90%, rgba(63,216,255,.18), transparent 60%), var(--bg); transition:opacity .5s; }
+  .hidden { opacity:0; pointer-events:none; }
+  .kicker { font-size:2.2vw; letter-spacing:.35em; text-transform:uppercase; color:var(--dim); font-weight:600; }
+  .big { font-size:9vw; font-weight:800; line-height:1; letter-spacing:-.02em; margin:1.5vw 0;
+    background:linear-gradient(90deg, var(--pink), var(--cyan)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .song { font-size:3.4vw; font-weight:600; max-width:80vw; }
+  .hint { margin-top:3vw; font-size:2vw; color:var(--dim); }
+  .hint b { color:var(--ink); }
+  .ring { margin-top:3vw; width:7vw; height:7vw; border-radius:50%; display:grid; place-items:center; font-size:2.6vw; font-weight:700;
+    background:conic-gradient(var(--pink) calc(var(--p) * 1%), rgba(255,255,255,.08) 0); }
+  .ring::before { content:""; position:absolute; width:5.8vw; height:5.8vw; border-radius:50%; background:var(--bg); }
+  .ring span { position:relative; }
+  /* while a song plays */
+  .now { position:fixed; left:2.5vw; bottom:2.5vw; display:flex; align-items:center; gap:1.2vw; padding:1vw 1.6vw 1vw 1vw;
+    background:var(--glass); backdrop-filter:blur(14px); border:1px solid var(--line); border-radius:1.4vw; max-width:55vw; transition:opacity .6s; }
+  .pill { font-size:1vw; font-weight:800; letter-spacing:.2em; padding:.5vw .8vw; border-radius:.7vw; background:var(--pink); color:#120010; white-space:nowrap; }
+  .pill.video { background:var(--cyan); color:#00131a; }
+  .who { font-size:2vw; font-weight:800; white-space:nowrap; }
+  .what { font-size:1.3vw; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .next { position:fixed; right:2.5vw; top:2.5vw; width:24vw; padding:1.2vw 1.4vw; background:var(--glass); backdrop-filter:blur(14px);
+    border:1px solid var(--line); border-radius:1.4vw; transition:opacity .6s; }
+  .next h3 { font-size:.95vw; letter-spacing:.3em; color:var(--dim); font-weight:700; margin-bottom:.6vw; }
+  .row { display:flex; gap:.8vw; align-items:baseline; padding:.45vw 0; border-top:1px solid var(--line); }
+  .row:first-of-type { border-top:0; }
+  .row .n { color:var(--pink); font-weight:800; font-size:1.2vw; width:1.4vw; }
+  .row .nm { font-weight:700; font-size:1.3vw; white-space:nowrap; }
+  .row .sg { color:var(--dim); font-size:1.05vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .st { margin-left:auto; color:var(--cyan); font-size:.9vw; white-space:nowrap; }
+  .list { margin-top:3vw; width:52vw; text-align:left; }
+  .list .row .nm { font-size:1.9vw; } .list .row .sg { font-size:1.5vw; } .list .row .n { font-size:1.8vw; width:2.4vw; } .list .row .st { font-size:1.2vw; }
+  .faded { opacity:0; }
+  /* music videos: the words, sung line bright, next line dim */
+  .words { position:fixed; left:50%; bottom:7vw; transform:translateX(-50%); width:80vw; text-align:center; transition:opacity .4s;
+    text-shadow:0 .25vw 1.2vw rgba(0,0,0,.9), 0 0 .3vw #000; }
+  .w1 { font-size:3.6vw; font-weight:800; color:#fff; min-height:4.4vw; }
+  .w2 { font-size:2.4vw; font-weight:600; color:rgba(255,255,255,.62); margin-top:.6vw; min-height:3vw; }
+  .words.hidden { opacity:0; }
+</style>
+</head>
+<body>
+<video id="v" playsinline></video>
+
+<div class="screen" id="idle">
+  <div class="kicker">Karaoke night</div>
+  <div class="big">Grab the mic</div>
+  <div class="hint">Pick your song at <b>ticker.local/play</b></div>
+  <div class="list" id="idleList"></div>
+</div>
+
+<div class="screen hidden" id="intro">
+  <div class="kicker">Up next</div>
+  <div class="big" id="inWho"></div>
+  <div class="song" id="inSong"></div>
+  <div class="ring" id="inRing" style="--p:100"><span id="inLeft"></span></div>
+</div>
+
+<div class="words hidden" id="words"><div class="w1" id="w1"></div><div class="w2" id="w2"></div></div>
+<div class="now faded" id="now"><span class="pill" id="nowKind">KARAOKE</span>
+  <div style="min-width:0"><div class="who" id="nowWho"></div><div class="what" id="nowSong"></div></div></div>
+<div class="next faded" id="next"><h3>UP NEXT</h3><div id="nextList"></div></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const v = $("#v");
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let cur = null, src = "", seekSeq = -1, cmdDone = null, ended = false, err = null, seeked = false, shownAt = 0;
+
+function rows(list, n) {
+  return list.slice(0, n).map((e, i) => `<div class="row"><span class="n">${i + 1}</span><span class="nm">${esc(e.who)}</span>
+    <span class="sg">${esc(e.song || e.title)}</span><span class="st">${e.status === "getting" ? (e.progress ? e.progress + "%" : "getting ready") : e.status === "failed" ? "couldn't get it" : ""}</span></div>`).join("");
+}
+
+function show(st) {
+  const phase = st.phase;
+  $("#idle").classList.toggle("hidden", phase !== "idle");
+  $("#intro").classList.toggle("hidden", phase !== "intro");
+  $("#idleList").innerHTML = st.next.length ? rows(st.next, 6) : "";
+  if (phase === "intro" && st.now) {
+    $("#inWho").textContent = st.now.who;
+    $("#inSong").textContent = st.now.song || st.now.title;
+    const left = Math.ceil(st.intro_left || 0);
+    $("#inLeft").textContent = left;
+    $("#inRing").style.setProperty("--p", Math.round(100 * (st.intro_left || 0) / (st.intro_total || 8)));
+  }
+  const playing = phase === "play" && st.now;
+  if (playing) {
+    $("#nowWho").textContent = st.now.who;
+    $("#nowSong").textContent = st.now.song || st.now.title;
+    $("#nowKind").textContent = st.now.kind === "video" ? "MUSIC VIDEO" : "KARAOKE";
+    $("#nowKind").classList.toggle("video", st.now.kind === "video");
+    $("#nextList").innerHTML = st.next.length ? rows(st.next, 3) : '<div class="row"><span class="sg">Nobody yet. Request at ticker.local/play</span></div>';
+  }
+  // the name card shows for the first 12 s of a song and the last 20 s; the up-next card stays up while there's a line
+  const t = v.currentTime || 0, d = v.duration || 0;
+  const nameUp = playing && (t < 12 || (d && d - t < 20) || v.paused);
+  $("#now").classList.toggle("faded", !nameUp);
+  $("#next").classList.toggle("faded", !(playing && (st.next.length || nameUp)));
+}
+
+function play(st) {
+  if (st.phase !== "play" || !st.now) {
+    if (!v.paused || v.src) { v.pause(); v.removeAttribute("src"); v.load(); }
+    cur = null; src = "";
+    return;
+  }
+  v.volume = Math.max(0, Math.min(1, st.volume));
+  if (st.src !== src || !cur || cur !== st.now.id) {           // a new song (or the other version of this one)
+    cur = st.now.id; src = st.src; ended = false; err = null;
+    const at = st.seek || 0;
+    v.src = st.src;
+    v.onloadedmetadata = () => { if (at > 0) v.currentTime = Math.min(at, (v.duration || at) - 1); seeked = true; v.play().catch(e => err = String(e)); };
+    seekSeq = st.seq;
+    return;
+  }
+  if (st.seek !== null && st.seek !== undefined && st.seq !== seekSeq) {   // jump (restart, or a version switch)
+    seekSeq = st.seq;
+    if (Math.abs((v.currentTime || 0) - st.seek) > 1.5) v.currentTime = st.seek;
+    seeked = true;                                            // tell the PC it's done (it stops asking)
+  }
+  if (st.cmd && st.cmd.n !== cmdDone) {                    // pause / play from the ticker app
+    cmdDone = st.cmd.n;
+    if (v.paused) v.play().catch(() => {}); else v.pause();
+  }
+}
+
+// music videos have no words on them: get the PC's lined-up words and show them over the video
+let W = {key: null, lines: [], tries: 0};
+async function wordsFor(st) {
+  const key = st.now && st.now.kind === "video" ? st.now.title : null;
+  if (key !== W.key) { W = {key, lines: [], tries: 0, next: 0}; }
+  if (!key || W.lines.length || Date.now() < W.next || W.tries > 60) return;
+  W.tries++; W.next = Date.now() + 4000;
+  try {
+    const r = await (await fetch(`http://${location.hostname}:5556/words?title=` + encodeURIComponent(key))).json();
+    if (r.status === "ready" && r.lines && r.lines.length) W.lines = r.lines;
+  } catch (e) {}
+}
+function drawWords() {
+  const on = W.key && W.lines.length && !v.paused;
+  $("#words").classList.toggle("hidden", !on);
+  if (!on) return;
+  const t = v.currentTime + 0.15;
+  let i = -1;
+  for (let k = 0; k < W.lines.length; k++) { if (W.lines[k][0] <= t) i = k; else break; }
+  const cur = i >= 0 ? W.lines[i][1] : "", nxt = W.lines[i + 1] ? W.lines[i + 1][1] : "";
+  if ($("#w1").textContent !== cur) $("#w1").textContent = cur;
+  if ($("#w2").textContent !== nxt) $("#w2").textContent = nxt;
+}
+setInterval(drawWords, 100);
+
+v.onended = () => { ended = true; };
+v.onerror = () => { err = (v.error && v.error.message) || "can't play this file"; };
+
+async function tick() {
+  const body = {id: cur, pos: v.currentTime || 0, paused: v.paused, dur: v.duration || 0,
+                ended, error: err, seeked, cmd_done: cmdDone};
+  try {
+    const st = await (await fetch("/api/player", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)})).json();
+    if (ended || err) { ended = false; err = null; cur = null; src = ""; }
+    seeked = false;
+    play(st); show(st); wordsFor(st);
+  } catch (e) {}
+}
+setInterval(tick, 500); tick();
+</script>
+</body>
+</html>

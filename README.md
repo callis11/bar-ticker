@@ -155,3 +155,11 @@ The karaoke PC (see `karaoke-pc/GUIDE.md`) runs two helpers, installed by itself
 - **Word finder** (port 5556): reads the lyric lines off each PiKaraoke video and lines the timed words up to it.
 - **Spotify words engine** (port 5557, `python ticker.py --engine`): hears the TV through the U-Phono, follows what the ticker says Spotify is playing, and keeps the words in time.
 The ticker only shows the PC's words. If the PC doesn't answer (or can't hear the TV while the ticker can), the ticker does the words itself, and switches back when the PC returns. The PC's address comes from the PiKaraoke setting (same machine).
+
+## Bar Karaoke (our own player on the karaoke PC)
+
+`karaoke-pc/barkaoke.py` + `karaoke-pc/tv.html` replace PiKaraoke. Picking **Karaoke PC** in the Music tab:
+- search YouTube for a song's **karaoke version** or its **music video** (yt-dlp; real karaoke channels / official videos ranked first, songs already on the PC first of all), from the Music tab or the guests' page;
+- the line (✕ / ⬆), skip, pause, start over, volume, and **switch the song that's on between karaoke and music video at the same spot** (the other version is fetched in the background);
+- the TV shows only the video, who's singing and who's up next (and the words over music videos).
+Music videos take their word timing from the karaoke version (the two recordings are matched by their sound). The player speaks PiKaraoke's API, so the ticker and word finder work with either.

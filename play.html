@@ -98,6 +98,8 @@
   .pg .tm button:disabled { cursor:default; }
   .crown { font-size:54px; text-align:center; }
   a.change { color:var(--dim); font-size:14px; }
+  .kchip { flex:1; padding:10px 6px; border-radius:12px; border:2px solid #ffffff22; background:#ffffff0a; color:inherit; font:inherit; font-weight:700; font-size:15px; }
+  .kchip.on { border-color:var(--gold); background:#ffc40022; }
 </style>
 </head>
 <body>
@@ -129,6 +131,7 @@
     <div class="card" id="sgNow" style="margin-bottom:12px"></div>
     <div class="card">
       <div class="cat" id="sgPickCat">Pick your song</div>
+      <div id="sgKind" hidden style="display:flex;gap:8px;margin-top:8px"><button class="kchip" data-k="karaoke">🎤 Karaoke version</button><button class="kchip" data-k="video">🎬 Music video</button></div>
       <div style="display:flex;gap:8px;margin-top:8px"><input id="sgQ" placeholder="Song or artist" enterkeyhint="search" style="font-size:18px;text-align:left"><button class="go" id="sgFind" style="width:auto;margin:0;padding:0 18px">Find</button></div>
       <div id="sgRes"></div>
       <p class="dim center" id="sgMsg" style="margin:10px 0 0"></p>
@@ -417,6 +420,7 @@ function singPaint() {
   if ((SG.spq || []).length) $("#sgLine").innerHTML += `<p class="dim" style="margin:12px 0 2px;font-size:14px">${line.length ? "Then" : "Coming up"} on Spotify:</p>` +
     SG.spq.map(t => `<div class="row" style="opacity:.75"><span>${esc(t.track)}</span><span>${esc(t.artist.split(",")[0])}</span></div>`).join("");
   if (typeof ideasPaint === "function") ideasPaint();
+  if (typeof kindPaint === "function") kindPaint();
 }
 $("#sgLine").onclick = async e => { const b = e.target.closest("button.vote"); if (!b) return;
   b.classList.toggle("on"); if (navigator.vibrate) navigator.vibrate(15);
@@ -439,17 +443,17 @@ $("#sgChg").onclick = e => { e.preventDefault(); name = ""; $("#sgNm").value = "
 async function singFind() {
   const q = $("#sgQ").value.trim(); if (!q) return;
   $("#sgRes").innerHTML = '<p class="dim">Looking…</p>'; $("#sgMsg").textContent = "";
-  const r = await (await fetch("/api/songs?q=" + encodeURIComponent(q))).json();
+  const r = await (await fetch("/api/songs?kind=" + sgKind + "&q=" + encodeURIComponent(q))).json();
   if (r.error) { $("#sgRes").innerHTML = ""; $("#sgMsg").textContent = r.error; return; }
   $("#sgRes").innerHTML = r.results.map((s, i) => `<button class="song" data-i="${i}">${s.art ? `<img src="${esc(s.art)}" alt="">` : "<img alt=''>"}
-      <span><b>${esc(s.track)}</b><small>${r.pk ? (s.ready ? "✅ Ready to sing" : "⏬ New: about a minute to get it ready") + (s.dur ? " · " + esc(s.dur) : "")
+      <span><b>${esc(s.track)}</b><small>${r.pk ? (s.ready ? "✅ Ready to sing" : "⏬ New: about a minute to get it ready") + (s.dur ? " · " + esc(s.dur) : "") + (s.kind === "video" ? " · 🎬" : "")
         : `${esc(s.artist)} · ${fmt(s.secs)}`}</small></span></button>`).join("") || '<p class="dim">No songs found.</p>';
   $("#sgRes").onclick = async e => {
     const b = e.target.closest(".song"); if (!b) return;
     const s = r.results[+b.dataset.i];
     if (!confirm(`Sing "${s.track}"${s.artist ? " by " + s.artist : ""}?`)) return;
     const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
-      body: JSON.stringify({who: name, uri: s.uri, pk_song: s.pk_song, pk_url: s.pk_url, track: s.track, artist: s.artist})})).json();
+      body: JSON.stringify(Object.assign({who: name}, s))})).json();
     if (a.error) { $("#sgMsg").textContent = a.error; return; }
     $("#sgRes").innerHTML = ""; $("#sgQ").value = "";
     $("#sgMsg").innerHTML = inLineMsg(s);
@@ -461,6 +465,14 @@ function inLineMsg(s) {
     : `<b style="color:var(--ok)">Got it!</b> The karaoke PC is getting your song ready. It joins the line in about a minute.`;
   return `<b style="color:var(--ok)">You're in line!</b> ${SG.music_on === false ? "The music's stopped right now. Your song plays when it's back on." : SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on."}`;
 }
+let sgKind = "karaoke";
+try { sgKind = localStorage.getItem("sg_kind") || "karaoke"; } catch (e) {}
+function kindPaint() {
+  $("#sgKind").hidden = !(SG && SG.pk && SG.app === "barkaoke");
+  document.querySelectorAll("#sgKind .kchip").forEach(b => b.classList.toggle("on", b.dataset.k === sgKind));
+}
+$("#sgKind").onclick = e => { const b = e.target.closest(".kchip"); if (!b) return; sgKind = b.dataset.k;
+  try { localStorage.setItem("sg_kind", sgKind); } catch (x) {} kindPaint(); if ($("#sgQ").value.trim()) singFind(); };
 $("#sgFind").onclick = singFind;
 $("#sgQ").onkeydown = e => { if (e.key === "Enter") singFind(); };
 // ---- Song ideas: lists to pick from (tap Sing and it goes in line) ----
@@ -609,7 +621,7 @@ function ideasPaint() {
     if (!pick) {
       b.textContent = "…";
       try {
-        const r = await (await fetch("/api/songs?q=" + encodeURIComponent(`${s.track} ${s.artist.split(",")[0]}`))).json();
+        const r = await (await fetch("/api/songs?kind=" + sgKind + "&q=" + encodeURIComponent(`${s.track} ${s.artist.split(",")[0]}`))).json();
         pick = (r.results || []).find(x => x.ready && norm(x.track).includes(norm(s.track))) || (r.results || []).find(x => norm(x.track) === norm(s.track)) || (r.results || [])[0];
       } catch (err) {}
       b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing";
@@ -619,7 +631,7 @@ function ideasPaint() {
     ideaBusy = false;
     if (!ok) return;
     const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
-      body: JSON.stringify({who: name, uri: pick.uri, pk_song: pick.pk_song, pk_url: pick.pk_url, track: pick.track, artist: pick.artist})})).json();
+      body: JSON.stringify(Object.assign({who: name}, pick))})).json();
     if (a.error) { alert(a.error); return; }
     if (navigator.vibrate) navigator.vibrate(20);
     $("#sgMsg").innerHTML = inLineMsg(pick);
