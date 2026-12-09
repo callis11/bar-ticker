@@ -17,12 +17,11 @@ One-time, on the PC (Remote Desktop is fine):
 1. Right-click the speaker icon > **Sound settings** > **Sound Control Panel** (Playback tab).
 2. Right-click the **HDMI / Display audio** device and choose **Disable**. Now Windows can never send sound to the TV by accident.
 3. Right-click **Speakers / Headphones** (the 3.5 mm jack) and choose **Set as Default Device**.
-4. Set the Windows volume to about **30%** and leave it. Your amp takes music through a *mic* input, which is much more sensitive than a normal input, so a loud PC sounds harsh. Raise it only if the ticker app's slider at 100% is still too quiet.
+4. Set the Windows volume to about **80 to 100%** and leave it. Use the ticker app's slider for loudness. If it distorts, lower Windows to about 60%.
 5. Plug the 3.5 mm cable from the PC's jack to the amp (through your panel jack and RCA cable).
-**Music into a mic input:** your amp takes the music (TV or PC) through a mic jack, and the real mics go in the other mic jack.
-- If the music still distorts at low volume, buy a **line-to-mic attenuator** (about $8, sometimes called a "20 dB pad" or "line to mic level cable").
-- If the amp's mic jack is a mono 1/4" jack, use a **stereo-to-mono summing adapter** so you don't lose a channel.
-- The TV goes into the amp's own separate input, so no RCA switch is needed. The PC and the real mics share the mic inputs (one input for the PC, one for each mic).
+**How it's wired at the amp:** the wireless mic receiver (two mics, each with its own volume knob) goes into the amp's mic input with its 1/4" cord. The amp's other input is the music input. The TV and the PC both go through a **2-input RCA audio switch**, and the switch output goes into that music input (RCA to 3.5 mm cable). That input is line level, so no attenuator is needed. Mic volume and music volume stay independent.
+- Parts: a 2-in 1-out RCA audio switch (about $10 to $15), two 3.5 mm to RCA cables (TV jack to the switch, PC headphone jack to the switch), and one RCA to 3.5 mm cable (switch to the amp).
+- Flip the switch to the PC for karaoke and to the TV for the game or Spotify.
 
 Then the **volume slider in the ticker app** (Music tab > PiKaraoke) is the only volume control. It sets PiKaraoke's player volume from 0 to 100%. Keep the amp's own knob at a level that is loud enough at about 70%.
 Known limit: this controls PiKaraoke's volume only. Spotify on the TV keeps using the TV's own volume.
