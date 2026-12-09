@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -148,9 +149,11 @@ def search(q, kind):
     found.sort(key=lambda r: -r["score"])                     # stable: YouTube's order breaks ties
     seen = {r["yt"] for r in local}
     res = local + [r for r in found if r["yt"] not in seen and r["score"] > -3][:10]
+    wait = dl_backlog() + dl_avg()
     for r in res:
         r.setdefault("thumb", f"https://i.ytimg.com/vi/{r['yt']}/mqdefault.jpg")
         r["song"] = song_name(r["title"])
+        r["ready_in"] = 0 if r.get("have") else int(round(wait))
     return res
 
 
@@ -193,14 +196,96 @@ def entry_file(e):
     return x["file"] if x else None
 
 
-def public(e):
+def public(e, tl=None):
     if not e:
         return None
     x = have(e["yt"]) or {}
+    r_, w_, s_ = (tl or {}).get(e["id"], (None, None, None))
     return {"id": e["id"], "who": e["who"], "title": e["title"], "song": e["song"], "kind": e["kind"], "yt": e["yt"],
             "status": e["status"], "progress": round(e.get("progress", 0)), "err": e.get("err", ""),
             "dur": x.get("dur") or e.get("dur") or 0, "alt_ready": bool(e.get("alt") and have(e["alt"])),
-            "switching": bool(e.get("switch_to")), "file": x.get("file", "")}
+            "switching": bool(e.get("switch_to")), "file": x.get("file", ""),
+            "ready_in": secs(r_), "words_in": secs(w_), "starts_in": secs(s_)}
+
+
+# ---------------- how long until each song is ready / starts ----------------
+DL_TIMES = []                                                 # seconds the last downloads took
+WF = {"at": 0, "st": {}}                                      # the word finder's /status, refreshed every few seconds
+
+
+def word_finder_loop():
+    while True:
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:5556/status", timeout=3) as r:
+                WF.update(st=json.loads(r.read() or b"{}"), at=time.time())
+        except Exception:
+            WF["st"] = {}
+        time.sleep(4)
+
+
+def dl_avg():
+    t = sorted(DL_TIMES)
+    return t[len(t) // 2] if t else 45.0
+
+
+def dl_backlog():
+    """Seconds until a new download could start (what's getting now, plus what's waiting ahead of it)."""
+    a, wait = DL.active, 0.0
+    if a and not a.get("low"):
+        wait += max(3.0, a.get("eta") or 0, dl_avg() - (time.time() - a.get("t0", time.time())))
+    wait += dl_avg() * sum(1 for j in DL.jobs if j["status"] == "waiting" and not j["low"])
+    return wait
+
+
+def timeline():
+    """{entry id: (ready_in, words_in, starts_in)} in seconds; None where we can't tell. Call with LOCK held."""
+    avg_dl, out = dl_avg(), {}
+    ready_at, t = {}, 0.0
+    a = DL.active
+    if a:
+        t = max(3.0, a.get("eta") or 0, avg_dl - (time.time() - a.get("t0", time.time())))
+        ready_at[a["yt"]] = t
+    for j in sorted([j for j in DL.jobs if j["status"] == "waiting"], key=lambda j: j["low"]):
+        t += avg_dl
+        ready_at.setdefault(j["yt"], t)
+    wf = WF["st"] or {}
+    wavg = float(wf.get("avg") or 90)
+    files, order = wf.get("files") or {}, wf.get("order") or []
+    busy_left = max(5.0, wavg - float(wf.get("busy_for") or 0)) if wf.get("busy") else 0.0
+    intro = float(CFG["intro_secs"])
+    now = STATE["now"]
+    clock = 0.0
+    if now:
+        d = float((have(now["yt"]) or {}).get("dur") or now.get("dur") or 210)
+        if now.get("phase") == "intro":
+            clock = max(0.0, intro - (time.time() - now.get("phase_at", 0))) + d
+        else:
+            clock = max(0.0, d - player_pos())
+    for e in STATE["queue"]:
+        x = have(e["yt"])
+        ready = 0.0 if x else ready_at.get(e["yt"])
+        if e["status"] == "failed":
+            ready = None
+        words = None
+        if x:
+            base = os.path.basename(x["file"])
+            st = files.get(base)
+            if st == "ready":
+                words = 0.0
+            elif st == "working":
+                words = busy_left
+            elif st == "queued":
+                words = busy_left + wavg * (order.index(base) + 1 if base in order else 1)
+        elif ready is not None and wf:
+            words = ready + wavg
+        start = max(clock, ready if ready is not None else clock)
+        out[e["id"]] = (ready, words, start + intro)
+        clock = start + intro + float((x or {}).get("dur") or e.get("dur") or 210)
+    return out
+
+
+def secs(v):
+    return None if v is None else int(round(v))
 
 
 # ---------------- downloads ----------------
@@ -244,7 +329,10 @@ class Downloader:
                 time.sleep(1)
                 continue
             try:
+                j["t0"] = time.time()
                 self.fetch(j)
+                DL_TIMES.append(time.time() - j["t0"])           # how long a song takes to get on this PC
+                del DL_TIMES[:-12]
                 with LOCK:
                     self.jobs.remove(j)
                 self.done_one(j["yt"])
@@ -270,6 +358,9 @@ class Downloader:
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
         for line in p.stdout:
             m = re.search(r"\[download\]\s+([\d.]+)%", line)
+            e_ = re.search(r"ETA\s+(?:(\d+):)?(\d+):(\d+)", line)
+            if e_:
+                j["eta"] = int(e_.group(1) or 0) * 3600 + int(e_.group(2)) * 60 + int(e_.group(3))
             if m:
                 j["progress"] = float(m.group(1))
                 for e in STATE["queue"]:
@@ -401,7 +492,8 @@ def tv_state():
     """What the TV screen should show (it asks twice a second)."""
     with LOCK:
         now = STATE["now"]
-        nxt = [public(e) for e in STATE["queue"][:5]]
+        tl = timeline()
+        nxt = [public(e, tl) for e in STATE["queue"][:5]]
         st = {"seq": STATE["seq"], "volume": STATE["volume"], "next": nxt, "cmd": STATE.get("cmd"),
               "now": None, "phase": "idle"}
         if now:
@@ -433,8 +525,15 @@ def now_playing():
 
 def get_queue():
     with LOCK:
-        return [{"title": e["title"], "user": e["who"], "file": entry_file(e) or "", "id": e["id"], "kind": e["kind"],
-                 "status": e["status"], "progress": round(e.get("progress", 0)), "song": e["song"]} for e in STATE["queue"]]
+        tl = timeline()
+        out = []
+        for e in STATE["queue"]:
+            r_, w_, s_ = tl.get(e["id"], (None, None, None))
+            x = have(e["yt"]) or {}
+            out.append({"title": e["title"], "user": e["who"], "file": entry_file(e) or "", "id": e["id"], "kind": e["kind"],
+                        "status": e["status"], "progress": round(e.get("progress", 0)), "song": e["song"],
+                        "dur": int(x.get("dur") or e.get("dur") or 0), "ready_in": secs(r_), "words_in": secs(w_), "starts_in": secs(s_)})
+        return out
 
 
 def control(what, val=None):
@@ -547,7 +646,8 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, {"results": search(qq, (q.get("kind") or ["karaoke"])[0])})
         if u.path == "/api/state":
             with LOCK:
-                return self.reply(200, {"now": public(STATE["now"]), "queue": [public(e) for e in STATE["queue"]],
+                tl = timeline()
+                return self.reply(200, {"now": public(STATE["now"]), "queue": [public(e, tl) for e in STATE["queue"]],
                                         "volume": STATE["volume"], "pos": round(player_pos(), 1)})
         self.reply(404, {"error": "not here"})
 
@@ -631,6 +731,7 @@ class Server(ThreadingHTTPServer):
 
 def main():
     threading.Thread(target=watchdog, daemon=True).start()
+    threading.Thread(target=word_finder_loop, daemon=True).start()
     srv = Server(("0.0.0.0", int(CFG["port"])), H)
     log(f"Bar Karaoke on port {CFG['port']} (songs: {CFG['songs']}, yt-dlp: {YTDLP})")
     threading.Thread(target=lambda: (time.sleep(2), open_tv()), daemon=True).start()

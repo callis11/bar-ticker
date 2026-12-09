@@ -727,7 +727,7 @@ def worker():
             if todo:
                 job = STATE["paths"].get(todo[0])
                 STATE["files"][todo[0]] = "working" if job else "missing"
-                STATE["busy"] = todo[0]
+                STATE["busy"], STATE["busy_at"] = todo[0], time.time()
         if not job:
             time.sleep(2)
             continue
@@ -785,7 +785,11 @@ class H(BaseHTTPRequestHandler):
             body = lookup(q.get("title", [""])[0])
         elif u.path == "/status":
             with LOCK:
+                secs = sorted(x["secs"] for x in STATE["took"].values() if x.get("secs", 0) > 3)
                 body = {"busy": STATE["busy"], "files": dict(STATE["files"]), "ffmpeg": FFMPEG, "tesseract": TESS,
+                        "avg": secs[len(secs) // 2] if secs else 90,                      # a typical song on this PC
+                        "busy_for": round(time.time() - STATE.get("busy_at", time.time())) if STATE["busy"] else 0,
+                        "order": [b for b, st in STATE["files"].items() if st == "queued"],
                         "songs_dir": CFG.get("songs_dir"), "took": dict(STATE["took"])}
         else:
             self.send_response(404)

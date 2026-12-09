@@ -6092,7 +6092,8 @@ class PiKaraoke:
             mmss = lambda d: "%d:%02d" % (d // 60, d % 60) if d else ""
             return [{"yt": r["yt"], "track": r.get("song") or r["title"], "title": r["title"], "artist": r.get("channel", ""),
                      "art": r.get("thumb", ""), "dur": mmss(int(r.get("dur") or 0)), "secs": int(r.get("dur") or 0),
-                     "ready": bool(r.get("have")), "kind": r.get("kind"), "channel": r.get("channel", "")} for r in j.get("results", [])]
+                     "ready": bool(r.get("have")), "kind": r.get("kind"), "channel": r.get("channel", ""),
+                     "ready_in": r.get("ready_in")} for r in j.get("results", [])]
         out, seen = [], set()
         try:
             page = self.call("/browse?partial=1&q=" + urllib.parse.quote(q), timeout=8).decode("utf-8", "replace")
@@ -6128,11 +6129,19 @@ class PiKaraoke:
                 raise ValueError("Couldn't search the karaoke PC (" + str(e)[:60] + ")")
         return out
 
+    def left(self, v):
+        """A countdown from the PC (seconds when we last asked), counted down to now."""
+        if v is None:
+            return None
+        return max(0, int(round(float(v) - (time.time() - (self.seen_at or time.time())))))
+
     def guest_line(self):
         """Who's up next on PiKaraoke, plus songs still downloading, for the guests' page."""
         if self.app == "barkaoke":                            # our player lists songs still downloading in its line
             return [{"who": str(q.get("user") or ""), "track": str(q.get("song") or q.get("title") or ""), "uri": "",
-                     "getting": q.get("status") == "getting", "kind": q.get("kind")} for q in self.queue if isinstance(q, dict)]
+                     "getting": q.get("status") == "getting", "kind": q.get("kind"),
+                     "ready_in": self.left(q.get("ready_in")), "starts_in": self.left(q.get("starts_in"))}
+                    for q in self.queue if isinstance(q, dict)]
         line = [{"who": str(q.get("user") or ""), "track": str(q.get("title") or os.path.basename(str(q.get("file", "")))), "uri": ""}
                 for q in self.queue if isinstance(q, dict)]
         try:
@@ -6219,7 +6228,9 @@ class PiKaraoke:
                          "alt_ready": bool(n.get("alt_ready")), "switching": bool(n.get("switching"))} if n.get("now_playing") else None),
                 "next_up": ({"title": n.get("up_next"), "user": n.get("next_user")} if n.get("up_next") and not n.get("now_playing") else None),
                 "queue": [{"title": str(q.get("song") or q.get("title") or os.path.basename(str(q.get("file", "")))), "user": str(q.get("user", "")),
-                           "id": q.get("id"), "kind": q.get("kind"), "status": q.get("status") or "ready", "progress": q.get("progress")}
+                           "id": q.get("id"), "kind": q.get("kind"), "status": q.get("status") or "ready", "progress": q.get("progress"),
+                           "dur": q.get("dur"), "ready_in": self.left(q.get("ready_in")), "words_in": self.left(q.get("words_in")),
+                           "starts_in": self.left(q.get("starts_in"))}
                           for q in self.queue if isinstance(q, dict)][:12]}
 
     def act(self, j):

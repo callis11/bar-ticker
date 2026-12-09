@@ -299,6 +299,17 @@
   #spReq .rq span { flex:1; min-width:0; }
   #spReq .rq button { flex:none; width:auto; font:inherit; font-size:14px; font-weight:700; padding:6px 10px; border-radius:9px; border:1px solid var(--line, #2a2f3a); background:#0b0d12; color:#fff; }
   #spReq .rq button.x { color:#ff8a8a; }
+  /* karaoke PC: countdowns and the "what's coming up" timeline */
+  .cdc { display:inline-block; font-size:12px; padding:1px 7px; border-radius:10px; margin:3px 4px 0 0; background:#ffffff12; color:#cfd6e4; white-space:nowrap; }
+  .cdc.go { background:#16c47f26; color:#5ee0a6; } .cdc.soon { background:#ffb02026; color:#ffc95c; } .cdc.wait { background:#ff5a5a22; color:#ff8a8a; }
+  .cdc b { font-variant-numeric:tabular-nums; }
+  .pkScale { position:relative; height:52px; margin:6px 0 10px; border-radius:8px; background:#ffffff08; overflow:hidden; }
+  .pkScale .seg { position:absolute; top:6px; height:22px; border-radius:5px; font-size:11px; line-height:22px; padding:0 5px; overflow:hidden;
+    white-space:nowrap; text-overflow:ellipsis; color:#fff; box-sizing:border-box; border:1px solid #ffffff30; }
+  .pkScale .seg.now { background:linear-gradient(90deg,#ff46c8,#a24bff); }
+  .pkScale .seg.ok { background:#2f6fe0; } .pkScale .seg.dl { background:repeating-linear-gradient(45deg,#8a6a10,#8a6a10 6px,#6b520c 6px,#6b520c 12px); }
+  .pkScale .tick { position:absolute; top:33px; font-size:10px; color:#9aa3b8; transform:translateX(-50%); font-variant-numeric:tabular-nums; }
+  .pkScale .tick::before { content:""; position:absolute; left:50%; top:-3px; width:1px; height:3px; background:#9aa3b8; }
 </style>
 </head>
 <body>
@@ -640,6 +651,7 @@
       <p class="hint">Karaoke videos often have a different intro than the album version. Tap once and it remembers that song.</p>
     </div>
     <div class="lbl" style="margin:12px 0 4px">🙋 Up next</div>
+    <div class="pkScale" id="pkScale" hidden></div>
     <div id="pkQueue" class="dim" style="font-size:14px"></div>
     <div id="pkSearch" hidden style="margin-top:14px">
       <div class="lbl" style="margin:0 0 6px">🔎 Add a song</div>
@@ -1002,7 +1014,10 @@
     if (pkOn) K.on = PK.words;
     return {pikaraoke: {on: pkOn, url: PK.url, up: true, err: "", words: (PK.where || "both") !== "tv", where: PK.where || "both", volume: PK.vol ?? 80, driving: pkOn && PK.words, note: "", offset: PK.offset,
               now: pkOn ? {title: "Journey - Don't Stop Believin' (Karaoke Version)", user: "Sue", pos: (Date.now() / 1000 - PK.t0) % 250, secs: 250, paused: PK.paused} : null,
-              queue: pkOn ? PK.queue : []},
+              app: "barkaoke", queue: pkOn ? (() => { const left = 250 - (Date.now() / 1000 - PK.t0) % 250, dl = Math.max(0, 40 - (Date.now() / 1000 - PK.t0));
+                return PK.queue.map((x, i) => Object.assign({id: "d" + i, kind: i ? "video" : "karaoke", dur: [216, 249][i] || 200,
+                  status: i && dl > 0 ? "getting" : "ready", progress: i && dl > 0 ? Math.round(100 - dl * 2.5) : 0,
+                  ready_in: i ? dl : 0, words_in: i ? dl + 60 : 0, starts_in: left + 8 + (i ? 224 : 0)}, x)); })() : []},
             on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
             line: K.on ? L.cur : "", next_line: K.on ? L.next : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
             spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "karaoke", juke_on: K.juke_on || "tv", pc_name: "karaoke", music_on: K.music !== false, song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"], auto: K.auto, clean: K.clean, error: "", seen: "",
@@ -4005,11 +4020,14 @@ $("#panelCheckBtn").onclick = async () => {
     const q = pk.queue || [], ours = pk.app === "barkaoke";
     const box = $("#pkQueue"); box.textContent = "";
     if (!q.length) box.textContent = pk.next_up ? `Up next: ${pk.next_up.user} · ${pk.next_up.title}` : "Nothing in line.";
+    pkTL = {got: Date.now(), now: n && !n.paused && n.secs ? Math.max(0, n.secs - (n.pos || 0)) : n && n.secs ? Math.max(0, n.secs - (n.pos || 0)) : 0,
+            paused: !!(n && n.paused), q: ours ? q : []};
     q.forEach((it, i) => {
       const d = document.createElement("div");
       d.style.cssText = "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #ffffff10";
       const t = document.createElement("span"); t.style.flex = "1";
-      t.textContent = `${i + 1}. ${it.user ? it.user + " · " : ""}${it.title}${it.kind === "video" ? " 🎬" : ""}${it.status === "getting" ? ` (getting it ${it.progress ? it.progress + "%" : "ready"})` : it.status === "failed" ? " (couldn't get it)" : ""}`;
+      t.textContent = `${i + 1}. ${it.user ? it.user + " · " : ""}${it.title}${it.kind === "video" ? " 🎬" : ""}${it.status === "getting" && !ours ? ` (getting it ${it.progress ? it.progress + "%" : "ready"})` : it.status === "failed" ? " (couldn't get it)" : ""}`;
+      if (ours && it.status !== "failed") t.insertAdjacentHTML("beforeend", `<br><span data-cd="${i}"></span>`);
       d.appendChild(t);
       if (ours && it.id) d.insertAdjacentHTML("beforeend", (i ? `<button class="btn ghost" data-up="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">⬆</button>` : "") + `<button class="btn ghost" data-rm="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">✕</button>`);
       box.appendChild(d); });
@@ -4028,7 +4046,39 @@ $("#panelCheckBtn").onclick = async () => {
     $("#pkOpen").href = url + "/";
     const secure = location.protocol === "https:";
     $("#pkHttps").hidden = !secure || pk.app === "barkaoke"; $("#pkFind").hidden = secure || pk.app === "barkaoke";
+    pkTick();
   };
+  // countdowns: the PC's estimates, counted down every second here
+  let pkTL = {got: 0, now: 0, q: []};
+  const cdFmt = s => s >= 600 ? `~${Math.round(s / 60)} min` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  const pkTick = () => {
+    const gone = (Date.now() - pkTL.got) / 1000, left = v => v == null ? null : Math.max(0, v - gone);
+    pkTL.q.forEach((it, i) => {
+      const el = document.querySelector(`#pkQueue [data-cd="${i}"]`); if (!el) return;
+      const r = left(it.ready_in), w = left(it.words_in), st = left(it.starts_in);
+      const chips = [];
+      if (r == null) chips.push(`<span class="cdc wait">⏬ getting it ready</span>`);
+      else if (r > 0) chips.push(`<span class="cdc ${r > 30 ? "wait" : "soon"}">⏬ ready in <b>${cdFmt(r)}</b>${it.progress ? ` · ${it.progress}%` : ""}</span>`);
+      else chips.push(`<span class="cdc go">✅ ready</span>`);
+      if (w != null) chips.push(w > 0 ? `<span class="cdc ${w > 60 ? "wait" : "soon"}">📝 words in <b>${cdFmt(w)}</b></span>` : `<span class="cdc go">📝 words ready</span>`);
+      if (st != null) chips.push(`<span class="cdc">🎤 starts in <b>${cdFmt(st)}</b></span>`);
+      el.innerHTML = chips.join("");
+    });
+    // the timeline: what's playing now, then each song in line, on a scale of minutes
+    const sc = $("#pkScale"), q = pkTL.q.filter(it => it.starts_in != null);
+    sc.hidden = !q.length && !pkTL.now;
+    if (sc.hidden) return;
+    const nowLeft = pkTL.paused ? pkTL.now : Math.max(0, pkTL.now - gone);
+    const blocks = [{a: 0, b: nowLeft, cls: "now", t: "Now"}].concat(q.map(it => {
+      const a = left(it.starts_in), d = it.dur || 210, r = left(it.ready_in);
+      return {a, b: a + d, cls: r == null || r > 0 ? "dl" : "ok", t: (it.user || "").split(" ")[0] || it.title}; }));
+    const total = Math.max(120, ...blocks.map(x => x.b)), pct = v => (v / total * 100).toFixed(2) + "%";
+    const step = [60, 120, 300, 600, 900, 1800].find(s => total / s <= 6) || 3600;
+    let h = blocks.filter(x => x.b > x.a).map(x => `<div class="seg ${x.cls}" style="left:${pct(x.a)};width:calc(${pct(x.b - x.a)} - 2px)">${esc(x.t)}</div>`).join("");
+    for (let s = 0; s <= total; s += step) h += `<div class="tick" style="left:${pct(s)}${s ? "" : ";transform:none"}">${s ? (s / 60) + "m" : "now"}</div>`;
+    sc.innerHTML = h;
+  };
+  setInterval(() => { if (!$("#pkScale").closest("[hidden]")) pkTick(); }, 1000);
   const pkDo = async (body, msg) => { try { kv = await kcall(body); kpaint(); if (msg) toast(msg); } catch (e) {} };
   $("#pkPause").onclick = () => pkDo({action: "pk_pause"});
   $("#pkSwitch").onclick = () => pkDo({action: "pk_switch"}, "Switching… same spot in the song");
@@ -4050,7 +4100,7 @@ $("#panelCheckBtn").onclick = async () => {
       $("#pkRes").innerHTML = pkResults.map((x, i) => `<button class="btn ghost" data-i="${i}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin:4px 0;padding:6px">
         ${x.art ? `<img src="${esc(x.art)}" alt="" style="width:72px;height:40px;object-fit:cover;border-radius:6px">` : ""}
         <span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.title || x.track)}</b>
-        <small class="dim">${x.ready ? "✅ On the PC" : "⏬ Gets it first (about a minute)"}${x.artist ? " · " + esc(x.artist) : ""}${x.dur ? " · " + esc(x.dur) : ""}</small></span></button>`).join("") || '<p class="hint">Nothing found.</p>';
+        <small class="dim">${x.ready ? "✅ Ready now" : `⏬ ~${x.ready_in ? cdFmt(x.ready_in) : "1:00"} to get ready`}${x.artist ? " · " + esc(x.artist) : ""}${x.dur ? " · " + esc(x.dur) : ""}</small></span></button>`).join("") || '<p class="hint">Nothing found.</p>';
     } catch (e) { $("#pkRes").innerHTML = '<p class="hint">Couldn\'t search the karaoke PC.</p>'; }
   };
   $("#pkGo").onclick = pkFind;

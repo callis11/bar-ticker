@@ -414,7 +414,7 @@ function singPaint() {
   $("#sgLine").innerHTML = (juke && line.length ? '<p class="dim" style="margin:6px 0 4px;font-size:14px">Tap 👍 on songs you want sooner. Most votes play first.</p>' : "") +
     (line.length ? line.map((r, i) => {
       const mine = (r.voters || []).includes(me);
-      return `<div class="row ${r.who.toLowerCase() === me ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}<br><small class="dim">${esc(r.who)}${r.getting ? " · ⏬ getting it ready" : ""}</small></span>
+      return `<div class="row ${r.who.toLowerCase() === me ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}<br><small class="dim">${esc(r.who)}${r.getting ? " · ⏬ getting it ready" + (r.ready_in ? ` (~${upIn(r.ready_in)})` : "") : ""}${r.starts_in != null ? ` · 🎤 up in ~${upIn(r.starts_in)}` : ""}</small></span>
         ${juke ? `<button class="vote ${mine ? "on" : ""}" data-u="${esc(r.uri)}">👍 ${r.votes || 0}</button>` : `<span>${esc(r.who)}</span>`}</div>`; }).join("")
     : '<p class="dim" style="margin:8px 0 0">Nobody in line. You could be first.</p>');
   if ((SG.spq || []).length) $("#sgLine").innerHTML += `<p class="dim" style="margin:12px 0 2px;font-size:14px">${line.length ? "Then" : "Coming up"} on Spotify:</p>` +
@@ -422,6 +422,7 @@ function singPaint() {
   if (typeof ideasPaint === "function") ideasPaint();
   if (typeof kindPaint === "function") kindPaint();
 }
+function upIn(v) { return v < 60 ? Math.max(5, Math.round(v / 5) * 5) + " s" : Math.round(v / 60) + " min"; }
 $("#sgLine").onclick = async e => { const b = e.target.closest("button.vote"); if (!b) return;
   b.classList.toggle("on"); if (navigator.vibrate) navigator.vibrate(15);
   await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({action: "vote", who: name, uri: b.dataset.u})}).catch(() => {});
