@@ -324,6 +324,10 @@ class Downloader:
             with LOCK:
                 todo = sorted([j for j in self.jobs if j["status"] == "waiting"], key=lambda j: j["low"])
                 j = todo[0] if todo else None
+                if j and j["low"] and free_gb() < MIN_FREE_GB:  # disk getting full: drop the background ones
+                    self.jobs = [x for x in self.jobs if not (x["low"] and x["status"] == "waiting")]
+                    log(f"disk low ({free_gb():.1f} GB): background downloads dropped")
+                    j = None
                 if j:
                     j["status"], self.active = "getting", j
             if not j:
@@ -391,7 +395,15 @@ DL = Downloader()
 
 
 # ---------------- getting popular songs ready ahead of time ----------------
-PREP = {"running": False, "at": None, "asked": 0, "queued": 0}
+PREP = {"running": False, "at": None, "asked": 0, "queued": 0, "done": 0, "now": "", "missed": []}
+MIN_FREE_GB = 5.0                                             # background downloads stop when the disk gets this low
+
+
+def free_gb():
+    try:
+        return shutil.disk_usage(CFG["songs"]).free / 1e9
+    except Exception:
+        return 99.0
 
 
 def have_song(name, kind):
@@ -400,33 +412,54 @@ def have_song(name, kind):
                            for y, v in LIB.items())
 
 
+def clean_track(track):
+    """'I Had Some Help (Feat. Morgan Wallen)' / 'Rocky Mountain Low - feat. Koe Wetzel' -> the song's own name."""
+    t = re.sub(r"\s*[\(\[][^)\]]*[\)\]]", "", track)
+    t = re.sub(r"\s+-\s+(feat|ft|with|from|remaster).*$", "", t, flags=re.I)
+    return t.strip() or track
+
+
 def prep(songs):
-    """The ticker sends the songs people sing most: fetch both versions of any we don't have yet, quietly
-    (after guests' songs), so the word finder lines them up overnight and they're instant on the night."""
+    """The ticker sends the songs people sing most (or a chart to test): fetch the karaoke version of each one we don't
+    have yet, then the music videos, quietly (after guests' songs), so the word finder lines them up in the
+    background and they're instant on the night. Stops when the disk gets low."""
     if PREP["running"]:
         return
-    PREP.update(running=True, at=time.strftime("%Y-%m-%d %H:%M"), asked=len(songs), queued=0)
+    songs = songs[:100]
+    PREP.update(running=True, at=time.strftime("%Y-%m-%d %H:%M"), asked=len(songs), queued=0, done=0, now="", missed=[])
     try:
-        for sg in songs[:60]:
-            track, artist = str(sg.get("track") or "").strip(), str(sg.get("artist") or "").split(",")[0].strip()
-            if not track:
-                continue
-            for kind in ("karaoke", "video"):
-                if have_song(track, kind):
+        for kind in ("karaoke", "video"):                      # every karaoke version first: they carry the words
+            for sg in songs:
+                track = clean_track(str(sg.get("track") or "").strip())
+                artist = re.split(r",|&| feat\.? | ft\.? ", str(sg.get("artist") or ""))[0].strip()
+                PREP["now"] = f"{kind}: {track}"
+                if not track or have_song(track, kind):
+                    PREP["done"] += 1
                     continue
-                want = [w for w in norm(re.sub(r"\s*[\(\[-].*$", "", track)).split() if len(w) > 1] or norm(track).split()
+                if free_gb() < MIN_FREE_GB:
+                    log(f"prep: stopped, only {free_gb():.1f} GB free")
+                    PREP["missed"].append(f"(disk full) {kind}: {track}")
+                    PREP["done"] += 1
+                    continue
+                want = [w for w in norm(track).split() if len(w) > 1] or norm(track).split()
                 aw = {w for w in norm(artist).split() if len(w) > 2}
                 by_artist = lambda r: bool(aw & set(norm(r["title"] + " " + r.get("channel", "")).split()))
-                res = [r for r in search(f"{artist} {track}".strip(), kind) if not r["have"]
-                       and all(w in norm(r["title"]) for w in want)     # the song itself, not just the same artist
-                       and (r["score"] >= 2 or (r["score"] >= 0 and by_artist(r)))]   # or the artist's own upload
+                try:
+                    res = [r for r in search(f"{artist} {track}".strip(), kind) if not r["have"]
+                           and all(w in norm(r["title"]) for w in want)     # the song itself, not just the same artist
+                           and (r["score"] >= 2 or (r["score"] >= 0 and by_artist(r)))]   # or the artist's own upload
+                except Exception:
+                    res = []
                 if res:
                     DL.want(res[0]["yt"], res[0]["title"], kind, res[0]["channel"], res[0]["dur"], low=True)
                     PREP["queued"] += 1
+                else:
+                    PREP["missed"].append(f"{kind}: {artist} - {track}")
+                PREP["done"] += 1
                 time.sleep(3)                                  # go easy on YouTube
     finally:
-        PREP["running"] = False
-        log(f"prep: {PREP['queued']} downloads lined up from {PREP['asked']} popular songs")
+        PREP.update(running=False, now="")
+        log(f"prep: {PREP['queued']} downloads lined up from {PREP['asked']} songs, {len(PREP['missed'])} not found")
 
 
 # ---------------- playing ----------------
@@ -634,7 +667,8 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith("/media/"):
             return self.media(u.path[len("/media/"):])
         if u.path == "/api/info":
-            return self.reply(200, {"app": "barkaoke", "ver": 1, "prep": PREP, "songs": len(LIB), "songs_dir": CFG["songs"]})
+            return self.reply(200, {"app": "barkaoke", "ver": 1, "prep": PREP, "songs": len(LIB), "songs_dir": CFG["songs"],
+                                    "free_gb": round(free_gb(), 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting")})
         if u.path == "/api/tv":
             return self.reply(200, tv_state())
         if u.path == "/now_playing":
