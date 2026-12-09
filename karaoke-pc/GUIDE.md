@@ -133,3 +133,9 @@
 
 ## Appendix: Linux (not recommended for this PC)
 `setup.sh` installs PiKaraoke on Linux Mint or Ubuntu (`bash setup.sh`, add `spotify` to also make the PC a Spotify speaker). Use it only if Windows is abandoned. Atom Z8350 boxes often need a `bootia32.efi` file on the USB stick to boot Linux, and their sound often doesn't work under Linux.
+
+**Fire TV input switch (optional)**
+- On the Toshiba Fire TV: Settings, My Fire TV, Developer Options, turn on **ADB debugging**. Give the TV a fixed address in the router.
+- Music tab, "Fire TV input": enter the TV's address, pick the HDMI port the karaoke PC is on, tap **Test: go to the PC** and tap **Always allow** on the TV the first time.
+- Turn on "Switch the TV by itself": Karaoke (and Jukebox on PC) sends the TV to the PC's HDMI port; Jukebox on TV and Bluetooth send it back to the Fire TV home screen.
+- The ticker Pi installs `adb` by itself on its next update. Some TVs ignore the input command; then use "Alexa, switch to HDMI 2" or an IR blaster.

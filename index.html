@@ -627,6 +627,14 @@
   
   
   
+  <details class="sec" id="tvSet" style="margin:12px 0 0"><summary><span>📺 Fire TV input (switch the TV for me)</span></summary>
+    <p class="hint">On the TV: Settings → My Fire TV → Developer Options → <b>ADB debugging</b> on. Give the TV a fixed address in your router. The first time, tap <b>Always allow</b> on the TV.</p>
+    <div style="display:flex;gap:8px;margin-bottom:8px"><input id="tvAddr" type="text" placeholder="TV address, like 192.168.4.60" inputmode="decimal" autocapitalize="off" style="flex:1;min-width:0;width:auto"><button class="btn" id="tvSave" style="flex:0 0 auto;width:auto;padding:0 18px">Save</button></div>
+    <div class="seg" id="tvHdmi"><span class="segLabel">Karaoke PC is on</span><button data-p="1">HDMI 1</button><button data-p="2">HDMI 2</button><button data-p="3">HDMI 3</button><button data-p="4">HDMI 4</button></div>
+    <div class="switch" style="margin-top:8px"><span>🔀 Switch the TV by itself <small class="dim">(Karaoke: to the PC. Jukebox on TV / Bluetooth: back to Fire TV)</small></span><input type="checkbox" id="tvAuto"></div>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="tvTestPc" style="flex:1">Test: go to the PC</button><button class="btn ghost" id="tvTestHome" style="flex:1">Test: back to Fire TV</button></div>
+    <p class="hint" id="tvMsg" style="margin:8px 0 0"></p>
+  </details>
   <div id="pkBox" hidden>
     <p class="hint" id="pkStat" style="margin:0 0 10px"></p>
     <div id="pkNow" hidden style="background:#ffffff08;border-radius:12px;padding:12px;margin-bottom:10px">
@@ -1017,7 +1025,7 @@
                   ready_in: i ? dl : 0, words_in: i ? dl + 60 : 0, starts_in: left + 8 + (i ? 224 : 0)}, x)); })() : []},
             on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
             line: K.on ? L.cur : "", next_line: K.on ? L.next : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
-            spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "karaoke", juke_on: K.juke_on || "tv", pc_name: "karaoke", music_on: K.music !== false, song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"], auto: K.auto, clean: K.clean, error: "", seen: "",
+            spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "karaoke", juke_on: K.juke_on || "tv", pc_name: "karaoke", tv_addr: K.tv_addr || "", tv_hdmi: K.tv_hdmi || 1, tv_auto: !!K.tv_auto, tv_msg: K.tv_msg || "", music_on: K.music !== false, song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"], auto: K.auto, clean: K.clean, error: "", seen: "",
                       now: {track: "Demo Song", artist: "The House Band", playing: !K.paused}, requests: K.requests, singer: K.singer,
                       client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"},
             mic: {ok: true, words: {state: "ready", heard: "carry every lantern that we found", fix: {at: "8:41:07 PM", secs: 6.6}}, sync: K.mic !== false, level: -28 + Math.random() * 14, gain: K.gain || 40, err: "",
@@ -1067,6 +1075,8 @@
         else if (body.action === "pk_url") PK.url = body.url;
         else if (body.action === "pk_where") { PK.where = body.where; PK.words = body.where !== "tv"; }
         else if (body.action === "juke_on") K.juke_on = body.where;
+        else if (body.action === "tv_set") { if ("addr" in body) K.tv_addr = body.addr; if ("hdmi" in body) K.tv_hdmi = body.hdmi; if ("auto" in body) K.tv_auto = body.auto; }
+        else if (body.action === "tv_test") K.tv_msg = "Demo: pretending to switch the TV";
         else if (body.action === "sing_this") { return json(Object.assign({}, kview(), {warn: "Lining up karaoke. Spotify keeps playing until it's ready."})); }
         else if (body.action === "pk_vol" && "level" in body) PK.vol = +body.level;
         else if (body.action === "fill") { if ("on" in body) K.fill = body.on; if (body.kinds) K.kinds = body.kinds; }
@@ -4156,6 +4166,9 @@ $("#panelCheckBtn").onclick = async () => {
     const amp = PKON ? ["MIC", "Karaoke plays from the PC through the mic receiver."]
       : BT ? ["BLUETOOTH", "Pair the phone to the amp."]
       : shown === "jukebox" ? (sp.juke_on === "pc" ? ["MIC", "Jukebox is playing on the karaoke PC, so its sound comes in through the mic receiver."] : ["INPUT", "Jukebox is playing on the TV, so its sound comes in through the TV cable (3.5 mm)."]) : null;
+    if (document.activeElement !== $("#tvAddr")) $("#tvAddr").value = sp.tv_addr || "";
+    document.querySelectorAll("#tvHdmi button").forEach(b => b.classList.toggle("on", +b.dataset.p === (sp.tv_hdmi || 1)));
+    $("#tvAuto").checked = !!sp.tv_auto; $("#tvMsg").textContent = sp.tv_msg || "";
     $("#ampNote").hidden = !amp;
     if (amp) $("#ampNote").innerHTML = `🔈 <b>Set the amp switch to ${amp[0]}.</b> <span class="dim">${amp[1]}</span>`;
     $("#spSing").hidden = shown !== "jukebox" || !(sp.now && sp.now.track);
@@ -4319,6 +4332,11 @@ $("#panelCheckBtn").onclick = async () => {
   $("#spMode").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     kv = await kcall({action: "mode", mode: b.dataset.m}); kpaint();
     toast({off: "🔇 Music off: nothing starts by itself", jukebox: "🎵 Spotify Jukebox: guests' songs just play", karaoke: "🎤 Spotify Karaoke: words on the ticker", pikaraoke: "🎤 Karaoke: set the amp switch to MIC", bluetooth: "📱 Bluetooth: set the amp switch to BLUETOOTH"}[b.dataset.m]); };
+  $("#tvSave").onclick = async () => { kv = await kcall({action: "tv_set", addr: $("#tvAddr").value.trim()}); kpaint(); toast("TV address saved"); };
+  $("#tvHdmi").onclick = async e => { const b = e.target.closest("button"); if (!b) return; kv = await kcall({action: "tv_set", hdmi: +b.dataset.p}); kpaint(); };
+  $("#tvAuto").onchange = async e => { kv = await kcall({action: "tv_set", auto: e.target.checked}); kpaint(); toast(e.target.checked ? "TV switches by itself" : "TV left alone"); };
+  const tvTest = to => async () => { kv = await kcall({action: "tv_test", to}); kpaint(); setTimeout(async () => { kv = await kcall().catch(() => kv); kpaint(); }, 3000); };
+  $("#tvTestPc").onclick = tvTest("pc"); $("#tvTestHome").onclick = tvTest("home");
   $("#spSing").onclick = async () => {
     const b = $("#spSing"); b.disabled = true;
     try { kv = await kcall({action: "sing_this"}); kpaint(); toast(kv.warn || "🎤 Lining up the karaoke version"); }

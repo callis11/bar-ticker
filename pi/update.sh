@@ -8,6 +8,7 @@ git pull --ff-only -q || exit 1
 after=$(git rev-parse HEAD)
 # anything new the ticker needs (ffmpeg turns phone videos into ticker loops)
 command -v ffmpeg >/dev/null || apt-get install -y -q ffmpeg
+command -v adb >/dev/null || apt-get install -y -q adb      # switches the Fire TV's HDMI input
 if [ "$before" != "$after" ]; then
     # alerts you send from the laptop page (alerts/) load by themselves; no restart for those
     if git diff --name-only "$before" "$after" | grep -qv '^alerts/'; then
