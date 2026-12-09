@@ -36,7 +36,8 @@ CFG = {
     "pikaraoke": "http://127.0.0.1:5555",   # PiKaraoke on this PC
     "port": 5556,                           # where the ticker asks
     "fps": 2,                               # frames read per second of video
-    "align_secs": 100,                      # how much of the song to read to line it up
+    "align_secs": 100,                      # at most this much of the song is read to line it up
+    "enough": 6,                            # stop reading once this many lines agree
     "width": 720,                           # frames are shrunk to this width before reading
     "ffmpeg": "",
     "tesseract": "",
@@ -141,12 +142,13 @@ def sweep_start(frames, ka, kb, box, step):
     return None if first is None else round((ka + first) * step - step / 2, 2)
 
 
-def scan(path, secs):
-    """Each line of text on the screen: [{"t": text, "a": first seen, "b": gone, "s": sweep starts (sung)}, ...]."""
+def scan(path, secs, start=0.0):
+    """Each line of text on the screen: [{"t": text, "a": first seen, "b": gone, "s": sweep starts (sung)}, ...].
+    Reads `secs` seconds of the video from `start` (0 secs = to the end)."""
     fps, t0 = float(CFG["fps"]), time.time()
     step = 1.0 / fps
     with tempfile.TemporaryDirectory() as td:
-        cmd = [FFMPEG, "-v", "error"] + (["-t", str(secs)] if secs else []) + [
+        cmd = [FFMPEG, "-v", "error"] + (["-ss", "%.2f" % start] if start else []) + (["-t", str(secs)] if secs else []) + [
             "-i", path, "-vf", f"fps={fps}:round=up,scale={int(CFG['width'])}:-2", "-q:v", "2", os.path.join(td, "f%05d.jpg")]
         run(cmd, check=True, capture_output=True)
         frames = sorted(glob.glob(os.path.join(td, "f*.jpg")))
@@ -176,8 +178,9 @@ def scan(path, secs):
 
         def close(key):
             txt, ka, last, box = open_.pop(key)
-            done.append({"t": txt, "a": round(ka * step, 2), "b": round((last + 1) * step, 2),
-                         "s": sweep_start(frames, ka, last + 1, box, step)})
+            sw = sweep_start(frames, ka, last + 1, box, step)
+            done.append({"t": txt, "a": round(start + ka * step, 2), "b": round(start + (last + 1) * step, 2),
+                         "s": None if sw is None else round(start + sw, 2)})
         for k in range(len(frames)):
             seen = set()
             for words, box in per.get(k, {}).values():
@@ -444,6 +447,20 @@ def video_from_karaoke(path):
             "artist": k.get("artist"), "shift": pts[0][1], "agree": len(pts), "lines": lines}
 
 
+def merge(shown):
+    """Join a line that was cut in two where one piece of reading ended and the next began."""
+    out = []
+    for x in sorted(shown, key=lambda x: x["a"]):
+        prev = next((o for o in reversed(out[-6:]) if similar(o["t"], x["t"]) >= 0.8 and x["a"] - o["b"] <= 1.0), None)
+        if prev:
+            prev["b"] = max(prev["b"], x["b"])
+            if prev.get("s") is None:
+                prev["s"] = x.get("s")
+        else:
+            out.append(dict(x))
+    return out
+
+
 # ---------- 4. the finished words for one video ----------
 def words_for_file(path):
     base = os.path.basename(path)
@@ -459,17 +476,26 @@ def words_for_file(path):
                     "artist": r.get("artistName") or artist, "shift": 0, "agree": 0,
                     "lines": [[t, x] for t, x in parse_lrc(r.get("syncedLyrics"))]}
         return {"v": VERSION, "status": "none", "source": "video", "lines": []}
-    shown = scan(path, float(CFG["align_secs"]))
     recs, track, artist = candidates(title)
-    best = None
-    for r in recs:
-        lrc = parse_lrc(r.get("syncedLyrics"))
-        if not lrc or lrc[0][0] > float(CFG["align_secs"]) - 20:
-            continue
-        sc = text_score([x for x in lrc if x[0] < float(CFG["align_secs"])], shown)
-        d, n = align(lrc, shown)
-        if d is not None and (best is None or (n, sc) > (best[1], best[2])):
-            best = (d, n, sc, r, lrc)
+    lrcs = [(r, parse_lrc(r.get("syncedLyrics"))) for r in recs]
+    lrcs = [(r, l) for r, l in lrcs if l and l[0][0] <= float(CFG["align_secs"]) - 20]
+    # read the video a piece at a time and stop as soon as enough lines agree (most songs: 30 to 45 s in)
+    pieces, at, end, best = [], 0.0, float(CFG["align_secs"]), None
+    while at < end and lrcs:
+        ln = 40.0 if at == 0 else 30.0
+        pieces += scan(path, ln + 4, at)                     # a little overlap so no line is lost at the seam
+        at += ln
+        shown = merge(pieces)
+        best = None
+        for r, lrc in lrcs:
+            d, n = align(lrc, shown)
+            if d is not None:
+                sc = text_score([x for x in lrc if x[0] < at], shown)
+                if best is None or (n, sc) > (best[1], best[2]):
+                    best = (d, n, sc, r, lrc)
+        if best and best[1] >= int(CFG.get("enough", 6)):
+            log(f"{base}: enough lines agree after {at:.0f} s, stopping early")
+            break
     if best:
         d, n, sc, r, lrc = best
         lines = [[round(t + d, 2), x] for t, x in lrc]

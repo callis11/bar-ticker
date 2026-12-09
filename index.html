@@ -658,6 +658,8 @@
       <p class="hint">The karaoke PC's address, usually <b>http://karaoke.local:5555</b> or its number, like <b>http://192.168.4.90:5555</b>.</p>
       <input id="pkUrl" type="text" inputmode="url" autocapitalize="off" autocorrect="off" style="width:100%">
       <button class="btn" id="pkSave" style="width:100%;margin-top:8px">Save address</button>
+      <button class="btn ghost" id="pkPrep" style="width:100%;margin-top:8px">⏬ Get popular songs ready now</button>
+      <p class="hint">Every night at 4 am the karaoke PC also gets both versions of your Basement Top 10 and most-asked songs ready, so they play (and their words line up) instantly.</p>
     </details>
   </div>
   <div id="spBox">
@@ -4072,6 +4074,7 @@ $("#panelCheckBtn").onclick = async () => {
     b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
     if (navigator.vibrate) navigator.vibrate(25);
     pkDo({action: "pk_nudge", by: +b.dataset.by}, +b.dataset.by > 0 ? "🐇 Words 0.5 s sooner" : "🐢 Words 0.5 s later"); };
+  $("#pkPrep").onclick = () => pkDo({action: "pk_prep"}, "⏬ Getting popular songs ready on the karaoke PC");
   $("#pkSave").onclick = () => pkDo({action: "pk_url", url: $("#pkUrl").value.trim()}, "Address saved");
   $("#pkFind").onclick = () => {
     const f = $("#pkFrame"), url = (((kv.pikaraoke || {}).url) || "").replace(/\/+$/, "") + "/";

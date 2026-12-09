@@ -6227,6 +6227,11 @@ class PiKaraoke:
         elif a == "pk_words":
             self.cfg["words"] = bool(j.get("on"))
             self.save()
+        elif a == "pk_prep":                                            # get popular songs ready on the karaoke PC now
+            n = prep_popular()
+            if n is None:
+                raise ValueError("The karaoke PC isn't running our player")
+            self.note = f"Getting {n} popular songs ready on the karaoke PC (both versions). It works in the background."
         elif a in ("pk_switch", "pk_restart", "pk_remove", "pk_up"):    # our player: music video <-> karaoke, start over, the line
             do = {"pk_switch": "switch", "pk_restart": "restart", "pk_remove": "remove", "pk_up": "up"}[a]
             try:
@@ -6260,6 +6265,40 @@ class PiKaraoke:
 
 
 PIKARAOKE = PiKaraoke()
+
+
+def prep_popular():
+    """Send the karaoke PC the songs people sing most (Basement Top 10 and more) so it gets both versions ready.
+    Returns how many songs were sent, or None if our player isn't there."""
+    try:
+        info = json.loads(PIKARAOKE.call("/api/info", timeout=3) or b"{}")
+    except Exception:
+        return None
+    if info.get("app") != "barkaoke":
+        return None
+    seen, songs = set(), []
+    for x in PLAYS.faves(25) + PLAYS.asked(15) + PLAYS.tonight():
+        k = (x["track"].lower(), x["artist"].lower())
+        if k not in seen:
+            seen.add(k)
+            songs.append({"track": x["track"], "artist": x["artist"]})
+    PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:30]}).encode(), "application/json", timeout=5)
+    return len(songs[:30])
+
+
+def prep_loop():
+    """Every night at 4 am: get the popular songs ready on the karaoke PC (the bar's closed, the PC's free)."""
+    last = None
+    while True:
+        time.sleep(600)
+        now = datetime.now()
+        if now.hour == 4 and last != now.date():
+            last = now.date()
+            try:
+                n = prep_popular()
+                print("karaoke PC prep:", n, file=sys.stderr)
+            except Exception as e:
+                print("karaoke PC prep:", e, file=sys.stderr)
 
 
 def pikaraoke_loop():
@@ -8553,5 +8592,6 @@ if __name__ == "__main__":
             threading.Thread(target=synclog_loop, daemon=True).start()
             threading.Thread(target=songmem_loop, daemon=True).start()
             threading.Thread(target=engine_mirror_loop, daemon=True).start()
+            threading.Thread(target=prep_loop, daemon=True).start()
             start_web(ctl, feed, args.port or (8080 if args.sim else WEB_PORT))
             run_display(ctl, feed, SimMatrix() if args.sim else open_matrix(ctl))

@@ -298,6 +298,40 @@ class Downloader:
 DL = Downloader()
 
 
+# ---------------- getting popular songs ready ahead of time ----------------
+PREP = {"running": False, "at": None, "asked": 0, "queued": 0}
+
+
+def have_song(name, kind):
+    k = norm(song_name(name))
+    return bool(k) and any(v.get("kind") == kind and have(y) and (k in norm(song_name(v.get("title"))) or norm(song_name(v.get("title"))) in k)
+                           for y, v in LIB.items())
+
+
+def prep(songs):
+    """The ticker sends the songs people sing most: fetch both versions of any we don't have yet, quietly
+    (after guests' songs), so the word finder lines them up overnight and they're instant on the night."""
+    if PREP["running"]:
+        return
+    PREP.update(running=True, at=time.strftime("%Y-%m-%d %H:%M"), asked=len(songs), queued=0)
+    try:
+        for sg in songs[:30]:
+            track, artist = str(sg.get("track") or "").strip(), str(sg.get("artist") or "").split(",")[0].strip()
+            if not track:
+                continue
+            for kind in ("karaoke", "video"):
+                if have_song(track, kind):
+                    continue
+                res = [r for r in search(f"{artist} {track}".strip(), kind) if r["score"] >= 2 and not r["have"]]
+                if res:
+                    DL.want(res[0]["yt"], res[0]["title"], kind, res[0]["channel"], res[0]["dur"], low=True)
+                    PREP["queued"] += 1
+                time.sleep(3)                                  # go easy on YouTube
+    finally:
+        PREP["running"] = False
+        log(f"prep: {PREP['queued']} downloads lined up from {PREP['asked']} popular songs")
+
+
 # ---------------- playing ----------------
 def player_pos():
     p = STATE["player"]
@@ -495,7 +529,7 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith("/media/"):
             return self.media(u.path[len("/media/"):])
         if u.path == "/api/info":
-            return self.reply(200, {"app": "barkaoke", "ver": 1})
+            return self.reply(200, {"app": "barkaoke", "ver": 1, "prep": PREP, "songs": len(LIB)})
         if u.path == "/api/tv":
             return self.reply(200, tv_state())
         if u.path == "/now_playing":
@@ -543,6 +577,10 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/add":
                 e = add(j.get("who"), j.get("yt"), j.get("title") or "", j.get("kind"), j.get("channel", ""), int(j.get("dur") or 0))
                 return self.reply(200, {"ok": True, "entry": public(e)})
+            if u.path == "/api/prep":
+                songs = [x for x in (j.get("songs") or []) if isinstance(x, dict)]
+                threading.Thread(target=prep, args=(songs,), daemon=True).start()
+                return self.reply(200, {"ok": True, "songs": len(songs)})
             if u.path == "/api/control":
                 control(j.get("do"), j.get("value", j.get("id")))
                 return self.reply(200, {"ok": True})
