@@ -779,11 +779,13 @@ TVP = None
 
 
 def keep_tv():
-    """The TV screen comes back by itself if it's closed or never opened (checked every 20 seconds)."""
+    """The TV screen comes back by itself when a song is up and the screen was closed (checked every 20 seconds).
+    Closing it to work on the PC is fine: it stays closed until someone adds a song."""
     while True:
         time.sleep(20)
         try:
-            if CFG.get("open_tv") and os.name == "nt" and (TVP is None or TVP.poll() is not None):
+            busy = bool(STATE.get("now") or STATE.get("queue"))
+            if busy and CFG.get("open_tv") and os.name == "nt" and (TVP is None or TVP.poll() is not None):
                 log("TV screen not open: opening it")
                 open_tv()
         except Exception as e:
