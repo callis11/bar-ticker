@@ -6654,7 +6654,7 @@ class PiKaraoke:
             self.cfg["vol"] = round(v, 2)
             self.save()
         else:
-            raise ValueError("Unknown PiKaraoke button")
+            raise ValueError("Unknown karaoke button")
 
 
 PIKARAOKE = PiKaraoke()
@@ -8205,7 +8205,7 @@ def make_handler(ctl, feed):
                         except ValueError as e:
                             return self.send(400, {"error": str(e)})
                         except Exception as e:
-                            return self.send(502, {"error": "Couldn't reach PiKaraoke: " + str(e)[:80]})
+                            return self.send(502, {"error": "Couldn't reach the karaoke PC: " + str(e)[:80]})
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "spotify_login":
                         return self.send(200, {"url": SPOTIFY.login_url(j.get("client_id", ""), j.get("home", "http://ticker.local"))})

@@ -6,7 +6,7 @@ $ErrorActionPreference = "Continue"
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   Write-Host "Run this in a PowerShell window opened with 'Run as administrator'." -ForegroundColor Red; return }
 
-Write-Host "1/8 Network profile Private + PiKaraoke allowed through the firewall"
+Write-Host "1/8 Network profile Private + the karaoke player allowed through the firewall"
 Get-NetConnectionProfile | ForEach-Object { Set-NetConnectionProfile -InterfaceIndex $_.InterfaceIndex -NetworkCategory Private }
 if (-not (Get-NetFirewallRule -DisplayName "PiKaraoke" -ErrorAction SilentlyContinue)) {
   New-NetFirewallRule -DisplayName "PiKaraoke" -Direction Inbound -Protocol TCP -LocalPort 5555 -Action Allow -Profile Private,Domain | Out-Null }
@@ -36,7 +36,7 @@ $ux = "HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings"
 Set-ItemProperty $ux -Name ActiveHoursStart -Value 10 -Type DWord -ErrorAction SilentlyContinue
 Set-ItemProperty $ux -Name ActiveHoursEnd -Value 2 -Type DWord -ErrorAction SilentlyContinue
 
-Write-Host "6/8 Weekly PiKaraoke update (Sundays 5am, when the bar is closed)"
+Write-Host "6/8 Weekly update (Sundays 5am, when the bar is closed)"
 $cmd = 'irm https://raw.githubusercontent.com/vicwomg/pikaraoke/master/build_scripts/install/install.ps1 | iex'
 $act = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -Command `"$cmd`""
 $trg = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 5am
@@ -59,4 +59,4 @@ Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Passw
 Write-Host ""
 Write-Host "Done. Restart now:  Restart-Computer" -ForegroundColor Green
 Write-Host "Then from your phone or another PC: Remote Desktop to 'karaoke', or  ssh <your-windows-username>@karaoke"
-Write-Host "Still do by hand once: auto-login (Win+R, netplwiz) and the PiKaraoke shortcut in shell:startup."
+Write-Host "Still do by hand once: auto-login (Win+R, netplwiz). The Bar Karaoke player installs itself in about 15 minutes."
