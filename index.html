@@ -4829,17 +4829,24 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     if (top) return v === "off" ? {pin: "off", top_src: "games"} : g ? {top_src: "games", pin: v, pin_last: v} : {top_src: v, pin: (S.pin && S.pin !== "off") ? S.pin : (S.pin_last || "mine")};
     return v === "off" ? {bottom_on: false} : g ? {bottom_on: true, bot_src: "games", bot_pin: v} : {bottom_on: true, bot_src: v}; };
   const rowGames = r => { const top = r === "top", f = rowCur(r), lg = new Set(top ? (S.pin_leagues || []) : (S.bot_leagues || []));
-    return (S.games || []).filter(g => (!lg.size || lg.has(g.league)) && (f === "mine" ? g.mine && g.state !== "post" : f === "live" ? g.state === "in" : f === "close" ? g.state === "in" && g.close : true))
+    return (S.games || []).filter(g => lgOk(g, lg) && (f === "mine" ? g.mine && g.state !== "post" : f === "live" ? g.state === "in" : f === "close" ? g.state === "in" && g.close : true))
       .sort((a, b) => ({in: 0, pre: 1, post: 2}[a.state] - {in: 0, pre: 1, post: 2}[b.state]) || ((b.mine ? 1 : 0) - (a.mine ? 1 : 0)) || ((a.start || 0) - (b.start || 0))); };
   const gameLabel = g => { const sc = g.state === "pre" ? `${esc(g.away)} @ ${esc(g.home)}` : `${esc(g.away)} ${g.ascore} – ${esc(g.home)} ${g.hscore}`;
-    return `${sc}<small>${g.state === "in" ? "● " : ""}${esc((g.detail || "").replace(/ - .*/, ""))}${g.tv ? " · " + esc(g.tv) : ""}</small>`; };
+    return `${sc}<small>${g.event ? `<b style="color:#ffbe00">${esc(g.event)}</b> · ` : ""}${g.state === "in" ? "● " : ""}${esc((g.detail || "").replace(/ - .*/, ""))}${g.tv ? " · " + esc(g.tv) : ""}</small>`; };
   const tile = (attrs, on, ico, name) => `<button ${attrs} class="${on ? "on" : ""}"><span class="ico">${ico}</span><b>${name}</b></button>`;
-  const sportTiles = (attr, set) => tile(`${attr} data-l=""`, !set.size, "🌐", "All") + SPORTS.map(([k]) => tile(`${attr} data-l="${k}"`, set.has(k), SPORT_ICO[k], k)).join("");
+  // bowl games / March Madness: shown in season (or when those games are on, or picked)
+  const SPECIAL = [["BOWL", "🏆", "Bowls", g => g.bowl, [11, 0]], ["MM", "🏀", "March Madness", g => g.tourney, [2, 3]]];
+  const specials = set => { const m = new Date().getMonth();
+    return SPECIAL.filter(([k, , , has, months]) => set.has(k) || months.includes(m) || (S.games || []).some(has)); };
+  const lgOk = (g, lg) => !lg.size || lg.has(g.league) || (lg.has("BOWL") && g.bowl) || (lg.has("MM") && g.tourney);
+  const sportTiles = (attr, set) => tile(`${attr} data-l=""`, !set.size, "🌐", "All") + SPORTS.map(([k]) => tile(`${attr} data-l="${k}"`, set.has(k), SPORT_ICO[k], k)).join("") +
+    specials(set).map(([k, ico, name]) => tile(`${attr} data-l="${k}"`, set.has(k), ico, name)).join("");
   function rowSummary(r) {
     const cur = rowCur(r), x = SRC_BY[cur] || SRC_BY.off;
     if (!isGames(cur)) return [x[1], x[2]];
     const lg = top => (top ? S.pin_leagues : S.bot_leagues) || [], L = lg(r === "top"), ids = (r === "top" ? S.top_ids : S.bot_ids) || [];
-    return [x[1], `${x[2]} · ${L.length ? L.join(", ") : "all sports"}${ids.length ? ` · ${ids.length} picked` : ""}`];
+    const nm = k => ({BOWL: "Bowls", MM: "March Madness"})[k] || k;
+    return [x[1], `${x[2]} · ${L.length ? L.map(nm).join(", ") : "all sports"}${ids.length ? ` · ${ids.length} picked` : ""}`];
   }
   window.paintRows = () => paintRows();
   function paintRows() {

@@ -191,6 +191,7 @@ BOTTOM_H   = ROWS // 2
 MOTIONS = ["scroll", "cut", "fade", "flash", "slide", "push"]   # crawl, or one item at a time
 EFFECTS = ["steady", "scroll", "blink", "rainbow", "fireworks"]          # message styles
 SCROLL_CHOICES = ["NFL", "NBA", "CFB", "CBB", "NHL", "MLB", "PL"]   # PL = ParlayLabs results
+ROW_LEAGUES = ["NFL", "NBA", "CFB", "CBB", "NHL", "MLB", "BOWL", "MM"]   # a row's sports: BOWL = bowl games, MM = March Madness
 CFB_TOP25_ONLY = True      # college slates are huge; scroll only ranked teams + my teams
 
 WHITE, GOLD, GREEN, RED, GRAY = (255,255,255), (255,190,0), (0,230,80), (255,40,40), (130,130,130)
@@ -288,19 +289,19 @@ class Control:
         self.ranks = bool(self.ranks)
         self.pin = self.pin if self.pin in PIN_CHOICES else "off"
         self.pin_last = self.pin_last if self.pin_last in PIN_CHOICES and self.pin_last != "off" else "picked"
-        self.pin_leagues = [l for l in (self.pin_leagues or []) if l in SCROLL_CHOICES and l != "PL"]  # top-row sports; empty = all
+        self.pin_leagues = [l for l in (self.pin_leagues or []) if l in ROW_LEAGUES]  # top-row sports; empty = all
         self.bottom_on = bool(self.bottom_on)
         self.top_src = self.top_src if self.top_src in ROW_SRCS else "games"
         self.bot_src = self.bot_src if self.bot_src in ROW_SRCS else "mix"
         self.bot_pin = self.bot_pin if self.bot_pin in PIN_CHOICES + ["all"] and self.bot_pin != "off" else "all"
-        self.bot_leagues = [l for l in (self.bot_leagues or []) if l in SCROLL_CHOICES and l != "PL"]
+        self.bot_leagues = [l for l in (self.bot_leagues or []) if l in ROW_LEAGUES]
         self.top_ids = [str(i) for i in (self.top_ids or [])][:60]     # exact games picked for this row
         self.bot_ids = [str(i) for i in (self.bot_ids or [])][:60]
         self.top_more, self.bot_more = bool(self.top_more), bool(self.bot_more)   # "all sports": top 10 or everything
         self.take_on = bool(self.take_on)                                          # big moments in other games take over
         self.take_where = self.take_where if self.take_where in ("top", "bot", "flash") else "bot"
         self.take_kinds = [k for k in (self.take_kinds or []) if k in TAKE_KINDS]
-        self.take_leagues = [l for l in (self.take_leagues or []) if l in SCROLL_CHOICES and l != "PL"]
+        self.take_leagues = [l for l in (self.take_leagues or []) if l in ROW_LEAGUES]
         self.take_secs = max(3, min(20, int(self.take_secs or 8)))
         self.chan_on = bool(self.chan_on)
         if PL_HIDDEN:                                  # ParlayLabs is put away for now: off everywhere
@@ -507,7 +508,11 @@ def parse_game(label, ev):
                 if top.get("athlete"):
                     leaders.append((f"{(c.get('team') or {}).get('abbreviation', '')} {cats.get(grp.get('name'), (grp.get('abbreviation') or '').upper())}".strip(),
                                     top["athlete"].get("shortName") or "", top.get("displayValue") or ""))
+    note = str(((comp.get("notes") or [{}])[0] or {}).get("headline") or "")
+    post = (ev.get("season") or {}).get("type") == 3
+    tourney = label == "CBB" and post and "championship" in note.lower() and not re.search(r"\b(NIT|CBI|CIT|women)", note, re.I)
     return dict(
+        bowl=label == "CFB" and post, tourney=tourney, event=short_event(note) if post else "",
         wp_home=prob.get("homeWinPercentage"), leaders=leaders[:3],
         tv=tv_channel(comp),
         play_id=str(lp.get("id") or ""), play_type=str((lp.get("type") or {}).get("text") or ""),
@@ -532,6 +537,28 @@ def parse_game(label, ev):
         mla=moneyline(odds, "away"), mlh=moneyline(odds, "home"),
         start=start_time(ev.get("date")),
     )
+
+def short_event(note):
+    """'Goodyear Cotton Bowl Classic' -> 'COTTON BOWL'; 'Men's Basketball Championship - South Region - 1st Round' -> 'SOUTH · 1ST ROUND'."""
+    n = note or ""
+    if "championship" in n.lower() and " - " in n:                 # March Madness
+        parts = [p.strip() for p in n.split(" - ")[1:]]
+        parts = [re.sub(r"\s*Region$", "", p) for p in parts]
+        return " · ".join(parts).upper()[:24]
+    if re.match(r"(CFP|College Football Playoff)", n):            # the playoff: which round
+        rnd = re.search(r"(First Round|Quarterfinal|Semifinal|National Championship)", n, re.I)
+        return ("CFP " + ("TITLE GAME" if rnd and "champ" in rnd.group(1).lower() else rnd.group(1).upper() if rnd else "PLAYOFF"))
+    m = re.search(r"([A-Z][\w'.&-]*(?:\s+[A-Z][\w'.&-]*)?\s+Bowl)", n)   # the bowl's own name, without the sponsor
+    if m:
+        words = m.group(1).split()
+        return " ".join(words[-2:]).upper() if len(words) > 2 else m.group(1).upper()
+    return re.sub(r"^(CFP|College Football Playoff)\s*", "CFP ", n).upper()[:24]
+
+def lg_ok(g, lg):
+    """Does game g fit the sports picked (empty = all)? BOWL = bowl games, MM = March Madness."""
+    if not lg:
+        return True
+    return g["league"] in lg or ("BOWL" in lg and g.get("bowl")) or ("MM" in lg and g.get("tourney"))
 
 def _hexrgb(h):
     try:
@@ -705,7 +732,7 @@ def visible_games(games, only=None, days="week", raw=False):
     for g in games:
         if only and g["league"] not in only:
             continue
-        if g["league"] in ("CFB", "CBB") and CFB_TOP25_ONLY and not (g["ranked"] or mine(g)[0]):
+        if g["league"] in ("CFB", "CBB") and CFB_TOP25_ONLY and not (g["ranked"] or mine(g)[0] or g.get("bowl") or g.get("tourney")):
             continue
         if days == "today" and not is_today(g):
             continue
@@ -1630,7 +1657,7 @@ class AlertWatcher:
     def take_check(self, g, ctl):
         """Close late / overtime / upset watch / final buzzer in a game that isn't one of yours: a flash with the score
         and channel, then the game is held where you picked (top row, bottom row, or just the flash)."""
-        if not ctl.take_on or (ctl.take_leagues and g["league"] not in ctl.take_leagues):
+        if not ctl.take_on or not lg_ok(g, set(ctl.take_leagues)):
             return
         kinds, fired, gid = set(ctl.take_kinds), self.take_fired.setdefault(g["id"], set()), g["id"]
         def fire(kind):
@@ -2512,6 +2539,8 @@ def game_line(g, odds=("ou", "ml"), h=BOTTOM_H, size=HALF_SIZE, bar=True):
         parts += lg_("away") + [(team(g, "away"), tcol("away", "ascore", 0), f), (" @ ", GRAY, f)] + lg_("home") + \
                  [(team(g, "home"), tcol("home", "hscore", 0), f),
                   ("  " + when(g), (170, 170, 170), fs)]
+        if g.get("event"):
+            parts.append(("  " + g["event"], GOLD, fs))
         line = odds_text(g, odds)
         if line:
             parts.append(("  " + line, ODDS_COLOR, fs))
@@ -3620,7 +3649,7 @@ class Feed:
         lg = set((ctl.pin_leagues or ctl.leagues) if top else (ctl.bot_leagues or ctl.leagues))
         ids = set(ctl.top_ids if top else ctl.bot_ids)
         more = ctl.top_more if top else ctl.bot_more
-        ok = lambda g: not lg or g["league"] in lg
+        ok = lambda g: lg_ok(g, lg)
         live = lambda g: g["state"] == "in" or self.linger_left(g)
         if f == "mine":
             now = [g for g in self.my_games() if live(g)]
@@ -3634,7 +3663,7 @@ class Feed:
             tapped = [g for g in (self.game(i) for i in ctl.game_ids if not i.startswith("@")) if g]
             return tapped or self.picked()
         elif f == "all":
-            now = [g for g in visible_games(self.games, list(lg) or None, ctl.days)]
+            now = [g for g in visible_games(self.games, None, ctl.days) if ok(g)]
         else:
             now = []
         if ids:                                          # exact games picked: those (in the sports chosen)
@@ -3880,6 +3909,8 @@ DEMO_GAMES = [
 ]
 for _g, _tv in zip(DEMO_GAMES, ["FOX", "NBC", "CBS", "FOX", "CBS", "ESPN", "BTN", "ESPN"]):
     _g["tv"] = _tv
+DEMO_GAMES.append(dict(fake("CFB", "MSU", "BC", 0, 0, "pre", "Sat 3:30 PM EST", "MSU -2.5", 44.5, mla="-135", mlh="+115", hours=120),
+                      tv="ESPN", bowl=True, event="PINSTRIPE BOWL"))
 
 # ------------------------------------------------------------------ extras: trivia, last night, standings, countdown, stat leaders
 TRIVIA_FILE = os.path.join(HERE, "trivia.json")
