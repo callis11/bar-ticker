@@ -25,7 +25,7 @@
   .ring::before { content:""; position:absolute; width:5.8vw; height:5.8vw; border-radius:50%; background:var(--bg); }
   .ring span { position:relative; }
   /* while a song plays */
-  .now { position:fixed; left:2.5vw; bottom:2.5vw; display:flex; align-items:center; gap:1.2vw; padding:1vw 1.6vw 1vw 1vw;
+  .now { position:fixed; left:2.5vw; top:2.5vw; max-width:44vw; display:flex; align-items:center; gap:1.2vw; padding:1vw 1.6vw 1vw 1vw;
     background:var(--glass); backdrop-filter:blur(14px); border:1px solid var(--line); border-radius:1.4vw; max-width:55vw; transition:opacity .6s; }
   .pill { font-size:1vw; font-weight:800; letter-spacing:.2em; padding:.5vw .8vw; border-radius:.7vw; background:var(--pink); color:#120010; white-space:nowrap; }
   .pill.video { background:var(--cyan); color:#00131a; }
@@ -53,7 +53,7 @@
   .w2 { font-size:2.4vw; font-weight:600; color:rgba(255,255,255,.62); margin-top:.6vw; min-height:3vw; }
   .words.hidden { opacity:0; }
   /* my teams on the karaoke TV: score strip, big alerts, next game (switch: Setup > Spotify & TV on the ticker app) */
-  .tvstrip { position:fixed; left:2.5vw; top:2.5vw; display:flex; flex-direction:column; gap:.5vw; transition:opacity .6s; }
+  .tvstrip { position:fixed; left:2.5vw; top:9.5vw; display:flex; flex-direction:column; gap:.5vw; transition:opacity .6s; }
   .tvstrip .g { display:flex; align-items:center; gap:1vw; padding:.7vw 1.3vw; background:var(--glass); backdrop-filter:blur(14px);
     border:1px solid var(--line); border-left:.5vw solid var(--tc, var(--cyan)); border-radius:1.2vw; font-size:1.9vw; font-weight:800; white-space:nowrap; }
   .tvstrip .g small { font-size:1.2vw; font-weight:600; color:var(--dim); }
