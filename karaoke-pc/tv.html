@@ -20,6 +20,8 @@
   .song { font-size:3.4vw; font-weight:600; max-width:80vw; }
   .hint { margin-top:3vw; font-size:2vw; color:var(--dim); }
   .hint b { color:var(--ink); }
+  .join { margin-top:2.5vw; display:flex; align-items:center; justify-content:center; gap:2vw; }
+  #qr { width:11vw; height:11vw; background:#fff; border-radius:1vw; padding:.8vw; image-rendering:pixelated; }
   .ring { margin-top:3vw; width:7vw; height:7vw; border-radius:50%; display:grid; place-items:center; font-size:2.6vw; font-weight:700;
     background:conic-gradient(var(--pink) calc(var(--p) * 1%), rgba(255,255,255,.08) 0); }
   .ring::before { content:""; position:absolute; width:5.8vw; height:5.8vw; border-radius:50%; background:var(--bg); }
@@ -74,7 +76,8 @@
 <div class="screen" id="idle">
   <div class="kicker">Karaoke night</div>
   <div class="big">Grab the mic</div>
-  <div class="hint">Pick your song at <b>ticker.local/play</b></div>
+  <div class="join"><canvas id="qr" width="232" height="232"></canvas>
+    <div class="hint" style="margin:0;text-align:left">Scan to pick<br>your song</div></div>
   <div class="list" id="idleList"></div>
 </div>
 
@@ -95,6 +98,11 @@
 <div class="tvnext hidden" id="tvNext"></div>
 
 <script>
+(() => {                 // QR code for http://ticker.local/play (same one the ticker shows for trivia)
+  const Q = "1111111000110011001111111100000101010110110100000110111010010110011010111011011101001101011001011101101110101011111100101110110000010010001111010000011111111010101010101111111000000000010010010000000010101010001111111000100100110010101100000111000001000110101001110010111011111100001001001111011100101101011011010101111001011000010001011011011100100110010111110000101000101110110100111010100101001010101111100100110111111100000000000101110011000111111111111000111001101010011100000100010110110001101010111010101111001111100001011101001110101100010100101110101000001010011100110000010000101101000110101111111010110101111100011", N = 25, c = document.getElementById("qr"), x = c.getContext("2d"), m = c.width / N;
+  x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#000";
+  for (let i = 0; i < N * N; i++) if (Q[i] === "1") x.fillRect((i % N) * m, Math.floor(i / N) * m, Math.ceil(m), Math.ceil(m));
+})();
 // "Zach Bryan - I Remember Everything (feat. Kacey Musgraves) Official Audio" -> "Zach Bryan - I Remember Everything (feat. Kacey Musgraves)"
 const tidy = t => String(t || "").replace(/[\(\[][^\)\]]*(official|lyric|audio|video|visuali[sz]er|karaoke|hd|4k|remaster)[^\)\]]*[\)\]]/gi, "")
   .replace(/\b(official\s+)?(music\s+)?(audio|video|lyric video|visuali[sz]er)\b(\s+\d{4})?/gi, "").replace(/\s{2,}/g, " ").replace(/[\s\-|]+$/, "").trim();
@@ -128,7 +136,7 @@ function show(st) {
     $("#nowSong").textContent = tidy(st.now.song || st.now.title);
     $("#nowKind").textContent = st.now.kind === "video" ? "SING ALONG" : "KARAOKE";
     $("#nowKind").classList.toggle("video", st.now.kind === "video");
-    $("#nextList").innerHTML = st.next.length ? rows(st.next, 3) : '<div class="row"><span class="sg">Nobody yet. Request at ticker.local/play</span></div>';
+    $("#nextList").innerHTML = st.next.length ? rows(st.next, 3) : '<div class="row"><span class="sg">Nobody yet. Scan the code to pick a song</span></div>';
   }
   // the name card shows for the first 12 s of a song and the last 20 s; the up-next card stays up while there's a line
   const t = v.currentTime || 0, d = v.duration || 0;
