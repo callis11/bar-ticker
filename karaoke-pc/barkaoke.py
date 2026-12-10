@@ -546,6 +546,7 @@ def watchdog():
                             STATE["seq"] += 1
                         continue
                     now["phase"], now["wait_words"] = "play", False
+                    now["phase_at"] = time.time() - float(CFG["intro_secs"])   # the "TV never started" check counts from now
                     STATE["seq"] += 1
                 if now.get("phase") == "play" and STATE["player"]["id"] != now["id"] and time.time() - now["phase_at"] > float(CFG["intro_secs"]) + 25:
                     log("TV never started", now["title"], "- skipping")

@@ -95,6 +95,10 @@
 <div class="tvnext hidden" id="tvNext"></div>
 
 <script>
+// "Zach Bryan - I Remember Everything (feat. Kacey Musgraves) Official Audio" -> "Zach Bryan - I Remember Everything (feat. Kacey Musgraves)"
+const tidy = t => String(t || "").replace(/[\(\[][^\)\]]*(official|lyric|audio|video|visuali[sz]er|karaoke|hd|4k|remaster)[^\)\]]*[\)\]]/gi, "")
+  .replace(/\b(official\s+)?(music\s+)?(audio|video|lyric video|visuali[sz]er)\b(\s+\d{4})?/gi, "").replace(/\s{2,}/g, " ").replace(/[\s\-|]+$/, "").trim();
+
 const $ = s => document.querySelector(s);
 const v = $("#v");
 const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -112,7 +116,7 @@ function show(st) {
   $("#idleList").innerHTML = st.next.length ? rows(st.next, 6) : "";
   if (phase === "intro" && st.now) {
     $("#inWho").textContent = st.now.who;
-    $("#inSong").textContent = st.now.song || st.now.title;
+    $("#inSong").textContent = tidy(st.now.song || st.now.title);
     const left = Math.ceil(st.intro_left || 0);
     $("#inLeft").textContent = st.wait_words ? "🎵" : left;
     $("#inRing").style.setProperty("--p", st.wait_words ? 100 : Math.round(100 * (st.intro_left || 0) / (st.intro_total || 8)));
@@ -121,7 +125,7 @@ function show(st) {
   const playing = phase === "play" && st.now;
   if (playing) {
     $("#nowWho").textContent = st.now.who;
-    $("#nowSong").textContent = st.now.song || st.now.title;
+    $("#nowSong").textContent = tidy(st.now.song || st.now.title);
     $("#nowKind").textContent = st.now.kind === "video" ? "SING ALONG" : "KARAOKE";
     $("#nowKind").classList.toggle("video", st.now.kind === "video");
     $("#nextList").innerHTML = st.next.length ? rows(st.next, 3) : '<div class="row"><span class="sg">Nobody yet. Request at ticker.local/play</span></div>';
