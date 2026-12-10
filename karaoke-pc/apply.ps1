@@ -4,7 +4,10 @@ $ErrorActionPreference = "Continue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $K = "C:\ProgramData\karaoke"
 New-Item -ItemType Directory -Force $K | Out-Null
-function Get-File($url, $out) { Write-Host "download $url"; Invoke-WebRequest $url -OutFile $out -UseBasicParsing }
+function Get-File($url, $out) {   # a file that's in use is skipped (logged), never stops the whole update
+  Write-Host "download $url"
+  try { Invoke-WebRequest $url -OutFile $out -UseBasicParsing -ErrorAction Stop }
+  catch { Write-Host "  skipped (in use or offline): $($_.Exception.Message)" } }
 
 Write-Host "apply: basics"
 powercfg /change standby-timeout-ac 0
@@ -92,7 +95,12 @@ Start-ScheduledTask -TaskName "Karaoke Spotify words"
 Write-Host "apply: Bar Karaoke player (our own; replaces PiKaraoke)"
 $BIN = "$K\bin"
 New-Item -ItemType Directory -Force $BIN | Out-Null
-Get-File "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" "$BIN\yt-dlp.exe"
+# stop the player and any song downloads first, so their files can be replaced (they start again at the end)
+Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*player_start.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Get-Process yt-dlp, ffmpeg -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$K*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 2
+if (-not (Test-Path "$BIN\yt-dlp.exe")) {   # after the first install it updates itself (weekly task)
+  Get-File "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" "$BIN\yt-dlp.exe" }
 if (-not (Test-Path "$BIN\deno.exe")) {                                  # yt-dlp needs it to read YouTube
   Get-File "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" "$K\deno.zip"
   Expand-Archive "$K\deno.zip" -DestinationPath $BIN -Force
