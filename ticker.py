@@ -179,7 +179,7 @@ class Control:
             "sports_style": None, "pl_style": None, "stock_style": None, "wx_style": None, "sports_every": -1, "pl_every": -1,
             "stock_sets": ["big"], "crypto": list(DEFAULT_CRYPTO), "stock_mode": "scroll", "stock_secs": 8, "stock_every": -1,
             "wx_alerts": True, "wx_alert_level": "warnings", "stock_alerts": True, "stock_alert_pct": 3,
-            "game_speed": SCROLL_SPEED, "msg_on_image": False, "pin": "off", "pin_last": "picked", "bottom_on": True, "chill": False,
+            "game_speed": SCROLL_SPEED, "msg_on_image": False, "pin": "off", "pin_last": "picked", "pin_leagues": [], "bottom_on": True, "chill": False,
             # pictures: which ones (empty = all), one played on its own, seconds each, order, change style,
             # how often one pops up in the ticker, LED color boost
             "pic_ids": [], "pic_solo": "", "pic_secs": 10, "pic_order": "inorder", "pic_fx": "fade",
@@ -253,6 +253,7 @@ class Control:
         self.ranks = bool(self.ranks)
         self.pin = self.pin if self.pin in PIN_CHOICES else "off"
         self.pin_last = self.pin_last if self.pin_last in PIN_CHOICES and self.pin_last != "off" else "picked"
+        self.pin_leagues = [l for l in (self.pin_leagues or []) if l in SCROLL_CHOICES and l != "PL"]  # top-row sports; empty = all
         self.bottom_on = bool(self.bottom_on)
         self.chill = bool(self.chill)
         self.play_on = bool(self.play_on)
@@ -5255,6 +5256,21 @@ class Spotify:
         """Jukebox mode: requests just play, one after another; no countdown, no words, the ticker keeps its scores."""
         return self.cfg.get("mode") == "jukebox"
 
+    def device_for(self, kind):
+        """Name That Tune: the Spotify device to play on. kind 'tv' = the TV, 'pc' = the karaoke PC, anything else = whatever is
+        playing. Returns (id, name), or (None, None) when that device isn't listed (then it plays where Spotify already is)."""
+        if kind not in ("tv", "pc"):
+            return None, None
+        try:
+            ds = self.api("GET", "/me/player/devices").get("devices", [])
+        except Exception:
+            return None, None
+        def is_pc(d): return d.get("type") == "Computer"
+        def is_tv(d): return d.get("type") in ("TV", "CastVideo", "GameConsole", "STB", "AVR", "AudioDongle") or \
+            bool(re.search(r"\b(tv|vizio|roku|samsung|lg|sony|chromecast|fire|bravia|tcl|hisense)\b", d.get("name", ""), re.I))
+        pick = next((d for d in ds if (is_pc(d) if kind == "pc" else is_tv(d) and not is_pc(d))), None)
+        return (pick["id"], pick["name"]) if pick else (None, None)
+
     def any_device(self):
         """The TV even when Spotify has dropped it as 'active' (paused a while): playing, remembered, or listed."""
         dev = self.preferred() or self.device() or self.last_dev
@@ -7293,6 +7309,9 @@ def tune_questions(n, decades):
     return out
 
 
+TUNE_OPT = {"dev": "auto", "sound": True}      # Name That Tune: which speaker ("tv" | "pc" | "auto") and whether it plays at all
+
+
 def tune_loop():
     """Plays each Name That Tune song when its question comes up; pauses Spotify when the game ends."""
     played, active = None, False
@@ -7305,10 +7324,15 @@ def tune_loop():
                 q = GAME.qs[GAME.n]
                 if q.get("tune") and played != (id(GAME.qs), GAME.n):
                     played, active = (id(GAME.qs), GAME.n), True
-                    SPOTIFY.api("PUT", "/me/player/play", body={"uris": [q["tune"]], "position_ms": q.get("tune_ms", 30000)})
+                    if TUNE_OPT["sound"]:                         # sound ticked off: the host plays the song themselves
+                        dev, _ = SPOTIFY.device_for(TUNE_OPT["dev"])
+                        SPOTIFY.api("PUT", "/me/player/play", {"device_id": dev} if dev else None,
+                                    body={"uris": [q["tune"]], "position_ms": q.get("tune_ms", 30000)})
             elif active and st in ("final", "off", "break"):
                 active = False
-                SPOTIFY.api("PUT", "/me/player/pause")
+                if TUNE_OPT["sound"]:
+                    dev, _ = SPOTIFY.device_for(TUNE_OPT["dev"])
+                    SPOTIFY.api("PUT", "/me/player/pause", {"device_id": dev} if dev else None)
         except Exception as e:
             SPOTIFY.err = "Name that tune: " + str(e)[:80]
             time.sleep(3)
@@ -8138,6 +8162,11 @@ def make_handler(ctl, feed):
                             return self.send(200, {"pid": GAME.join(j.get("name"), j.get("pid"))})
                         except ValueError as e:
                             return self.send(400, {"error": str(e)})
+                    if act == "devices":                     # which speakers Name That Tune can use right now
+                        try:
+                            return self.send(200, {"tv": SPOTIFY.device_for("tv")[1], "pc": SPOTIFY.device_for("pc")[1]})
+                        except Exception:
+                            return self.send(200, {"tv": None, "pc": None})
                     if act == "answer":
                         return self.send(200, {"ok": GAME.answer(j.get("pid"), j.get("choice", -1))})
                     if act == "team":                        # a player picks their team
@@ -8149,6 +8178,8 @@ def make_handler(ctl, feed):
                     if act == "open":
                         GAME.open()
                     elif act == "start" and j.get("tune"):    # Name That Tune: songs from Spotify
+                        TUNE_OPT["dev"] = j.get("tune_dev") if j.get("tune_dev") in ("tv", "pc") else "auto"
+                        TUNE_OPT["sound"] = j.get("tune_sound") is not False
                         need = max(3, min(30, int(j.get("rounds") or 10))) * max(1, min(5, int(j.get("sets") or 1)))
                         try:
                             pool = tune_questions(need, j.get("decades"))
