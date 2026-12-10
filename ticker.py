@@ -132,6 +132,34 @@ def is_close(g):
     """Late in the game and within one score (see CLOSE)."""
     return late(g) and abs(g["ascore"] - g["hscore"]) <= CLOSE[g["league"]]["margin"]
 
+def is_ot(g):
+    """Overtime (or extra innings)."""
+    return g["state"] == "in" and (g.get("period") or 0) > REG_PERIODS.get(g["league"], 99)
+
+def favorite(g):
+    """"away" / "home": the team expected to win (better ranking or seed, else a big moneyline favorite), or None."""
+    ar, hr = g.get("arank"), g.get("hrank")
+    if ar and (not hr or ar < hr):
+        return "away"
+    if hr and (not ar or hr < ar):
+        return "home"
+    try:
+        ma, mh = int(g.get("mla")), int(g.get("mlh"))
+    except (TypeError, ValueError):
+        return None
+    return "away" if ma <= -200 and ma < mh else "home" if mh <= -200 and mh < ma else None
+
+def is_upset(g):
+    """Upset watch: late, and the favorite is losing."""
+    fav = favorite(g)
+    if not fav or not late(g):
+        return False
+    me, them = ("ascore", "hscore") if fav == "away" else ("hscore", "ascore")
+    return g[me] < g[them]
+
+TAKE_INFO = {"close": ("CLOSE GAME", (255, 170, 0), (255, 255, 255)), "ot": ("OVERTIME", (230, 40, 40), (255, 255, 255)),
+             "upset": ("UPSET WATCH", (170, 60, 255), (255, 255, 255)), "final": ("FINAL", (40, 40, 40), (255, 215, 0))}
+
 PARLAYLABS = "https://callis11.github.io/parlay-lab"
 PL_REFRESH = 600           # check ParlayLabs every 10 minutes
 PL_SPORTS  = {"NFL": "", "NBA": "/nba", "CFB": "/cfb", "CBB": "/cbb"}
@@ -151,6 +179,10 @@ LEAGUES = [  # (label, espn path, color)
     ("MLB", "baseball/mlb",                      (255, 40, 40)),
 ]
 ROW_SRCS = ["games", "mix", "weather", "standings", "stocks", "parlay", "crawl", "off"]   # what a row of the split screen shows
+TAKE_KINDS = ("close", "ot", "upset", "final")    # big moments in other games: close late, overtime, upset watch, final buzzer
+TAKE_HOLD = 90                                   # a taken-over game stays up this long after it stops being a big moment
+REG_PERIODS = {"NFL": 4, "CFB": 4, "NBA": 4, "CBB": 2, "NHL": 3, "MLB": 9}
+CHAN = {"on": True}                              # show the TV channel next to every game
 TOP_N = 10                                       # "all sports": the best ten games (the phone can expand it)
 PIN_CHOICES = ["off", "mine", "live", "close", "picked"]   # split screen: what stays on the top row
 TOP_H      = ROWS // 2 - 1                       # top row height when split (then a divider line, then the bottom row)
@@ -181,7 +213,7 @@ class Control:
             "sports_style": None, "pl_style": None, "stock_style": None, "wx_style": None, "sports_every": -1, "pl_every": -1,
             "stock_sets": ["big"], "crypto": list(DEFAULT_CRYPTO), "stock_mode": "scroll", "stock_secs": 8, "stock_every": -1,
             "wx_alerts": True, "wx_alert_level": "warnings", "stock_alerts": True, "stock_alert_pct": 3,
-            "game_speed": SCROLL_SPEED, "msg_on_image": False, "pin": "off", "pin_last": "picked", "pin_leagues": [], "bottom_on": True, "top_src": "games", "bot_src": "mix", "bot_pin": "all", "bot_leagues": [], "top_ids": [], "bot_ids": [], "top_more": False, "bot_more": False, "chill": False,
+            "game_speed": SCROLL_SPEED, "msg_on_image": False, "pin": "off", "pin_last": "picked", "pin_leagues": [], "bottom_on": True, "top_src": "games", "bot_src": "mix", "bot_pin": "all", "bot_leagues": [], "top_ids": [], "bot_ids": [], "top_more": False, "bot_more": False, "take_on": True, "take_where": "bot", "take_kinds": list(TAKE_KINDS), "take_leagues": [], "take_secs": 8, "chan_on": True, "chill": False,
             # pictures: which ones (empty = all), one played on its own, seconds each, order, change style,
             # how often one pops up in the ticker, LED color boost
             "pic_ids": [], "pic_solo": "", "pic_secs": 10, "pic_order": "inorder", "pic_fx": "fade",
@@ -264,6 +296,13 @@ class Control:
         self.top_ids = [str(i) for i in (self.top_ids or [])][:60]     # exact games picked for this row
         self.bot_ids = [str(i) for i in (self.bot_ids or [])][:60]
         self.top_more, self.bot_more = bool(self.top_more), bool(self.bot_more)   # "all sports": top 10 or everything
+        self.take_on = bool(self.take_on)                                          # big moments in other games take over
+        self.take_where = self.take_where if self.take_where in ("top", "bot", "flash") else "bot"
+        self.take_kinds = [k for k in (self.take_kinds or []) if k in TAKE_KINDS]
+        self.take_leagues = [l for l in (self.take_leagues or []) if l in SCROLL_CHOICES and l != "PL"]
+        self.take_secs = max(3, min(20, int(self.take_secs or 8)))
+        self.chan_on = bool(self.chan_on)
+        CHAN["on"] = self.chan_on
         self.chill = bool(self.chill)
         self.play_on = bool(self.play_on)
         self.look = set_look(self.look)
@@ -1467,7 +1506,7 @@ def default_words(name, kind):
             "sack": ["SACK!", f"{name} D!"], "int": ["INTERCEPTION!", f"{name}!"], "fumble": ["FUMBLE!", f"{name} BALL!"],
             "fg": ["FIELD GOAL!", f"{name}!"], "big": ["BIG PLAY!", f"{name}!"],
             "goal": ["GOAL!", f"{name}!"], "run": ["RUN SCORES!", f"{name}!"], "hr": ["HOME RUN!", f"{name}!"],
-            "lead": ["LEAD CHANGE!", f"{name} AHEAD!"]}[kind]
+            "lead": ["LEAD CHANGE!", f"{name} AHEAD!"]}.get(kind, [name])
 
 def default_theme(league, abbr, kind):
     if league == "ANY":                              # every game: flash, the score, back to the ticker
@@ -1574,6 +1613,35 @@ class AlertWatcher:
         self.prev, self.close_shown, self.queue = {}, set(), []
         self.rz_at = {}                                  # game id -> when its last red-zone alert fired
         self.seen_any = set()
+        self.take_fired, self.taking = {}, {}            # takeovers: kinds already shown per game; game id -> last time it qualified
+
+    def take_check(self, g, ctl):
+        """Close late / overtime / upset watch / final buzzer in a game that isn't one of yours: a flash with the score
+        and channel, then the game is held where you picked (top row, bottom row, or just the flash)."""
+        if not ctl.take_on or (ctl.take_leagues and g["league"] not in ctl.take_leagues):
+            return
+        kinds, fired, gid = set(ctl.take_kinds), self.take_fired.setdefault(g["id"], set()), g["id"]
+        def fire(kind):
+            fired.add(kind)
+            a = Alert(kind, g, None, TAKE_INFO[kind])
+            a.key, a.take, a.secs = f"TAKE|ALL|{kind}", True, ctl.take_secs
+            tv = f"  ·  {g['tv']}" if g.get("tv") else ""
+            short = f"{team(g, 'away')} {g['ascore']}  {team(g, 'home')} {g['hscore']}"
+            a.words = [TAKE_INFO[kind][0], f"{short}{tv}"]
+            a.score = f"{short}  {g['detail']}{tv}"
+            self.queue.append(a)
+        if g["state"] == "in":
+            now = {k for k, f in (("close", is_close), ("ot", is_ot), ("upset", is_upset)) if f(g) and k in kinds}
+            for k in ("ot", "upset", "close"):
+                if k in now and k not in fired:
+                    fire(k)
+                    break                                  # one flash at a time; the next refresh can add another
+            if now:
+                self.taking[gid] = time.time()
+        elif g["state"] == "post" and "final" in kinds and "final" not in fired and fired & {"close", "ot", "upset"} \
+                and time.time() - self.taking.get(gid, 0) < TAKE_HOLD * 2:
+            fire("final")
+            self.taking[gid] = time.time() - TAKE_HOLD + 45   # the final stays up about 45 seconds more
 
     def held_alerts(self, g, old):
         """A game held on the top row that isn't one of my teams: touchdowns, big plays, red zone and the win,
@@ -1611,18 +1679,17 @@ class AlertWatcher:
                 self.prev[g["id"]] = g
                 if old is not None:
                     self.held_alerts(g, old)
+                if ctl and g["id"] in self.seen_any:
+                    self.take_check(g, ctl)                  # a taken-over game held up top keeps its takeover going
+                self.seen_any.add(g["id"])
                 continue
             if not abbr:
                 if g["id"] not in self.seen_any:            # first look (e.g. just switched on): no alert
                     self.seen_any.add(g["id"])
-                    if is_close(g):
-                        self.close_shown.add(g["id"])
+                    self.take_fired[g["id"]] = {k for k, f in (("close", is_close), ("ot", is_ot), ("upset", is_upset)) if f(g)}
                     continue
-                # any game in your sports getting tight late (your own teams have their own close alert)
-                if ctl and is_close(g) and g["id"] not in self.close_shown and \
-                        (not ctl.leagues or g["league"] in ctl.leagues) and ctl.theme(ANY_CLOSE)["on"]:
-                    self.close_shown.add(g["id"])
-                    self.queue.append(Alert("close", g, None, ANY_INFO))
+                if ctl:
+                    self.take_check(g, ctl)                  # big moments in other games (your teams have their own alerts)
                 continue
             old = self.prev.get(g["id"])
             self.prev[g["id"]] = g
@@ -2445,6 +2512,8 @@ def game_line(g, odds=("ou", "ml"), h=BOTTOM_H, size=HALF_SIZE, bar=True):
                                    ("  " + g["detail"], RED if g["state"] == "in" else (150, 150, 150), fs)]
         if downs(g):
             parts.append(("  " + downs(g), down_color(g), fs))
+        if CHAN["on"] and g.get("tv") and g["state"] == "in":
+            parts.append(("  " + g["tv"], (120, 170, 255), fs))
     bsize = size / 22
     LH = h - 6                                            # logo size on a half-height row
     plen = lambda t, pf: 11 * bsize + 5 if t == "@BALL" else LH + 4 if t.startswith("@LOGO") else pf.getlength(t)
@@ -3247,6 +3316,7 @@ class Feed:
     def row_items(self, src, skip=()):
         """What a row cycles through, one at a time: [(kind, data)]. src: weather / stocks / standings / parlay / mix."""
         ctl, out = self.ctl, []
+        src = "mix" if src == "crawl" else src
         if src in ("mix",):
             rest = [g for g in self.held_games("bot") if g["id"] not in skip] if ctl.bot_pin != "all" or True else []
             if rest:
@@ -3508,7 +3578,25 @@ class Feed:
             return []
         return self.held_games("top")
 
+    def taken_games(self):
+        """Other games having a big moment right now (close late, OT, upset watch), newest first."""
+        if not self.ctl.take_on or self.ctl.take_where == "flash":
+            return []
+        now, out = time.time(), []
+        for gid, at in sorted(self.watcher.taking.items(), key=lambda x: -x[1]):
+            g = self.game(gid)
+            if g and now - at < TAKE_HOLD and not mine(g)[0]:
+                out.append(g)
+        return out[:3]
+
     def held_games(self, which):
+        out = self._held_games(which)
+        if which == "top" and self.ctl.take_where == "top":   # big moments share the top row
+            have = {g["id"] for g in out}
+            out = out + [g for g in self.taken_games() if g["id"] not in have]
+        return out
+
+    def _held_games(self, which):
         """The games one row shows. Filter (My teams / Live / Close / Picked / All), sports (none picked = all of them),
         exact games picked inside a sport, and "all sports" is capped to the best ten unless expanded."""
         ctl = self.ctl
@@ -3775,6 +3863,8 @@ DEMO_GAMES = [
     fake("CFB", "MSU", "IOWA", 21, 17, "in", "3rd 9:58", period=3, hours=-2, hrank=22, down="2nd & 4", spot="IOWA 41", poss="away"),
     fake("CBB", "MSU", "DUKE", 0, 0, "pre", "Tue 9:00 PM EST", "DUKE -3", 148.5, mla="+130", mlh="-155", hours=72, arank=15, hrank=6),
 ]
+for _g, _tv in zip(DEMO_GAMES, ["FOX", "NBC", "CBS", "FOX", "CBS", "ESPN", "BTN", "ESPN"]):
+    _g["tv"] = _tv
 
 # ------------------------------------------------------------------ extras: trivia, last night, standings, countdown, stat leaders
 TRIVIA_FILE = os.path.join(HERE, "trivia.json")
@@ -8581,8 +8671,11 @@ def run_display(ctl, feed, matrix):
             return None
         tA, bA = row_active("top"), row_active("bot")
         ts, bs = ctl.top_src, row_src("bot")
+        tk = bool(feed.taken_games())
+        if tk and not tA:                               # no top row: a big moment gets one, the ticker goes below
+            return [("top", "take"), ("bot", bs if bA else "mix")]
         if tA and bA:
-            return None if (ts == "games" and bs == "crawl") else [("top", ts), ("bot", bs)]
+            return None if (ts == "games" and bs == "crawl" and not tk) else [("top", ts), ("bot", bs)]
         if tA:
             return None if ts == "games" else [("top", ts)]
         if bA:
@@ -8602,6 +8695,11 @@ def run_display(ctl, feed, matrix):
 
     def row_frame(which, src, h, other_src=None):
         now = time.time()
+        if src == "take" or (which == "bot" and ctl.take_where == "bot" and feed.taken_games()):
+            tk = feed.taken_games()                     # a big moment in another game owns this row for now
+            if tk:
+                return pinned_frame(tk, now, ctl, h)
+            src = "mix" if src == "take" else src
         if src == "games":
             gs = feed.held_games(which)
             return pinned_frame(gs, now, ctl, h) if gs else row_empty(src, h)
@@ -8682,7 +8780,7 @@ def run_display(ctl, feed, matrix):
             horn_fire(al)                         # your goal horn song on Spotify (if you set one)
         th = ctl.theme(al.key) if al and (al.key == ANY_CLOSE or (al.game["league"], al.abbr) in MY_TEAMS) else None
         if al and (th is None or th["on"]):       # takeover, then go back to whatever was showing
-            start, secs = time.time(), alert_len(th) if th else ALERT_SECONDS
+            start, secs = time.time(), alert_len(th) if th else (getattr(al, "secs", None) or ALERT_SECONDS)
             while (t := time.time() - start) < secs:
                 show(alert_frame(al, t, th, ctl.lib, ctl.pic_boost)); time.sleep(1 / 30)
             x, inter, last_pic = W, None, time.time()

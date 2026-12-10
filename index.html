@@ -93,6 +93,25 @@
   .back { width:auto !important; padding:8px 14px !important; }
   .goto { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; margin-top:8px; }
   #topGames .game { padding:8px 10px; }
+  /* Home: each row is one line; tap to open it */
+  .rowLine { width:100%; display:flex; align-items:center; gap:10px; background:#ffffff08; border:2px solid var(--line, #2a2f3a);
+             border-radius:14px; padding:10px 12px; color:inherit; font:inherit; text-align:left; margin-top:8px; }
+  .rowLine.open { border-color:#2ecc71; }
+  .rowLine .ri { font-size:26px; width:32px; text-align:center; }
+  .rowLine .rt { flex:1; min-width:0; }
+  .rowLine .rt b { display:block; font-size:16px; }
+  .rowLine .rt small { display:block; color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rowLine .chev { color:var(--dim); font-size:18px; transition:transform .15s; }
+  .rowLine.open .chev { transform:rotate(90deg); }
+  .rowEd { padding:8px 2px 4px; }
+  .rowEd .lbl { margin-top:10px; }
+  .ptiles.small { grid-template-columns:repeat(4,1fr); gap:6px; }
+  .ptiles.small button { padding:6px 2px 5px; border-radius:12px; }
+  .ptiles.small .ico { font-size:20px; }
+  .ptiles.small b { font-size:12.5px; }
+  .ptiles button.on { border-color:#2ecc71; background:#2ecc7118; }
+  .ptiles button.on .ico { filter:none; opacity:1; }
+  .linkBtn { width:100%; background:none; border:0; color:#60a5fa; font:inherit; font-size:15px; text-align:left; padding:10px 2px 4px; }
   .ptiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
   .ptiles button { background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:14px; color:inherit; font:inherit;
                   padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center; gap:3px; }
@@ -371,9 +390,12 @@
 
 <div class="card panel" data-panel="home" id="screenQuick">
   <h2>🖥️ What's on the screen</h2>
-  <p class="hint" style="margin:0 0 6px">Two rows. Each one shows what you pick: games, weather, standings, stocks or ParlayLabs.</p>
   <div id="rowsBody"></div>
-  <div class="switch" style="margin:12px 0 0"><span>▶️ Show the last play <small class="dim">(one live game on top: "Goff pass to St. Brown for 14…")</small></span><input type="checkbox" id="playOn"></div>
+  <div id="moreSwitches" hidden>
+    <div class="switch"><span>📺 Channel next to every game</span><input type="checkbox" id="chanOn"></div>
+    <div class="switch"><span>▶️ Last play beside a live game <small class="dim">(one game on top)</small></span><input type="checkbox" id="playOn"></div>
+  </div>
+  <button class="linkBtn" id="moreToggle">⚙️ More options</button>
 </div>
 
 <div class="card panel" data-panel="home">
@@ -4765,58 +4787,99 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     }
     setTimeout(poll, 600);
   };
-  // ---- the two rows: same picker for both (what to show, then sports, then exact games)
-  const ROW_SRC = [["mine","⭐","My teams","g"],["live","🔴","Live games","g"],["close","🔥","Close games","g"],["all","🏟️","All games","g"],
-    ["weather","⛅","Weather","s"],["standings","🏆","Standings","s"],["stocks","📈","Stocks","s"],["parlay","🎯","ParlayLabs","s"],
-    ["mix","🔀","Everything","s"],["crawl","📜","Scrolling","s"],["off","🚫","Off","s"]];
+  // ---- the two rows: same picker for both (what to show, then sports, then exact games); collapsed to one line each
+  const ROW_SRC = [["mine","⭐","My teams"],["live","🔴","Live games"],["close","🔥","Close games"],["all","🏟️","All games"],
+    ["weather","⛅","Weather"],["standings","🏆","Standings"],["stocks","📈","Stocks"],["parlay","🎯","ParlayLabs"],
+    ["mix","🔀","Everything"],["crawl","📜","Scrolling"],["off","🚫","Off"]];
   const ROW_TOP = new Set(["mine","live","close","weather","standings","stocks","parlay","off"]);
+  const SRC_BY = Object.fromEntries(ROW_SRC.map(x => [x[0], x]));
+  const TAKE = [["close","🔥","Close late"],["ot","⏱️","Overtime"],["upset","😱","Upset watch"],["final","🏁","Final buzzer"]];
+  const TAKE_WHERE = [["top","⬆️","Top row"],["bot","⬇️","Bottom row"],["flash","⚡","Flash only"]];
+  const UI = {top: false, bot: false, take: false, gtop: false, gbot: false};
+  const isGames = v => ["mine","live","close","all"].includes(v);
   const rowCur = r => { if (r === "top") { const p = S.pin || "off"; return p === "off" ? "off" : (S.top_src || "games") === "games" ? (p === "picked" ? "mine" : p) : S.top_src; }
     if (S.bottom_on === false || S.bot_src === "off") return "off"; return (S.bot_src || "mix") === "games" ? (S.bot_pin || "all") : (S.bot_src || "mix"); };
-  const rowSet = (r, v) => { const top = r === "top", g = ["mine","live","close","all"].includes(v);
+  const rowSet = (r, v) => { const top = r === "top", g = isGames(v);
     if (top) return v === "off" ? {pin: "off", top_src: "games"} : g ? {top_src: "games", pin: v, pin_last: v} : {top_src: v, pin: (S.pin && S.pin !== "off") ? S.pin : (S.pin_last || "mine")};
     return v === "off" ? {bottom_on: false} : g ? {bottom_on: true, bot_src: "games", bot_pin: v} : {bottom_on: true, bot_src: v}; };
   const rowGames = r => { const top = r === "top", f = rowCur(r), lg = new Set(top ? (S.pin_leagues || []) : (S.bot_leagues || []));
-    return (S.games || []).filter(g => (!lg.size || lg.has(g.league)) && (f === "mine" ? g.mine && g.state !== "post" : f === "live" ? g.state === "in" : f === "close" ? g.state === "in" && g.close : g.state !== "post" || true))
+    return (S.games || []).filter(g => (!lg.size || lg.has(g.league)) && (f === "mine" ? g.mine && g.state !== "post" : f === "live" ? g.state === "in" : f === "close" ? g.state === "in" && g.close : true))
       .sort((a, b) => ({in: 0, pre: 1, post: 2}[a.state] - {in: 0, pre: 1, post: 2}[b.state]) || ((b.mine ? 1 : 0) - (a.mine ? 1 : 0)) || ((a.start || 0) - (b.start || 0))); };
   const gameLabel = g => { const sc = g.state === "pre" ? `${esc(g.away)} @ ${esc(g.home)}` : `${esc(g.away)} ${g.ascore} – ${esc(g.home)} ${g.hscore}`;
-    return `${sc}<small>${g.state === "in" ? "● " : ""}${esc((g.detail || "").replace(/ - .*/, ""))}</small>`; };
+    return `${sc}<small>${g.state === "in" ? "● " : ""}${esc((g.detail || "").replace(/ - .*/, ""))}${g.tv ? " · " + esc(g.tv) : ""}</small>`; };
+  const tile = (attrs, on, ico, name) => `<button ${attrs} class="${on ? "on" : ""}"><span class="ico">${ico}</span><b>${name}</b></button>`;
+  const sportTiles = (attr, set) => tile(`${attr} data-l=""`, !set.size, "🌐", "All") + SPORTS.map(([k]) => tile(`${attr} data-l="${k}"`, set.has(k), SPORT_ICO[k], k)).join("");
+  function rowSummary(r) {
+    const cur = rowCur(r), x = SRC_BY[cur] || SRC_BY.off;
+    if (!isGames(cur)) return [x[1], x[2]];
+    const lg = top => (top ? S.pin_leagues : S.bot_leagues) || [], L = lg(r === "top"), ids = (r === "top" ? S.top_ids : S.bot_ids) || [];
+    return [x[1], `${x[2]} · ${L.length ? L.join(", ") : "all sports"}${ids.length ? ` · ${ids.length} picked` : ""}`];
+  }
   function paintRows() {
     const el = $("#rowsBody"); if (!el) return;
-    el.innerHTML = ["top", "bot"].map(r => {
-      const top = r === "top", cur = rowCur(r), isG = ["mine","live","close","all"].includes(cur), name = top ? "Top row" : "Bottom row";
-      const tiles = ROW_SRC.filter(x => !top || ROW_TOP.has(x[0])).map(x => `<button data-r="${r}" data-v="${x[0]}" class="${cur === x[0] ? "on" : ""}"><span class="ico">${x[1]}</span><b>${x[2]}</b></button>`).join("");
-      let more = "";
-      if (isG) {
-        const lg = new Set(top ? (S.pin_leagues || []) : (S.bot_leagues || [])), ids = new Set(top ? (S.top_ids || []) : (S.bot_ids || []));
-        const sports = `<button data-r="${r}" data-l="" class="${lg.size ? "" : "on"}"><span class="ico">🌐</span><b>All sports</b></button>` +
-          SPORTS.map(([k, n]) => `<button data-r="${r}" data-l="${k}" class="${lg.has(k) ? "on" : ""}"><span class="ico">${SPORT_ICO[k]}</span><b>${n}</b></button>`).join("");
-        const all = rowGames(r), open = top ? S.top_more : S.bot_more, cap = !lg.size && !open && all.length > 10;
-        const list = cap ? all.slice(0, 10) : all;
-        let rows = "";
-        if (!list.length) rows = `<p class="hint" style="margin:6px 0 0">No ${cur === "live" ? "live " : cur === "close" ? "close " : cur === "mine" ? "team " : ""}games right now.</p>`;
-        else for (const lgk of [...new Set(list.map(g => g.league))]) {
-          rows += (lg.size || list.some(g => g.league !== list[0].league) ? `<div class="lbl" style="margin:8px 0 2px">${SPORT_ICO[lgk] || ""} ${lgk}</div>` : "") +
-            list.filter(g => g.league === lgk).map(g => `<div class="tgame"><div class="tm">${gameLabel(g)}</div><button class="btn ${ids.has(g.id) ? "" : "ghost"}" data-r="${r}" data-g="${g.id}">${ids.has(g.id) ? "✓ Showing" : "Show"}</button></div>`).join("");
+    const html = ["top", "bot"].map(r => {
+      const top = r === "top", cur = rowCur(r), [ico, sum] = rowSummary(r), open = UI[r];
+      let ed = "";
+      if (open) {
+        ed = `<div class="ptiles four small">${ROW_SRC.filter(x => !top || ROW_TOP.has(x[0])).map(x => tile(`data-r="${r}" data-v="${x[0]}"`, cur === x[0], x[1], x[2])).join("")}</div>`;
+        if (isGames(cur)) {
+          const lg = new Set(top ? (S.pin_leagues || []) : (S.bot_leagues || [])), ids = new Set(top ? (S.top_ids || []) : (S.bot_ids || []));
+          ed += `<div class="lbl">Sports</div><div class="ptiles four small">${sportTiles(`data-r="${r}"`, lg)}</div>`;
+          const gk = top ? "gtop" : "gbot";
+          ed += `<button class="linkBtn" data-ui="${gk}">${UI[gk] ? "▾" : "▸"} Pick exact games <small class="dim">${ids.size ? `(${ids.size} picked)` : "(automatic)"}</small></button>`;
+          if (UI[gk]) {
+            const all = rowGames(r), more = top ? S.top_more : S.bot_more, cap = !lg.size && !more && all.length > 10;
+            const list = cap ? all.slice(0, 10) : all;
+            let rows = list.length ? "" : `<p class="hint" style="margin:4px 0 0">No ${{live: "live ", close: "close ", mine: "team "}[cur] || ""}games right now.</p>`;
+            for (const k of [...new Set(list.map(g => g.league))])
+              rows += `<div class="lbl">${SPORT_ICO[k] || ""} ${k}</div>` + list.filter(g => g.league === k).map(g =>
+                `<div class="tgame"><div class="tm">${gameLabel(g)}</div><button class="btn ${ids.has(g.id) ? "" : "ghost"}" data-r="${r}" data-g="${g.id}">${ids.has(g.id) ? "✓ On" : "Add"}</button></div>`).join("");
+            ed += rows + (all.length > 10 && !lg.size ? `<button class="btn ghost" data-r="${r}" data-more="1" style="width:100%;margin-top:8px">${more ? "▴ Top 10 only" : `▾ Show all ${all.length} games`}</button>` : "") +
+              (ids.size ? `<button class="btn ghost" data-r="${r}" data-clear="1" style="width:100%;margin-top:6px">Back to automatic</button>` : "");
+          }
         }
-        more = `<div class="lbl" style="margin-top:8px">Sports</div><div class="ptiles sp" data-sp="${r}">${sports}</div>
-          <div class="lbl" style="margin-top:8px">Games <small class="dim">${ids.size ? `(you picked ${ids.size})` : "(automatic: tap to pick exact ones)"}</small></div>${rows}` +
-          (all.length > 10 && !lg.size ? `<button class="btn ghost" data-r="${r}" data-more="1" style="width:100%;margin-top:8px">${open ? "▴ Show fewer (top 10)" : `▾ Show all ${all.length} games`}</button>` : "") +
-          (ids.size ? `<button class="btn ghost" data-r="${r}" data-clear="1" style="width:100%;margin-top:6px">Clear my picks</button>` : "");
+        ed = `<div class="rowEd">${ed}</div>`;
       }
-      return `<div class="lbl" style="margin-top:${top ? 4 : 16}px">${name}</div><div class="ptiles four">${tiles}</div>${more}`;
+      return `<button class="rowLine ${open ? "open" : ""}" data-ui="${r}"><span class="ri">${ico}</span><span class="rt"><b>${top ? "Top row" : "Bottom row"}</b><small>${esc(sum)}</small></span><span class="chev">›</span></button>${ed}`;
     }).join("");
+    // big moments in other games: flash, then where you picked
+    const kinds = new Set(S.take_kinds || TAKE.map(x => x[0])), where = S.take_where || "bot", on = S.take_on !== false;
+    const tsum = on ? `${TAKE.filter(x => kinds.has(x[0])).map(x => x[2].split(" ")[0]).join(", ") || "nothing picked"} → ${{top: "top row", bot: "bottom row", flash: "flash only"}[where]}` : "Off";
+    let ted = "";
+    if (UI.take) {
+      const tl = new Set(S.take_leagues || []);
+      ted = `<div class="rowEd"><div class="switch" style="margin-top:4px"><span>Other games can take over <small class="dim">(score + channel flash first)</small></span><input type="checkbox" id="takeOn" ${on ? "checked" : ""}></div>
+        <div class="lbl">When</div><div class="ptiles four small">${TAKE.map(x => tile(`data-tk="${x[0]}"`, kinds.has(x[0]), x[1], x[2])).join("")}</div>
+        <div class="lbl">After the flash, show it on</div><div class="ptiles small" style="grid-template-columns:repeat(3,1fr)">${TAKE_WHERE.map(x => tile(`data-tw="${x[0]}"`, where === x[0], x[1], x[2])).join("")}</div>
+        <div class="lbl">Sports</div><div class="ptiles four small">${sportTiles(`data-tsp="1"`, tl)}</div>
+        <div class="seg" id="takeSecs" style="margin-top:10px"><span class="segLabel">Flash</span>${[5, 8, 12].map(n => `<button data-ts="${n}" class="${(S.take_secs || 8) === n ? "on" : ""}">${n} sec</button>`).join("")}</div></div>`;
+    }
+    el.innerHTML = html + `<button class="rowLine ${UI.take ? "open" : ""}" data-ui="take"><span class="ri">🚨</span><span class="rt"><b>Big moments</b><small>${esc(tsum)}</small></span><span class="chev">›</span></button>${ted}`;
+    if ($("#chanOn")) $("#chanOn").checked = S.chan_on !== false;
   }
+  $("#moreToggle").onclick = () => { const m = $("#moreSwitches"); m.hidden = !m.hidden; $("#moreToggle").textContent = m.hidden ? "⚙️ More options" : "⚙️ Fewer options"; };
+  $("#chanOn").onchange = e => save({chan_on: e.target.checked}, e.target.checked ? "Channels on" : "Channels off");
   $("#screenQuick").onclick = e => {
+    const u = e.target.closest("[data-ui]");
+    if (u) { const k = u.dataset.ui; const was = UI[k]; if (["top", "bot", "take"].includes(k)) { UI.top = UI.bot = UI.take = false; } UI[k] = !was; return paintRows(); }
+    const t = e.target.closest("button[data-tk],button[data-tw],button[data-tsp],button[data-ts]");
+    if (t) {
+      if (t.dataset.tk) { const k = new Set(S.take_kinds || TAKE.map(x => x[0])); k.has(t.dataset.tk) ? k.delete(t.dataset.tk) : k.add(t.dataset.tk); return save({take_kinds: [...k], take_on: true}); }
+      if (t.dataset.tw) return save({take_where: t.dataset.tw, take_on: true}, "Big moments: " + t.querySelector("b").textContent);
+      if (t.dataset.ts) return save({take_secs: +t.dataset.ts});
+      const cur = new Set(S.take_leagues || []), k = t.dataset.l; if (!k) cur.clear(); else cur.has(k) ? cur.delete(k) : cur.add(k); return save({take_leagues: [...cur]});
+    }
     const b = e.target.closest("button[data-r]"); if (!b) return; const r = b.dataset.r, top = r === "top";
     const L = top ? "pin_leagues" : "bot_leagues", I = top ? "top_ids" : "bot_ids", M = top ? "top_more" : "bot_more";
     if (b.dataset.v) return save({mode: "scroll", chill: false, ...rowSet(r, b.dataset.v), [I]: []}, `${top ? "Top" : "Bottom"} row: ${b.querySelector("b").textContent}`);
     if (b.dataset.l !== undefined) { const cur = new Set(S[L] || []); const k = b.dataset.l;
       if (!k) cur.clear(); else cur.has(k) ? cur.delete(k) : cur.add(k);
-      return save({[L]: [...cur], [I]: []}, cur.size ? `${top ? "Top" : "Bottom"} row: ${[...cur].join(", ")}` : `${top ? "Top" : "Bottom"} row: all sports`); }
-    if (b.dataset.g) { const ids = new Set(S[I] || []); ids.has(b.dataset.g) ? ids.delete(b.dataset.g) : ids.add(b.dataset.g); return save({mode: "scroll", chill: false, [I]: [...ids]}, ids.has(b.dataset.g) ? "Added" : "Removed"); }
+      return save({[L]: [...cur], [I]: []}); }
+    if (b.dataset.g) { const ids = new Set(S[I] || []); ids.has(b.dataset.g) ? ids.delete(b.dataset.g) : ids.add(b.dataset.g); return save({mode: "scroll", chill: false, [I]: [...ids]}); }
     if (b.dataset.more) return save({[M]: !S[M]});
     if (b.dataset.clear) return save({[I]: []}, "Back to automatic");
   };
+  $("#screenQuick").addEventListener("change", e => { if (e.target.id === "takeOn") save({take_on: e.target.checked}, e.target.checked ? "Big moments on" : "Big moments off"); });
   $("#nowChips").onclick = async e => { if (!e.target.closest("#homeTriviaGo")) return;
     let G = {}; try { G = JSON.parse(localStorage.getItem("game_opts") || "{}"); } catch (x) {}
     try { await post("/api/game", {action: "start", kinds: G.kinds || [], rounds: G.rounds || 10, secs: G.secs || 20, sets: G.sets || 1, level: G.level || "mix", kids: !!G.kids,
