@@ -701,11 +701,7 @@
   
   
   
-  <details class="sec" id="tvSet" style="margin:12px 0 0"><summary><span>📺 Fire TV setup (for the TV buttons)</span></summary>
-    <p class="hint">On the TV: Settings → My Fire TV → Developer Options → <b>ADB debugging</b> on. Give the TV a fixed address in your router. The first time, tap <b>Always allow</b> on the TV.</p>
-    <div style="display:flex;gap:8px;margin-bottom:8px"><input id="tvAddr" type="text" placeholder="TV address, like 192.168.4.60" inputmode="decimal" autocapitalize="off" style="flex:1;min-width:0;width:auto"><button class="btn" id="tvSave" style="flex:0 0 auto;width:auto;padding:0 18px">Save</button></div>
-    <div class="seg" id="tvHdmi"><span class="segLabel">Karaoke PC is on</span><button data-p="1">HDMI 1</button><button data-p="2">HDMI 2</button><button data-p="3">HDMI 3</button><button data-p="4">HDMI 4</button></div>
-  </details>
+
   <div id="pkBox" hidden>
     <p class="hint" id="pkStat" style="margin:0 0 10px"></p>
     <div id="pkNow" hidden style="background:#ffffff08;border-radius:12px;padding:12px;margin-bottom:10px">
@@ -980,6 +976,11 @@
       <div class="switch"><span>🧼 Clean words <small class="dim">(swear words and slurs show as f***)</small></span><input type="checkbox" id="spClean"></div>
       <div class="karaOnly seg" id="spGap" style="margin-top:10px"><span class="segLabel">⏸️ Pause between songs</span><button data-s="0">Off</button><button data-s="2">2 s</button><button data-s="4">4 s</button><button data-s="6">6 s</button></div>
       </details>
+  <details class="sec item" id="tvSet" data-sec="tvSet"><summary><span>🔥 Fire TV <small class="dim">(lets the app switch the TV)</small></span><span class="sumR"></span></summary>
+    <p class="hint">On the TV: Settings → My Fire TV → Developer Options → <b>ADB debugging</b> on. Give the TV a fixed address in your router. The first time, tap <b>Always allow</b> on the TV.</p>
+    <div style="display:flex;gap:8px;margin-bottom:8px"><input id="tvAddr" type="text" placeholder="TV address, like 192.168.4.60" inputmode="decimal" autocapitalize="off" style="flex:1;min-width:0;width:auto"><button class="btn" id="tvSave" style="flex:0 0 auto;width:auto;padding:0 18px">Save</button></div>
+    <div class="seg" id="tvHdmi"><span class="segLabel">Karaoke PC is on</span><button data-p="1">HDMI 1</button><button data-p="2">HDMI 2</button><button data-p="3">HDMI 3</button><button data-p="4">HDMI 4</button></div>
+  </details>
   <details class="sec item" id="secTV" data-sec="secTV"><summary><span>📺 TV delay &amp; score updates</span><span class="sumR"></span></summary>
   <label class="row" for="delay"><span>📺 TV delay</span><span id="delayV"></span></label>
   <input type="range" id="delay" min="0" max="90" step="1">
