@@ -720,13 +720,15 @@
       
       <p class="hint" id="spNow" style="margin:6px 0 0"></p>
       <p class="hint" id="spMismatch" hidden style="margin:6px 0 0;color:#ffbe00"></p>
-      <div id="spProg" hidden><div class="micmeter" style="background:#2a2f3a"><i id="spProgBar" style="background:#1db954"></i></div>
-        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:3px"><span id="spProgT"></span><span id="spProgW"></span><span id="spProgD"></span></div></div>
       <button class="btn" id="spSing" hidden style="width:100%;margin:10px 0 0;padding:14px;background:#ff46c8;color:#000;font-weight:700">🎤 Sing this one <small style="font-weight:500">(karaoke version goes first in line)</small></button>
       <div class="player" id="spPlayer"><button data-c="prev" aria-label="Previous">⏮</button><button data-c="toggle" id="spPP" aria-label="Play or pause">⏸</button><button data-c="next" aria-label="Next">⏭</button></div>
+      <div hidden><!-- sync helpers, hidden: the PC lines the words up -->
+      <div id="spProg" hidden><div class="micmeter" style="background:#2a2f3a"><i id="spProgBar" style="background:#1db954"></i></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:3px"><span id="spProgT"></span><span id="spProgW"></span><span id="spProgD"></span></div></div>
       <button class="karaOnly btn" id="spTap" style="width:100%;margin-top:10px;padding:14px;background:#ff46c8;color:#000;font-weight:700;line-height:1.25">
         👆 Tap the moment this line starts<br><span id="spTapLine" style="font-weight:500;font-size:15px"></span></button>
       <p class="karaOnly hint center" id="spMem" style="margin:6px 0 0"></p>
+      </div>
       <p class="hint" id="spReconnect" hidden style="color:#ffbe00;margin:8px 0 0">To let guests request songs, reconnect Spotify once (open Spotify settings below and tap Connect again).</p>
       <div hidden><button class="karaOnly btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">🎤 Sing along with Spotify</button><div class="switch karaOnly" style="margin-top:10px"><span>✨ Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto" class="karaOnly"></div><button class="btn" id="spMusic" style="width:100%;font-size:19px;padding:15px;margin-bottom:6px"></button><p class="hint" id="spMusicNote" style="margin:0 0 12px"></p></div>
       
@@ -915,7 +917,7 @@
 
 <div class="card panel" data-panel="setup" id="musicTvCard">
   <h2>🎵 Spotify &amp; TV</h2>
-  <p class="hint" style="margin:0 0 6px">Connect Spotify, set the music options, and match the ticker to your TV.</p>
+  <p class="hint" style="margin:0 0 6px">Connect Spotify, set the music options, and match alerts to your TV. The karaoke PC lines the words up and sends them to the ticker.</p>
       <details class="sec item" id="spSetup">
       <summary><span>🟢 Connect Spotify (one time, needs Premium)</span><span class="sumR"></span></summary>
       <ol class="hint" style="padding-left:20px;margin:8px 0">
@@ -945,6 +947,7 @@
   <p class="hint">How often the whole board checks ESPN. Lions, Pistons, MSU and the games you picked always check every 5 seconds when they're live. If scores stop updating, slow this down.</p>
   <div class="switch"><span>🎓 College rankings <small class="dim">(#12 MSU on college games)</small></span><input type="checkbox" id="ranks"></div>
   </details>
+  <div hidden><!-- mic / lyric-sync controls: the karaoke PC does the timing now, so these stay out of sight -->
   <details class="sec item" id="karaTiming"><summary><span>🎤 Karaoke timing &amp; mic</span><span class="sumR"></span></summary>
     <p class="hint" style="margin:6px 0 8px">Fine-tuning for when the words are off. Most nights you won't need this: tap 👆 on the Music tab instead.</p>
     <div class="switch"><span>🧠 Learn each song <small class="dim">(remembers how each song sounds on the TV line, then locks the words to it every time it plays)</small></span><input type="checkbox" id="memOn"></div>
@@ -974,6 +977,7 @@
         <pre id="micDiag" style="white-space:pre-wrap;font-size:12px;background:#0b0d12;border-radius:8px;padding:8px;margin-top:8px;max-height:220px;overflow:auto"></pre>
       </div>
   </details>
+  </div>
 </div>
 
 <div class="card panel" data-panel="setup" id="advCard">
