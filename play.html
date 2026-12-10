@@ -100,6 +100,7 @@
   a.change { color:var(--dim); font-size:14px; }
   .kchip { flex:1; padding:10px 6px; border-radius:12px; border:2px solid #ffffff22; background:#ffffff0a; color:inherit; font:inherit; font-weight:700; font-size:15px; }
   .kchip.on { border-color:var(--gold); background:#ffc40022; }
+  .kchip small { display:block; font-weight:500; font-size:12px; opacity:.75; margin-top:3px; }
 </style>
 </head>
 <body>
@@ -131,7 +132,7 @@
     <div class="card" id="sgNow" style="margin-bottom:12px"></div>
     <div class="card">
       <div class="cat" id="sgPickCat">Pick your song</div>
-      <div id="sgKind" hidden style="display:flex;gap:8px;margin-top:8px"><button class="kchip" data-k="karaoke">🎤 Karaoke version</button><button class="kchip" data-k="video">🎶 Sing along</button></div>
+      <div id="sgKind" style="display:none;gap:8px;margin-top:8px"><button class="kchip" data-k="karaoke">🎤 Karaoke<small>Just the music. You sing it.</small></button><button class="kchip" data-k="video">🎶 Sing along<small>The real song + the words</small></button></div>
       <div style="display:flex;gap:8px;margin-top:8px"><input id="sgQ" placeholder="Song or artist" enterkeyhint="search" style="font-size:18px;text-align:left"><button class="go" id="sgFind" style="width:auto;margin:0;padding:0 18px">Find</button></div>
       <div id="sgRes"></div>
       <p class="dim center" id="sgMsg" style="margin:10px 0 0"></p>
@@ -152,7 +153,7 @@
 // ---- The shared demo copy (GitHub Pages) has no ticker behind it: a pretend ticker answers here, so the
 //      trivia, karaoke and pick'em screens can be tried from anywhere. On the real ticker none of this runs.
 (() => {
-  if (!(location.hostname.endsWith("github.io") || location.hash === "#demo" || location.protocol === "file:")) return;
+  if (!(location.hostname.endsWith("github.io") || location.hash.startsWith("#demo") || location.protocol === "file:")) return;
   const real = window.fetch.bind(window);
   const json = o => Promise.resolve(new Response(JSON.stringify(o), {headers: {"content-type": "application/json"}}));
   const Q = [
@@ -238,7 +239,7 @@
         if (K.requests.filter(r => r.who.toLowerCase() === String(body.who).toLowerCase()).length >= 2) return json({error: "You've got 2 songs waiting. Sing those first!"});
         K.requests.push({who: body.who, track: body.track, artist: body.artist, uri: body.uri + ":" + Date.now(), votes: 1, voters: [String(body.who).toLowerCase()]}); return json({ok: true, requests: K.requests}); }
       return json({ok: true, requests: K.requests, now: {track: "Sweet Caroline", artist: "Neil Diamond", playing: true}, singer: "Mike", each: 2,
-        mode: location.hash.includes("juke") ? "jukebox" : "karaoke", skip_votes: K.skip || 0, skip_need: 3,
+        pk: location.hash.includes("pc"), app: "barkaoke", mode: location.hash.includes("juke") ? "jukebox" : "karaoke", skip_votes: K.skip || 0, skip_need: 3,
         asked: [{uri: "spotify:track:a1", track: "Friends in Low Places", artist: "Garth Brooks", n: 6}, {uri: "spotify:track:a2", track: "A Bar Song (Tipsy)", artist: "Shaboozey", n: 4}],
         faves: [{uri: "spotify:track:f1", track: "Friends in Low Places", artist: "Garth Brooks", n: 9, sung: 4}, {uri: "spotify:track:f2", track: "Tennessee Whiskey", artist: "Chris Stapleton", n: 7},
                 {uri: "spotify:track:f3", track: "Ain't No Love In Oklahoma", artist: "Luke Combs", n: 5}, {uri: "spotify:track:f4", track: "happier", artist: "Olivia Rodrigo", n: 3}],
@@ -469,7 +470,11 @@ function inLineMsg(s) {
 let sgKind = "karaoke";
 try { sgKind = localStorage.getItem("sg_kind") || "karaoke"; } catch (e) {}
 function kindPaint() {
-  $("#sgKind").hidden = !(SG && SG.pk && SG.app === "barkaoke");
+  const pc = !!(SG && SG.pk && SG.app === "barkaoke");
+  $("#sgKind").style.display = pc ? "flex" : "none";
+  const tab = document.querySelector('#sw button[data-v="sing"]');   // karaoke PC night: the tab says Karaoke
+  if (tab) tab.textContent = pc ? "🎤 Karaoke" : "🎵 Music";
+  if ($("#sgPickCat")) $("#sgPickCat").textContent = pc ? "Pick how, then your song" : "Pick your song";
   document.querySelectorAll("#sgKind .kchip").forEach(b => b.classList.toggle("on", b.dataset.k === sgKind));
 }
 $("#sgKind").onclick = e => { const b = e.target.closest(".kchip"); if (!b) return; sgKind = b.dataset.k;
