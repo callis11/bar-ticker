@@ -317,6 +317,8 @@
   .pkScale .tick { position:absolute; top:33px; font-size:10px; color:#9aa3b8; transform:translateX(-50%); font-variant-numeric:tabular-nums; }
   .pkScale .tick::before { content:""; position:absolute; left:50%; top:-3px; width:1px; height:3px; background:#9aa3b8; }
   /* icon-tile pickers: every choice in the settings looks like the top-row tiles (icon comes from data-ico, set by iconize()) */
+  #qTop button.on, #qBot button.on { border-color:#2ecc71; background:#2ecc7118; }
+  #qTop button.on .ico, #qBot button.on .ico { filter:none; opacity:1; }
   .tl.chips, .tl.seg { display:grid; grid-template-columns:repeat(var(--c,3),1fr); gap:8px; background:none; border:0; padding:0; overflow:visible; margin:6px 0 10px; }
   .tl .segLabel { grid-column:1/-1; padding:0 2px; }
   .tl.chips button, .tl.seg button { flex:none; background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:14px; color:inherit; font:inherit; font-size:14px; font-weight:700;
@@ -357,7 +359,7 @@
 <div class="card panel" data-panel="home">
   <h2>✨ One tap</h2>
   <div class="ptiles scenes" id="scenes">
-    <button data-sc="gameday"><span class="ico">🏈</span><b>Game day</b><i>Your teams, then close games</i></button>
+    <button data-sc="gameday"><span class="ico">🏈</span><b>Game day</b><i>Your teams on top, scores below</i></button>
     <button data-sc="chill"><span class="ico">🛋️</span><b>Chill</b><i>Full-screen scores, trivia, weather</i></button>
     <button data-sc="trivia"><span class="ico">🧠</span><b>Trivia night</b><i>Join screen up</i></button>
     <button data-sc="karaoke"><span class="ico">🎤</span><b>Karaoke night</b><i>Words follow Spotify</i></button>
@@ -365,6 +367,25 @@
     <button data-sc="pikaraoke"><span class="ico">📺</span><b>Karaoke PC night</b><i>Karaoke + music videos</i></button>
     <button data-sc="closing"><span class="ico">🌙</span><b>Closing time</b><i>Music off, dim, scores</i></button>
   </div>
+</div>
+
+<div class="card panel" data-panel="home" id="screenQuick">
+  <h2>🖥️ What's on the screen</h2>
+  <div class="lbl">Top row <small class="dim">(stays up while games are on)</small></div>
+  <div class="ptiles four" id="qTop">
+    <button data-top="mine"><span class="ico">⭐</span><b>My teams</b></button>
+    <button data-top="live"><span class="ico">🔴</span><b>Live games</b></button>
+    <button data-top="close"><span class="ico">🔥</span><b>Close games</b></button>
+    <button data-top="off"><span class="ico">📜</span><b>No top row</b></button>
+  </div>
+  <div class="lbl" style="margin-top:12px">Scrolling along the bottom <small class="dim">(tap to turn on or off)</small></div>
+  <div class="ptiles four" id="qBot">
+    <button data-bot="sports_on"><span class="ico">🏈</span><b>Scores</b></button>
+    <button data-bot="wx_on"><span class="ico">⛅</span><b>Weather</b></button>
+    <button data-bot="stocks_on"><span class="ico">📈</span><b>Stocks</b></button>
+    <button data-bot="extra_on"><span class="ico">🧠</span><b>Extras</b></button>
+  </div>
+  <p class="hint" style="margin:8px 0 0">More choices (sports, odds, games only) are on the Ticker tab.</p>
 </div>
 
 <div class="card panel" data-panel="home">
@@ -4701,6 +4722,10 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     $("#nowChips").innerHTML = chips.join("");
     const act = activeScene();
     document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.sc === act));
+    document.querySelectorAll("#qTop button").forEach(b => b.classList.toggle("on", b.dataset.top === (S.pin || "off") && !S.chill));
+    document.querySelectorAll("#qBot button").forEach(b => b.classList.toggle("on", S[b.dataset.bot] !== false && S.bottom_on !== false));
+    const lobby = GV && GV.state === "lobby";                    // trivia join screen is up: start it from right here
+    $("#nowChips").insertAdjacentHTML("beforeend", lobby ? `<button class="btn" id="homeTriviaGo" style="width:100%;margin-top:8px;padding:14px;font-size:18px">▶️ Start the trivia game${GV.players ? ` (${GV.players} playing)` : ""}</button>` : "");
     document.querySelectorAll("#homeBright button").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.b - (S.brightness || 0)) < 15));
     // your teams: playing now, today, or next up
     const mine = games.filter(g => g.mine).sort((a, b) => ({in: 0, pre: 1, post: 2}[a.state] - {in: 0, pre: 1, post: 2}[b.state]) || ((a.start || 0) - (b.start || 0)));
@@ -4730,13 +4755,12 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     if (!SCENES[sc] && wake.brightness) await save(wake);
     if (SCENES[sc]) {
       if (KV && KV.on) await post("/api/karaoke", {action: "stop"});
-      if (GV && GV.state && GV.state !== "off" && !confirm("A trivia game is going. End it?")) return;
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"});
       // Chill always includes trivia and standings
       const more = sc === "chill" && S.extras ? {extras: [...new Set([...S.extras, "trivia", "standings"])]} : {};
       await save({...SCENES[sc], ...wake, ...more}, NAMES[sc]);
     } else if (sc === "trivia") {
-      await post("/api/game", {action: "open"}); toast("Join screen is up: ticker.local/play"); goPanel("game");
+      await post("/api/game", {action: "open"}); toast("Join screen is up: tap Start when everyone has joined (ticker.local/play)");
     } else if (sc === "karaoke" || sc === "jukebox" || sc === "pikaraoke") {
       try { await post("/api/karaoke", {action: "mode", mode: sc}); } catch (x) {}
       toast(sc === "karaoke" ? "🎤 Karaoke on: play something on Spotify" : sc === "pikaraoke" ? "📺 PiKaraoke on: add songs from the Music tab" : "🎵 Jukebox on: guests add songs at ticker.local/play"); goPanel("sing");
@@ -4747,6 +4771,16 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     }
     setTimeout(poll, 600);
   };
+  $("#qTop").onclick = e => { const b = e.target.closest("button"); if (!b) return; const v = b.dataset.top;
+    save(v === "off" ? {mode: "scroll", chill: false, pin: "off"} : {mode: "scroll", chill: false, pin: v, pin_last: v, bottom_on: true},
+      {mine: "On top: my teams", live: "On top: live games", close: "On top: close games", off: "No top row: everything scrolls"}[v]); };
+  $("#qBot").onclick = e => { const b = e.target.closest("button"); if (!b) return; const k = b.dataset.bot;
+    save({mode: "scroll", chill: false, bottom_on: true, [k]: S[k] === false || S.bottom_on === false}, b.querySelector("b").textContent + (S[k] === false || S.bottom_on === false ? " on" : " off")); };
+  $("#nowChips").onclick = async e => { if (!e.target.closest("#homeTriviaGo")) return;
+    let G = {}; try { G = JSON.parse(localStorage.getItem("game_opts") || "{}"); } catch (x) {}
+    try { await post("/api/game", {action: "start", kinds: G.kinds || [], rounds: G.rounds || 10, secs: G.secs || 20, sets: G.sets || 1, level: G.level || "mix", kids: !!G.kids,
+      tune: !!G.tune, decades: G.decades || [], tune_dev: G.tune_dev || "auto", tune_sound: G.tune_sound !== false}); toast("Trivia started"); } catch (x) { toast("Couldn't start the game"); }
+    setTimeout(poll, 600); };
   $("#homeTeams").onclick = e => {
     const b = e.target.closest("button[data-hold]"); if (!b) return;
     const ids = new Set((S.game_ids || []).filter(i => !i.startsWith("@")));
