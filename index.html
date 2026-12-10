@@ -373,6 +373,7 @@
   <h2>🖥️ What's on the screen</h2>
   <p class="hint" style="margin:0 0 6px">Two rows. Each one shows what you pick: games, weather, standings, stocks or ParlayLabs.</p>
   <div id="rowsBody"></div>
+  <div class="switch" style="margin:12px 0 0"><span>▶️ Show the last play <small class="dim">(one live game on top: "Goff pass to St. Brown for 14…")</small></span><input type="checkbox" id="playOn"></div>
 </div>
 
 <div class="card panel" data-panel="home">
@@ -403,7 +404,7 @@
 
 
 
-<div class="card panel" data-panel="scroll">
+<div class="card panel" data-panel="scroll" hidden>
   <h2>🖥️ Screen</h2>
   <div class="layPick" id="layPick">
     <button data-lay="full"><span class="mini"><i class="cr tall"></i></span><b>Ticker</b><small>Everything scrolls by</small></button>
@@ -421,7 +422,6 @@
     <p class="hint" id="pinHint" style="margin:6px 0 0"></p>
     <div class="lbl" id="pinSportsLbl" style="margin-top:10px">Top row: which sports</div>
     <div class="ptiles four sp" id="pinSports"></div>
-    <div class="switch" style="margin:8px 0 0"><span>▶️ Show the last play <small class="dim">(live games on top: "Goff pass to St. Brown for 14…")</small></span><input type="checkbox" id="playOn"></div>
     <div id="topPick" hidden><div id="topGames"></div>
       <button class="btn ghost" id="topMore" style="margin-top:6px">Show more games</button>
       <button class="btn ghost" id="topClear" style="margin-top:6px" hidden>Clear picks</button></div>
@@ -449,9 +449,9 @@
       <details class="sec item" id="secGames" data-sec="secGames"><summary><span>🏈 Scores <small class="dim">(sports, odds, game list)</small></span><span class="sumR"><input type="checkbox" id="showSports"></span></summary>
 
   <div style="display:none"><input type="checkbox" id="gamesOn"></div>
-  <div class="lbl" id="leaguesLbl" style="margin-top:6px">Which sports</div>
+  <div class="lbl" id="leaguesLbl" style="margin-top:6px">Sports in the scrolling ticker</div>
   <div class="ptiles four sp" id="leagues"></div>
-  <div class="ptiles sp" id="quick" style="grid-template-columns:repeat(3,1fr)">
+  <div hidden><div class="ptiles sp" id="quick" style="grid-template-columns:repeat(3,1fr)">
     <button id="pickMine"><span class="ico">⭐</span><b>My teams</b></button>
     <button id="pickLive"><span class="ico">🔴</span><b>Live games</b></button>
     <button id="pickClose"><span class="ico">🔥</span><b>Close games</b></button>
@@ -465,7 +465,8 @@
     <div id="games"></div>
     <button class="more" id="moreGames" hidden></button>
   </details>
-  <p class="hint" id="gamesHint" style="margin:6px 0 10px"></p>
+  <p class="hint" id="gamesHint" style="margin:6px 0 10px"></p></div>
+  <p class="hint" style="margin:6px 0 10px">Choose what each row shows, and pick exact games, on the Home tab.</p>
   <div class="seg" id="groupPick"><span class="segLabel">Order</span>
     <button data-g="league">By league</button><button data-g="time">By start time</button></div>
   <div class="seg" id="daysPick"><span class="segLabel">Days</span>
@@ -1382,7 +1383,7 @@ function render() {
     document.querySelectorAll("#layPick button").forEach(b => b.classList.toggle("on", b.dataset.lay === lay));
     $("#topBox").hidden = lay === "full";
     $("#scrollCard").hidden = lay === "games";
-    $("#botTitle").textContent = lay === "split" ? "Bottom row: what scrolls by" : "What scrolls by";
+    $("#botTitle").textContent = "Scrolling ticker: what scrolls by";
     $("#pinSports").hidden = $("#pinSportsLbl").hidden = S.pin === "mine";   // my teams ignores sports
     $("#leaguesLbl").textContent = lay === "split" ? "Bottom row: which sports scroll" : "Which sports";
     $("#topLbl").textContent = lay === "games" ? "Which games fill the screen" : "Top row: which games";
