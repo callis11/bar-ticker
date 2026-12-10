@@ -121,7 +121,7 @@ function show(st) {
   if (playing) {
     $("#nowWho").textContent = st.now.who;
     $("#nowSong").textContent = st.now.song || st.now.title;
-    $("#nowKind").textContent = st.now.kind === "video" ? "MUSIC VIDEO" : "KARAOKE";
+    $("#nowKind").textContent = st.now.kind === "video" ? "SING ALONG" : "KARAOKE";
     $("#nowKind").classList.toggle("video", st.now.kind === "video");
     $("#nextList").innerHTML = st.next.length ? rows(st.next, 3) : '<div class="row"><span class="sg">Nobody yet. Request at ticker.local/play</span></div>';
   }

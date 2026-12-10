@@ -84,15 +84,18 @@ KARAOKE_CHANNELS = ("sing king", "karafun", "stingray karaoke", "the karaoke cha
 def rank(r, kind):
     t, ch = (r.get("title") or "").lower(), (r.get("channel") or "").lower()
     sc = 0.0
-    if kind == "karaoke":
+    if kind == "karaoke":                                       # the music, the words, the singer carries it
         sc += 4 if any(k in ch for k in KARAOKE_CHANNELS) else 0
         sc += 2 if "karaoke" in t else -3
         sc -= 2 if re.search(r"\b(with lyrics|lyric video|cover|live|reaction|tutorial|duet with me|male key|female key)\b", t) else 0
-    else:
-        sc += 4 if (ch.endswith("vevo") or "official" in ch or "records" in ch) else 0
-        sc += 2 if "official" in t and "video" in t else 1 if re.search(r"official (audio|visuali[sz]er|lyric video)", t) else 0
+        sc -= 3 if re.search(r"\b(with (lead )?vocals?|lead vocal|full vocals?|original vocals?)\b", t) else 0   # light backing vocals are fine
+    else:                                                       # sing along: the real song; our words go on top
+        topic = ch.endswith(" - topic")                         # YouTube's album-cover upload of the record
+        sc += 4 if (ch.endswith("vevo") or "official" in ch or "records" in ch) else 2 if topic else 0
+        sc += 3 if "official" in t and "video" in t else 1 if re.search(r"official (audio|visuali[sz]er)", t) or topic else 0
         sc -= 4 if "karaoke" in t else 0
-        sc -= 2 if re.search(r"\b(lyrics?|cover|live|reaction|tutorial|instrumental|8d|slowed|sped up|remix)\b", t) else 0
+        sc -= 4 if re.search(r"\b(lyrics?|lyric video)\b", t) else 0   # words already on it: ours would double up
+        sc -= 2 if re.search(r"\b(cover|live|reaction|tutorial|instrumental|8d|slowed|sped up|remix)\b", t) else 0
     d = r.get("duration") or 0
     sc -= 3 if d and (d < 90 or d > 600) else 0                  # shorts and hour-long mixes
     return sc
@@ -126,13 +129,15 @@ def search(q, kind):
     want = norm(q)
     local = [dict(v, yt=k, have=True, score=10.0) for k, v in LIB.items()
              if v.get("kind") == kind and want and all(w in norm(v.get("title")) for w in want.split()) and have(k)][:5]
-    query = f"{q} karaoke" if kind == "karaoke" else f"{q} official music video"
-    try:
-        out = subprocess.run([YTDLP, "-j", "--flat-playlist", "--no-warnings", f"ytsearch12:{query}"],
-                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60).stdout
-    except Exception as e:
-        log("search failed:", e)
-        out = ""
+    # sing along: the music video first; no good video -> the official audio (album cover) or what YouTube has
+    queries = [f"{q} karaoke"] if kind == "karaoke" else [f"{q} official music video", f"{q} official audio"]
+    out = ""
+    for query in queries:
+        try:
+            out += subprocess.run([YTDLP, "-j", "--flat-playlist", "--no-warnings", f"ytsearch10:{query}"],
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60).stdout
+        except Exception as e:
+            log("search failed:", e)
     found = []
     for line in out.splitlines():
         try:
@@ -146,6 +151,10 @@ def search(q, kind):
              "thumb": f"https://i.ytimg.com/vi/{j['id']}/mqdefault.jpg"}
         r["score"] = rank({"title": r["title"], "channel": r["channel"], "duration": r["dur"]}, kind)
         found.append(r)
+    uniq = {}
+    for r in found:
+        uniq.setdefault(r["yt"], r)
+    found = list(uniq.values())
     found.sort(key=lambda r: -r["score"])                     # stable: YouTube's order breaks ties
     seen = {r["yt"] for r in local}
     res = local + [r for r in found if r["yt"] not in seen and r["score"] > -3][:10]

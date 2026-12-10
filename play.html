@@ -131,7 +131,7 @@
     <div class="card" id="sgNow" style="margin-bottom:12px"></div>
     <div class="card">
       <div class="cat" id="sgPickCat">Pick your song</div>
-      <div id="sgKind" hidden style="display:flex;gap:8px;margin-top:8px"><button class="kchip" data-k="karaoke">🎤 Karaoke version</button><button class="kchip" data-k="video">🎬 Music video</button></div>
+      <div id="sgKind" hidden style="display:flex;gap:8px;margin-top:8px"><button class="kchip" data-k="karaoke">🎤 Karaoke version</button><button class="kchip" data-k="video">🎶 Sing along</button></div>
       <div style="display:flex;gap:8px;margin-top:8px"><input id="sgQ" placeholder="Song or artist" enterkeyhint="search" style="font-size:18px;text-align:left"><button class="go" id="sgFind" style="width:auto;margin:0;padding:0 18px">Find</button></div>
       <div id="sgRes"></div>
       <p class="dim center" id="sgMsg" style="margin:10px 0 0"></p>
@@ -447,7 +447,7 @@ async function singFind() {
   const r = await (await fetch("/api/songs?kind=" + sgKind + "&q=" + encodeURIComponent(q))).json();
   if (r.error) { $("#sgRes").innerHTML = ""; $("#sgMsg").textContent = r.error; return; }
   $("#sgRes").innerHTML = r.results.map((s, i) => `<button class="song" data-i="${i}">${s.art ? `<img src="${esc(s.art)}" alt="">` : "<img alt=''>"}
-      <span><b>${esc(s.track)}</b><small>${r.pk ? (s.ready ? "✅ Ready to sing" : "⏬ New: about a minute to get it ready") + (s.dur ? " · " + esc(s.dur) : "") + (s.kind === "video" ? " · 🎬" : "")
+      <span><b>${esc(s.track)}</b><small>${r.pk ? (s.ready ? "✅ Ready to sing" : "⏬ New: about a minute to get it ready") + (s.dur ? " · " + esc(s.dur) : "") + (s.kind === "video" ? " · 🎶" : "")
         : `${esc(s.artist)} · ${fmt(s.secs)}`}</small></span></button>`).join("") || '<p class="dim">No songs found.</p>';
   $("#sgRes").onclick = async e => {
     const b = e.target.closest(".song"); if (!b) return;

@@ -384,7 +384,7 @@
     <button data-sc="trivia"><span class="ico">🧠</span><b>Trivia night</b><i>Join screen up</i></button>
     <button data-sc="karaoke"><span class="ico">🎤</span><b>Karaoke night</b><i>Words follow Spotify</i></button>
     <button data-sc="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>Guests pick the music</i></button>
-    <button data-sc="pikaraoke"><span class="ico">📺</span><b>Karaoke PC night</b><i>Karaoke + music videos</i></button>
+    <button data-sc="pikaraoke"><span class="ico">📺</span><b>Karaoke PC night</b><i>Karaoke or sing along</i></button>
     <button data-sc="closing"><span class="ico">🌙</span><b>Closing time</b><i>Music off, dim, scores</i></button>
   </div>
 </div>
@@ -724,7 +724,7 @@
     <div id="pkQueue" class="dim" style="font-size:14px"></div>
     <div id="pkSearch" hidden style="margin-top:14px">
       <div class="lbl" style="margin:0 0 6px">🔎 Add a song</div>
-      <div class="seg" id="pkKind" style="margin:0 0 8px"><span class="segLabel">Play the</span><button data-k="karaoke">🎤 Karaoke version</button><button data-k="video">🎬 Music video</button></div>
+      <div class="seg" id="pkKind" style="margin:0 0 8px"><span class="segLabel">Play the</span><button data-k="karaoke">🎤 Karaoke version</button><button data-k="video">🎶 Sing along</button></div>
       <div style="display:flex;gap:8px;margin-bottom:8px"><input id="pkWho" type="text" placeholder="Singer's name" style="flex:1;min-width:0;width:auto"></div>
       <div style="display:flex;gap:8px"><input id="pkQ" type="text" placeholder="Song or artist" enterkeyhint="search" style="flex:1;min-width:0;width:auto"><button class="btn" id="pkGo" style="flex:0 0 auto;width:auto;padding:0 18px">Find</button></div>
       <div id="pkRes" style="margin-top:8px"></div>
@@ -4133,7 +4133,7 @@ $("#panelCheckBtn").onclick = async () => {
     const n = pk.now;
     $("#pkNow").hidden = !n;
     if (n) {
-      $("#pkTitle").textContent = n.title; $("#pkWhoNow").textContent = (n.kind === "video" ? "🎬 Music video" : "🎤 Karaoke") + (n.user ? " · " + n.user : "");
+      $("#pkTitle").textContent = n.title; $("#pkWhoNow").textContent = (n.kind === "video" ? "🎶 Sing along" : "🎤 Karaoke") + (n.user ? " · " + n.user : "");
       $("#pkTime").textContent = `${n.paused ? "⏸ Paused" : "▶️ Playing"} · ${mmssP(n.pos)} / ${mmssP(n.secs)}`;
       $("#pkPause").textContent = n.paused ? "▶️ Resume" : "⏸ Pause";
     }
@@ -4163,7 +4163,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#pkFind").hidden = ours || $("#pkFind").hidden; $("#pkOpen").hidden = ours;
     $("#pkVer").hidden = !(ours && n);
     if (ours && n) {
-      const other = n.kind === "video" ? "🎤 Switch to karaoke" : "🎬 Switch to music video";
+      const other = n.kind === "video" ? "🎤 Switch to karaoke" : "🎶 Switch to sing along";
       $("#pkSwitch").textContent = n.switching ? "Getting the other version…" : n.alt_ready ? other : other + " (getting it)";
       $("#pkSwitch").disabled = !!n.switching;
       $("#pkWho").placeholder = "Singer's name";
@@ -4288,7 +4288,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#songBox").hidden = PKON || !shown;
     $("#spModeNote").textContent = {jukebox: "Jukebox: guests add songs at ticker.local/play and they just play. No words.",
       bluetooth: "Bluetooth: play Spotify (or anything) from a phone paired to the amp. The ticker just shows the song.",
-      pikaraoke: "Karaoke: the karaoke PC plays karaoke versions or music videos. The video always goes out the PC's HDMI to the TV."}[shown] || "Pick one above.";
+      pikaraoke: "Karaoke: the karaoke PC plays karaoke (the music, the singer leads) or sing along (the real song with the words on screen). The video always goes out the PC's HDMI to the TV."}[shown] || "Pick one above.";
     const amp = PKON ? ["MIC", "Karaoke plays from the PC through the mic receiver."]
       : BT ? ["BLUETOOTH", "Pair the phone to the amp."]
       : shown === "jukebox" ? (sp.juke_on === "pc" ? ["MIC", "Jukebox is playing on the karaoke PC, so its sound comes in through the mic receiver."] : ["INPUT", "Jukebox is playing on the TV, so its sound comes in through the TV cable (3.5 mm)."]) : null;
@@ -4434,7 +4434,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#syncRep").innerHTML = `<b>${r.songs} songs.</b><br>
       ✅ Lined up by itself: <b>${r.good}%</b><br>🔧 The ticker fixed it: <b>${r.self_fixed}%</b><br>👆 Needed your tap: <b>${r.needed_you}%</b><br>
       <div style="margin-top:6px">Start found by the mic: ${r.mic_start}% · ignored (Spotify was ahead): ${r.start_ignored}% · missed: ${r.start_missed}%</div>
-      ${r.videos ? `<div>Music videos / other versions: ${r.videos}%</div>` : ""}
+      ${r.videos ? `<div>Sing along / other versions: ${r.videos}%</div>` : ""}
       ${src ? `<div style="margin-top:6px">${src}</div>` : ""}
       ${r.worst.length ? `<div style="margin-top:6px"><b>Off the most:</b><br>${r.worst.map(x => `${esc(x.title)} · ${esc(x.artist)} (${x.fixes} fix${x.fixes > 1 ? "es" : ""})`).join("<br>")}</div>` : ""}
       ${w ? `<div style="margin-top:8px"><b>Weekly check ${esc(w.at)}:</b> ${w.change ? esc(w.change) : "no change needed."}</div>` : `<div style="margin-top:8px">The weekly check runs by itself once a week.</div>`}`;
