@@ -33,6 +33,7 @@ Later:
 - **Squares:** the classic 10x10 board, numbers drawn on the TV, winners by quarter. The ticker shows the winning square each quarter.
 - **Margin pool:** pick the winner and by how much (1-6, 7-12, 13+).
 - **Last man standing:** pick one winner each round; miss and you're out. Ticker counts who's left.
+- **Pick a team:** each person picks (or draws at random) one team for the night, the weekend or the season, and rides with it: points when it wins, scores or covers. No two people can have the same team, so it's first come, first served, or a random draw for fairness. The ticker shows each team with its owner's name ("LIONS - MIKE") and cheers for that person when their team scores. Good for tournaments too: draw a March Madness team and last one standing wins.
 - **Head to head:** two people go 1v1 on the same slate; bracket of 1v1s for bigger groups.
 
 ### Fantasy-style game for one big game (Super Bowl idea)
