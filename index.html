@@ -112,6 +112,17 @@
   .ptiles button.on { border-color:#2ecc71; background:#2ecc7118; }
   .ptiles button.on .ico { filter:none; opacity:1; }
   .linkBtn { width:100%; background:none; border:0; color:#60a5fa; font:inherit; font-size:15px; text-align:left; padding:10px 2px 4px; }
+  /* karaoke PC remote: round, fun, small */
+  .pkCtl { display:flex; justify-content:center; align-items:flex-start; gap:14px; margin-top:12px; }
+  .pkb { width:64px; background:none; border:0; color:inherit; font:inherit; display:flex; flex-direction:column; align-items:center; gap:4px; padding:0; }
+  .pkb[hidden] { display:none; }
+  .pkb i { font-style:normal; width:52px; height:52px; border-radius:50%; display:grid; place-items:center; font-size:22px;
+           background:linear-gradient(145deg,#3b82f6,#8b5cf6); box-shadow:0 4px 14px #3b82f655; transition:transform .12s; }
+  .pkb.big i { width:62px; height:62px; font-size:26px; background:linear-gradient(145deg,#ec4899,#8b5cf6); box-shadow:0 4px 16px #ec489955; }
+  .pkb.swap i { background:linear-gradient(145deg,#f59e0b,#ec4899); box-shadow:0 4px 14px #f59e0b55; }
+  .pkb:active i { transform:scale(.9); }
+  .pkb:disabled { opacity:.5; }
+  .pkb b { font-size:12px; font-weight:600; color:var(--dim); white-space:nowrap; }
   .ptiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
   .ptiles button { background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:14px; color:inherit; font:inherit;
                   padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center; gap:3px; }
@@ -708,11 +719,13 @@
       <div style="font-weight:700" id="pkTitle"></div>
       <div class="dim" id="pkWhoNow" style="font-size:13px"></div>
       <div class="dim" id="pkTime" style="font-size:13px;margin-top:2px"></div>
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <button class="btn" id="pkPause" style="flex:1">⏯ Pause</button>
-        <button class="btn" id="pkSkip" style="flex:1">⏭ Skip</button>
+      <div class="pkCtl">
+        <button class="pkb" id="pkRestart" hidden><i>⏮</i><b>Again</b></button>
+        <button class="pkb big" id="pkPause"><i>⏸</i><b>Pause</b></button>
+        <button class="pkb" id="pkSkip"><i>⏭</i><b>Skip</b></button>
+        <button class="pkb swap" id="pkSwitch" hidden><i>🎤</i><b>Karaoke</b></button>
       </div>
-      <div id="pkVer" hidden style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="pkSwitch" style="flex:2"></button><button class="btn ghost" id="pkRestart" style="flex:1">⏮ Start over</button></div>
+      <div id="pkVer" hidden></div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span>🔉</span><input type="range" id="pkVol" min="0" max="100" step="5" style="flex:1"><span>🔊</span><b id="pkVolN" style="min-width:3.2em;text-align:right"></b></div>
     </div>
     <div class="switch" id="pkWordsRow" style="margin:0 0 6px"><span>📝 Words on the ticker <small class="dim">(sing along on the LEDs; the video always goes to the TV)</small></span><input type="checkbox" id="pkWords"></div>
@@ -4149,7 +4162,7 @@ $("#panelCheckBtn").onclick = async () => {
     if (n) {
       $("#pkTitle").textContent = n.title; $("#pkWhoNow").textContent = (n.kind === "video" ? "🎶 Sing along" : "🎤 Karaoke") + (n.user ? " · " + n.user : "");
       $("#pkTime").textContent = `${n.paused ? "⏸ Paused" : "▶️ Playing"} · ${mmssP(n.pos)} / ${mmssP(n.secs)}`;
-      $("#pkPause").textContent = n.paused ? "▶️ Resume" : "⏸ Pause";
+      $("#pkPause").innerHTML = n.paused ? "<i>▶️</i><b>Play</b>" : "<i>⏸</i><b>Pause</b>";
     }
     $("#pkWords").checked = pk.words !== false;
     if (document.activeElement !== $("#pkVol")) { $("#pkVol").value = pk.volume ?? 80; $("#pkVolN").textContent = (pk.volume ?? 80) + "%"; }
@@ -4176,9 +4189,11 @@ $("#panelCheckBtn").onclick = async () => {
     $("#pkSearch").hidden = !ours;
     $("#pkFind").hidden = ours || $("#pkFind").hidden; $("#pkOpen").hidden = ours;
     $("#pkVer").hidden = !(ours && n);
+    $("#pkSwitch").hidden = $("#pkRestart").hidden = !(ours && n);
     if (ours && n) {
-      const other = n.kind === "video" ? "🎤 Switch to karaoke" : "🎶 Switch to sing along";
-      $("#pkSwitch").textContent = n.switching ? "Getting the other version…" : n.alt_ready ? other : other + " (getting it)";
+      const [ico, nm] = n.kind === "video" ? ["🎤", "Karaoke"] : ["🎶", "Sing along"];
+      $("#pkSwitch").innerHTML = `<i>${n.switching ? "⏳" : ico}</i><b>${n.switching ? "Getting it…" : nm}</b>`;
+      $("#pkSwitch").title = n.alt_ready ? `Switch to ${nm.toLowerCase()}` : `Switch to ${nm.toLowerCase()} (getting it)`;
       $("#pkSwitch").disabled = !!n.switching;
       $("#pkWho").placeholder = "Singer's name";
     }
