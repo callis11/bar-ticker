@@ -3317,11 +3317,14 @@ class Feed:
         """What a row cycles through, one at a time: [(kind, data)]. src: weather / stocks / standings / parlay / mix."""
         ctl, out = self.ctl, []
         src = "mix" if src == "crawl" else src
-        if src in ("mix",):
+        mix = src == "mix"                               # Everything: follows the switches on the Ticker tab
+        if mix and not ctl.sports_on:
+            pass
+        elif src in ("mix",):
             rest = [g for g in self.held_games("bot") if g["id"] not in skip] if ctl.bot_pin != "all" or True else []
             if rest:
                 out.append(("games", rest))
-        if src in ("mix", "weather"):
+        if src == "weather" or (mix and ctl.wx_on):
             for wx in self.wxs_fresh().values():
                 for part in (["now"] if "now" in ctl.wx_parts or not ctl.wx_parts else []) + (["forecast"] if "forecast" in ctl.wx_parts else []):
                     if part == "now":
@@ -3330,7 +3333,7 @@ class Feed:
                         per = wx_days_per_screen()
                         for i in range(0, min(ctl.wx_days, len(wx["days"])), per):
                             out.append(("wx", (wx, "forecast", i)))
-        if src in ("mix", "stocks"):
+        if src == "stocks" or (mix and ctl.stocks_on):
             saved = ctl.stocks_on
             ctl.stocks_on = True
             try:
@@ -3340,11 +3343,11 @@ class Feed:
                         out.append(("stock", (label, color, quotes[i:i + n])))
             finally:
                 ctl.stocks_on = saved
-        if src in ("mix", "standings"):
+        if src == "standings" or (mix and ctl.extra_on):
             out += [("extra", x) for x in self.extra_items() if x[0] in ("standings", "lastnight", "countdown", "leaders", "cd", "pickem")]
-        if src == "mix":
+        if mix and ctl.extra_on:
             out += [("extra", x) for x in self.extra_items() if x[0] == "trivia"][:1]
-        if src in ("mix", "parlay"):
+        if src == "parlay" or (mix and ctl.pl_on):
             out += [("pl", c) for c in self.pl_cards]
         if src == "mix" and ctl.msg_in_scroll and ctl.message.strip():
             out.append(("msg", ctl.message.strip()))

@@ -159,7 +159,7 @@
   .tgame .st { font-size:14px; color:var(--dim); text-align:right; }
   .tgame .st.live { color:#ff5b5b; font-weight:700; }
   .tgame button { width:auto; padding:6px 10px; font-size:13px; }
-  #msgHow .ico { filter:none; opacity:1; } #msgHow button.on { border-color:#ffbe00; background:#ffbe0018; } #msgHow button.on i { color:#ffbe00; }
+  #msgHow .ico { filter:none; opacity:1; } #msgHow button.on { border-color:#2ecc71; background:#2ecc7118; } #msgHow button.on i { color:#2ecc71; }
   #msgHow i { font-size:11px; text-align:center; line-height:1.2; }
   #takeBar { display:flex; align-items:center; gap:10px; justify-content:space-between; margin:0 0 12px; padding:10px 12px;
              border-radius:14px; background:#3b1d4a; border:1px solid #8a4bb0; font-weight:600; }
@@ -318,7 +318,8 @@
   .fillKinds { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin:4px 0 6px; }
   .fillKinds button { font:inherit; font-size:14px; font-weight:700; padding:10px 6px; border-radius:10px; border:1px solid var(--line, #2a2f3a); background:#0b0d12; color:#9aa3b5; }
   .fillKinds button small { font-weight:500; opacity:.8; }
-  .fillKinds button.on { background:#1db954; color:#000; border-color:#1db954; }
+  .fillKinds button { border-width:2px; background:#ffffff08; color:inherit; }
+  .fillKinds button.on { border-color:#2ecc71; background:#2ecc7118; color:inherit; }
   #spPlayer button[data-c="toggle"] { font-size:30px; }
   #spReq .rq { display:flex; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid var(--line, #2a2f3a); }
   #spReq .rq span { flex:1; min-width:0; }
@@ -457,7 +458,7 @@
     <button data-t="scores"><span class="ico">🏈</span><b>Scores</b><i></i></button>
     <button data-t="wx"><span class="ico">⛅</span><b>Weather</b><i></i></button>
     <button data-t="stocks"><span class="ico">📈</span><b>Stocks</b><i></i></button>
-    <button data-t="pl"><span class="ico">🎯</span><b>Parlays</b><i></i></button>
+    <button data-t="pl"><span class="ico">🎯</span><b>ParlayLabs</b><i></i></button>
     <button data-x="lastnight"><span class="ico">🌙</span><b>Last night</b><i></i></button>
     <button data-x="standings"><span class="ico">📊</span><b>Standings</b><i></i></button>
     <button data-x="trivia"><span class="ico">🧠</span><b>Trivia</b><i></i></button>
@@ -587,8 +588,8 @@
   <div style="display:none"><input type="checkbox" id="extraOn"></div>
   <div id="extraBox">
     <div class="chips wrap" id="extraPick" hidden><button data-x="trivia">Trivia</button><button data-x="lastnight">Last night</button><button data-x="standings">Standings</button><button data-x="countdown">Countdown</button><button data-x="leaders">Stat leaders</button><button data-x="pickem">Pick'em board</button></div>
-    <div class="seg" id="extraStyle"><span class="segLabel">Style</span><button data-v="cut">Cut</button><button data-v="fade">Fade</button><button data-v="flash">Flash</button><button data-v="slide">Slide up</button><button data-v="push">Slide left</button></div>
-    <p class="hint" style="margin:6px 0 4px"><b>How often each one comes up</b></p>
+    <div class="seg" id="extraStyle"><span class="segLabel">Motion</span><button data-v="cut">Cut</button><button data-v="fade">Fade</button><button data-v="flash">Flash</button><button data-v="slide">Up</button><button data-v="push">Left</button></div>
+    <details class="help"><summary>How often each one comes up, trivia options</summary>
     <div id="extraTimes"></div>
     <div class="seg" id="extraEvery" hidden><span class="segLabel">Trivia &amp; extras come up</span><button data-v="-1">Each lap</button><button data-v="2">2 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
     <div class="seg" id="triviaSecs"><span class="segLabel">Trivia</span><button data-v="8">8 s</button><button data-v="12">12 s</button><button data-v="20">20 s</button></div>
@@ -596,6 +597,7 @@
     <div class="chips wrap" id="triviaCats"></div>
     <button class="btn" id="triviaOnly" style="margin:8px 0 4px">Trivia only</button>
     <p class="hint" id="extraHint" style="margin:4px 0 8px"></p>
+    </details>
   </div>
   <div class="switch" style="margin:6px 0 4px"><span>Line move alerts <small class="dim">(spread moves 1.5+ or total 2+)</small></span><input type="checkbox" id="lineAl"></div>
   <div class="switch" style="margin:6px 0 10px"><span>Win probability bar <small class="dim">(under full-screen live games)</small></span><input type="checkbox" id="wpBar"></div>
@@ -936,8 +938,8 @@
   <button class="btn ghost goto" data-goto="shows" style="margin-top:10px"><span>🖼️ Pictures, GIFs &amp; shows</span><span>›</span></button>
   <details class="sec item" id="secLookAdv" data-sec="secLookAdv"><summary><span>🎨 Look (colors, logos)</span><span class="sumR"></span></summary>
   <div class="chips wrap" id="lookPick">
-    <button data-l="classic">📟 Classic</button><button data-l="broadcast">📡 Broadcast</button><button data-l="team">🎽 Team colors</button>
-    <button data-l="stadium">🏟️ Stadium</button><button data-l="big">🅱️ Big &amp; bold</button>
+    <button data-l="classic">Classic</button><button data-l="broadcast">Broadcast</button><button data-l="team">Team colors</button>
+    <button data-l="stadium">Stadium</button><button data-l="big">Big &amp; bold</button>
   </div>
   <p class="hint" style="margin-top:0" id="lookHint"></p>
   <div class="switch"><span>🛡️ Team logos <small class="dim">(next to the team names)</small></span><input type="checkbox" id="logosOn"></div>
@@ -1355,7 +1357,7 @@ function render() {
       ? "Speed is the crawl, and how fast long cards (like parlays) slide across. \u201cEach item stays\u201d is how long a game or ParlayLabs card holds."
       : "Speed is how fast the crawl moves."; }
   $("#speed").value = S.speed || 80; $("#speedV").textContent = speedWord(S.speed || 80);
-  document.querySelectorAll(".styleBlock").forEach(el => { el.innerHTML = styleBlock(el.dataset.kind); }); iconize();
+  document.querySelectorAll(".styleBlock").forEach(el => { el.innerHTML = styleBlock(el.dataset.kind); }); iconize(); tuckHints();
   $("#plOn").checked = !!S.pl_on; $("#plBox").hidden = !S.pl_on;
   { const sp = S.sports_on !== false;                    // a part that's off: its whole settings section goes away
     [["#secGames", sp], ["#secPl", !!S.pl_on], ["#secStocks", S.stocks_on !== false], ["#secWx", S.wx_on !== false], ["#secExtras", S.extra_on !== false]]
@@ -1392,7 +1394,7 @@ function render() {
   document.querySelectorAll("#wxAlLevel button").forEach(b => b.classList.toggle("on", b.dataset.v === (S.wx_alert_level || "warnings")));
   $("#wxAlHint").textContent = (S.wxa_now || []).length ? `Active now: ${S.wxa_now.join(", ")}. They sit at the front of the scroll.`
     : String(S.wxa_status || "").startsWith("error") ? "Couldn't reach the National Weather Service (US towns only). It keeps trying."
-    : "From the National Weather Service, checked every 2 minutes. Takes over the ticker when a new one appears; tornado, severe thunderstorm and flash flood warnings flash again every 15 minutes while they last. Active ones also sit at the front of the scroll.";
+    : "From the National Weather Service. A new warning takes over the ticker.";
   { const st = S.wx_statuses || {}, bad = Object.keys(st).filter(p => String(st[p]).startsWith("error"));
     $("#wxHint").textContent = !S.wx_status && !Object.keys(st).length ? "Type a town and state, or a ZIP code, then tap Add."
       : bad.length ? `Couldn't find or load ${bad.map(p => "\u201c" + p + "\u201d").join(", ")}. Try \u201cTown, State\u201d or a ZIP code, and tap it to remove.`
@@ -1405,9 +1407,9 @@ function render() {
     document.querySelectorAll("#layPick button").forEach(b => b.classList.toggle("on", b.dataset.lay === lay));
     $("#topBox").hidden = lay === "full";
     $("#scrollCard").hidden = lay === "games";
-    $("#botTitle").textContent = "Scrolling ticker: what scrolls by";
+    $("#botTitle").textContent = "What's in the ticker";
     $("#pinSports").hidden = $("#pinSportsLbl").hidden = S.pin === "mine";   // my teams ignores sports
-    $("#leaguesLbl").textContent = lay === "split" ? "Bottom row: which sports scroll" : "Which sports";
+    $("#leaguesLbl").textContent = "Sports in the scrolling ticker";
     $("#topLbl").textContent = lay === "games" ? "Which games fill the screen" : "Top row: which games";
     $("#showExtras").checked = S.extra_on !== false;
     document.querySelectorAll("#pinPick button").forEach(b => b.classList.toggle("on", b.dataset.pin === S.pin));
@@ -1416,7 +1418,7 @@ function render() {
       live: "Every game being played right now, taking turns.",
       close: "Games that are close late. When none are, it goes back to the full ticker.",
       picked: "Tap the games you want held up top."}[S.pin] || "";
-    $("#layoutHint").textContent = "Tap to turn on or off. Green = on."; }
+    $("#layoutHint").textContent = "Tap to turn on or off. Used by the scrolling ticker and the Everything row."; }
   document.querySelectorAll("#daysPick button").forEach(b => b.classList.toggle("on", b.dataset.d === (S.days || "week")));
   $("#oddsOn").checked = S.odds_on !== false;
   $("#tvTeams").checked = S.tv_teams !== false;
@@ -1737,19 +1739,28 @@ const LOOK_HINT = {classic: "Two lines per game with a league-colored edge and c
   big: "One line, extra big letters and numbers, easy to read from across the room. Leading score in yellow."};
 $("#logosOn").onchange = e => save({logos: e.target.checked}, e.target.checked ? "Team logos on" : "Team logos off");
 $("#lookPick").onclick = e => { const b = e.target.closest("button"); if (b) save({look:b.dataset.l}, b.textContent + " look"); };
-const STYLES = [["scroll", "Scroll"], ["cut", "Cut"], ["fade", "Fade"], ["flash", "Flash"], ["slide", "Slide up"], ["push", "Slide left"]];
+const STYLES = [["scroll", "Scroll"], ["cut", "Cut"], ["fade", "Fade"], ["flash", "Flash"], ["slide", "Up"], ["push", "Left"]];
 const STYLE_WHO = {sports: "scores", pl: "ParlayLabs", stock: "stocks", wx: "weather"};
 
 const FX_ICO = {scroll:"➡️", cut:"✂️", fade:"🌫️", flash:"⚡", slide:"⬆️", push:"⬅️"};
 const ICONS = [   // [selector, data attribute, {value: icon}, columns]
   ["#groupPick", "g", {league:"🏟️", time:"⏰"}, 2], ["#daysPick", "d", {today:"📅", week:"🗓️"}, 2],
   ["#oddsPick", "o", {ml:"💵", ou:"📏", spread:"⚖️"}, 3],
-  [".styleBlock > .chips", "style", FX_ICO, 3], ["#extraStyle", "v", FX_ICO, 3],
   ["#plParts", "p", {record:"📒", parlays:"🎯", props:"🔝"}, 3], ["#wxParts", "p", {now:"🌡️", forecast:"📅"}, 2],
   ["#stockSets", "s", {big:"🏢", mine:"⭐", movers:"🚀", penny:"🪙", crypto:"₿"}, 3],
   ["#extraPick", "x", {trivia:"🧠", lastnight:"🌙", standings:"📊", countdown:"⏳", leaders:"🥇", pickem:"🗳️"}, 3],
   ["#lookPick", "l", {classic:"📺", broadcast:"🎙️", team:"🎨", stadium:"🏟️", big:"🔎"}, 3],
   ["#wxAlLevel", "v", {warnings:"⚠️", watches:"👀"}, 2]];
+function tuckHints() {          // long help text stays one tap away ("ⓘ How this works"), so screens stay short
+  document.querySelectorAll(".panel p.hint").forEach(p => {
+    if (p.dataset.tucked || p.closest("details.help") || p.closest("#rowsBody") || p.id) return;
+    if ((p.textContent || "").trim().length < 120) return;
+    p.dataset.tucked = 1;
+    const d = document.createElement("details"); d.className = "help";
+    d.innerHTML = "<summary>ⓘ How this works</summary>";
+    p.replaceWith(d); d.appendChild(p);
+  });
+}
 function iconize() {
   for (const [sel, attr, map, cols] of ICONS) document.querySelectorAll(sel).forEach(box => {
     box.classList.add("tl"); box.style.setProperty("--c", cols);
@@ -1759,15 +1770,13 @@ function iconize() {
 function styleBlock(kind) {
   const st = S[kind + "_style"] || "scroll", held = st !== "scroll", every = S[kind + "_every"] ?? -1, secs = S[kind + "_secs"] || 8;
   const b = (attr, v, label, on) => `<button data-kind="${kind}" ${attr}="${v}" class="${on ? "on" : ""}">${label}</button>`;
-  let h = `<p class="hint" style="margin:8px 0 6px">How ${STYLE_WHO[kind]} show</p><div class="chips wrap">${STYLES.map(([k, n]) => b("data-style", k, n, k === st)).join("")}</div>`;
+  let h = `<div class="seg" style="margin-top:8px"><span class="segLabel">Motion</span>${STYLES.map(([k, n]) => b("data-style", k, n, k === st)).join("")}</div>`;
   if (held) {
     if (kind === "stock" || kind === "wx")
       h += `<div class="seg"><span class="segLabel">Stays</span>${[4, 6, 8, 12, 20].map(v => b("data-secs", v, v + "s", v === secs)).join("")}</div>`;
     h += `<div class="seg"><span class="segLabel">Comes up</span>${[[-1, "Each lap"], [2, "2 min"], [5, "5 min"], [10, "10 min"]].map(([v, n]) => b("data-every", v, n, v === every)).join("")}</div>`;
   }
-  h += `<p class="hint" style="margin:4px 0 4px">${held
-    ? `One at a time with a ${STYLES.find(z => z[0] === st)[1].toLowerCase()} effect, in between the crawl. If nothing else is crawling, it just keeps going.`
-    : "Part of the crawl."}</p>`;
+  if (held) h += `<p class="hint" style="margin:4px 0 4px">One at a time, in between the crawl.</p>`;
   return h;
 }
 document.addEventListener("click", e => {
