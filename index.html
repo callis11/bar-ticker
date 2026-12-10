@@ -4721,10 +4721,10 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     if (GV && GV.state && GV.state !== "off") return "trivia";
     if (KV && KV.on) return "karaoke";
     if (KV && KV.spotify && KV.spotify.music_on === false && (S.brightness || 0) <= 30) return "closing";
-    if (KV && KV.spotify && KV.spotify.mode === "jukebox" && KV.spotify.music_on !== false && !(S.pin && S.pin !== "off")) return "jukebox";
     for (const [k, v] of Object.entries(SCENES)) {
       if (Object.entries(v).every(([kk, vv]) => kk === "pin_last" || (S[kk] ?? (kk === "chill" ? false : kk.endsWith("_on") ? true : undefined)) === vv)) return k;
     }
+    if (KV && KV.spotify && KV.spotify.mode === "jukebox" && KV.spotify.music_on !== false && !(S.pin && S.pin !== "off")) return "jukebox";
     return null;
   }
   function describe() {
@@ -4733,6 +4733,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     if (GV && GV.state && GV.state !== "off") return ["🧠", GV.state === "lobby" ? "Trivia: waiting for players" : GV.state === "final" ? "Trivia: the champion" : `Trivia: question ${GV.n || 1} of ${GV.total || "?"}`];
     if (KV && KV.on) return ["🎤", KV.title ? `Karaoke: ${KV.title}` : "Karaoke: waiting for a song"];
     if (S.mode === "trivia") return ["🧠", "Sports trivia only"];
+    if (S.chill) return ["🛋️", "Chill: scores, trivia and weather taking turns"];
     const top = (S.pin || "off") !== "off", bot = S.bottom_on !== false;
     const topName = {mine: "your teams", live: "live games", close: "close games", picked: "the games you picked"}[S.pin] || "games";
     const SRC = {weather: "weather", standings: "standings", stocks: "stocks", parlay: "ParlayLabs", mix: "everything", crawl: "the scrolling ticker", games: "games"};
@@ -4798,10 +4799,12 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
       const more = sc === "chill" && S.extras ? {extras: [...new Set([...S.extras, "trivia", "standings"])]} : {};
       await save({...SCENES[sc], ...wake, ...more}, NAMES[sc]);
     } else if (sc === "trivia") {
+      if (KV && KV.on) await post("/api/karaoke", {action: "stop"}).catch(() => {});
       await post("/api/game", {action: "open"}); toast("Join screen is up: tap Start when everyone has joined (ticker.local/play)");
     } else if (sc === "karaoke" || sc === "jukebox" || sc === "pikaraoke") {
+      if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"}).catch(() => {});
       try { await post("/api/karaoke", {action: "mode", mode: sc}); } catch (x) {}
-      toast(sc === "karaoke" ? "🎤 Karaoke on: play something on Spotify" : sc === "pikaraoke" ? "📺 PiKaraoke on: add songs from the Music tab" : "🎵 Jukebox on: guests add songs at ticker.local/play"); goPanel("sing");
+      toast(sc === "karaoke" ? "🎤 Karaoke on: play something on Spotify" : sc === "pikaraoke" ? "📺 Karaoke PC on: guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
     } else if (sc === "closing") {                 // one tap at the end of the night
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"});
       try { await post("/api/karaoke", {action: "mode", mode: "off"}); } catch (x) {}
