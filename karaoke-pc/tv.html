@@ -114,8 +114,9 @@ function show(st) {
     $("#inWho").textContent = st.now.who;
     $("#inSong").textContent = st.now.song || st.now.title;
     const left = Math.ceil(st.intro_left || 0);
-    $("#inLeft").textContent = left;
-    $("#inRing").style.setProperty("--p", Math.round(100 * (st.intro_left || 0) / (st.intro_total || 8)));
+    $("#inLeft").textContent = st.wait_words ? "🎵" : left;
+    $("#inRing").style.setProperty("--p", st.wait_words ? 100 : Math.round(100 * (st.intro_left || 0) / (st.intro_total || 8)));
+    document.querySelector("#intro .kicker").textContent = st.wait_words ? "Getting the words ready…" : "Up next";
   }
   const playing = phase === "play" && st.now;
   if (playing) {

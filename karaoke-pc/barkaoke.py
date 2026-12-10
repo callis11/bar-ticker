@@ -33,7 +33,8 @@ CFG = {
     "songs": os.path.join(os.path.expanduser("~"), "karaoke-songs"),
     "ytdlp": "", "ffmpeg": "", "browser": "",
     "open_tv": True,                                           # open the TV screen in a full-screen browser at start
-    "intro_secs": 8,                                           # the "up next" card between songs
+    "intro_secs": 8,
+    "words_wait": 120,                                         # up to this long on the "up next" card while the words get lined up                                           # the "up next" card between songs
     "height": 720,                                             # video size to download (the PC plays 720p smoothly)
 }
 try:
@@ -233,6 +234,14 @@ def word_finder_loop():
         except Exception:
             WF["st"] = {}
         time.sleep(4)
+
+
+def words_pending(e):
+    """True while the word finder is still lining up this song's words (it's in its line or working on it)."""
+    if not e or time.time() - WF["at"] > 15:                  # word finder not answering: don't wait on it
+        return False
+    base = os.path.basename(entry_file(e) or "")
+    return ((WF["st"] or {}).get("files") or {}).get(base) in ("queued", "working")
 
 
 def dl_avg():
@@ -530,7 +539,13 @@ def watchdog():
                         advance()
                     continue
                 if now.get("phase") == "intro" and time.time() - now["phase_at"] >= float(CFG["intro_secs"]):
-                    now["phase"] = "play"
+                    waited = time.time() - now["phase_at"] - float(CFG["intro_secs"])
+                    if words_pending(now) and waited < float(CFG["words_wait"]):   # no words yet: hold the song a bit
+                        if not now.get("wait_words"):
+                            now["wait_words"] = True
+                            STATE["seq"] += 1
+                        continue
+                    now["phase"], now["wait_words"] = "play", False
                     STATE["seq"] += 1
                 if now.get("phase") == "play" and STATE["player"]["id"] != now["id"] and time.time() - now["phase_at"] > float(CFG["intro_secs"]) + 25:
                     log("TV never started", now["title"], "- skipping")
@@ -552,6 +567,7 @@ def tv_state():
             st["phase"] = now.get("phase", "intro")
             st["intro_left"] = max(0.0, float(CFG["intro_secs"]) - (time.time() - now.get("phase_at", 0)))
             st["intro_total"] = float(CFG["intro_secs"])
+            st["wait_words"] = bool(now.get("wait_words"))
             st["src"] = "/media/" + urllib.parse.quote(os.path.relpath(entry_file(now) or "", CFG["songs"]).replace("\\", "/"))
             st["seek"] = now.get("seek", 0.0)
         return st
