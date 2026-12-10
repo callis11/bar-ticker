@@ -732,7 +732,7 @@
     <div id="pkQueue" class="dim" style="font-size:14px"></div>
     <div id="pkSearch" hidden style="margin-top:14px">
       <div class="lbl" style="margin:0 0 6px">🔎 Add a song</div>
-      <div class="seg" id="pkKind" style="margin:0 0 8px"><span class="segLabel">Play the</span><button data-k="karaoke">🎤 Karaoke version</button><button data-k="video">🎶 Sing along</button></div>
+      <div class="seg" id="pkKind" style="margin:0 0 8px"><span class="segLabel">Play the</span><button data-k="video">🎶 Sing along</button><button data-k="karaoke">🎤 Karaoke</button></div>
       <div style="display:flex;gap:8px;margin-bottom:8px"><input id="pkWho" type="text" placeholder="Singer's name" style="flex:1;min-width:0;width:auto"></div>
       <div style="display:flex;gap:8px"><input id="pkQ" type="text" placeholder="Song or artist" enterkeyhint="search" style="flex:1;min-width:0;width:auto"><button class="btn" id="pkGo" style="flex:0 0 auto;width:auto;padding:0 18px">Find</button></div>
       <div id="pkRes" style="margin-top:8px"></div>
@@ -4138,8 +4138,8 @@ $("#panelCheckBtn").onclick = async () => {
   const mmssP = x => x == null ? "–" : `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
   const nudgeText = v => Math.abs(v) < 0.05 ? "Timing: as found (no change)"
     : `Timing now: words ${Math.abs(v).toFixed(1)} s ${v > 0 ? "sooner" : "later"}`;
-  let pkKind = "karaoke";
-  try { pkKind = localStorage.getItem("pk_kind") || "karaoke"; } catch (e) {}
+  let pkKind = "video";                                // Sing along unless you pick Karaoke
+  try { pkKind = localStorage.getItem("pk_kind2") || "video"; } catch (e) {}
   const pkPaint = () => {
     const pk = kv.pikaraoke || {};
     $("#pkStat").textContent = !pk.up ? `⚠️ Can't reach the karaoke PC at ${pk.url || "?"}. Is it on and the player running?` : (pk.app === "barkaoke" ? "✅ Connected to the karaoke PC" : "✅ Connected to PiKaraoke");
@@ -4228,7 +4228,7 @@ $("#panelCheckBtn").onclick = async () => {
     if (b.dataset.rm) pkDo({action: "pk_remove", id: b.dataset.rm}, "✕ Taken out of line");
     else if (b.dataset.up) pkDo({action: "pk_up", id: b.dataset.up}, "⬆ Moved up"); };
   $("#pkKind").onclick = e => { const b = e.target.closest("button"); if (!b) return; pkKind = b.dataset.k;
-    try { localStorage.setItem("pk_kind", pkKind); } catch (x) {} kpaint(); if ($("#pkQ").value.trim()) pkFind(); };
+    try { localStorage.setItem("pk_kind2", pkKind); } catch (x) {} kpaint(); if ($("#pkQ").value.trim()) pkFind(); };
   try { $("#pkWho").value = localStorage.getItem("pk_who") || ""; } catch (e) {}
   let pkResults = [];
   const pkFind = async () => {

@@ -132,7 +132,7 @@
     <div class="card" id="sgNow" style="margin-bottom:12px"></div>
     <div class="card">
       <div class="cat" id="sgPickCat">Pick your song</div>
-      <div id="sgKind" style="display:none;gap:8px;margin-top:8px"><button class="kchip" data-k="karaoke">🎤 Karaoke<small>Just the music. You sing it.</small></button><button class="kchip" data-k="video">🎶 Sing along<small>The real song + the words</small></button></div>
+      <div id="sgKind" style="display:none;gap:8px;margin-top:8px"><button class="kchip" data-k="video">🎶 Sing along<small>The real song + the words</small></button><button class="kchip" data-k="karaoke">🎤 Karaoke<small>Just the music. You sing it.</small></button></div>
       <div style="display:flex;gap:8px;margin-top:8px"><input id="sgQ" placeholder="Song or artist" enterkeyhint="search" style="font-size:18px;text-align:left"><button class="go" id="sgFind" style="width:auto;margin:0;padding:0 18px">Find</button></div>
       <div id="sgRes"></div>
       <p class="dim center" id="sgMsg" style="margin:10px 0 0"></p>
@@ -467,8 +467,8 @@ function inLineMsg(s) {
     : `<b style="color:var(--ok)">Got it!</b> The karaoke PC is getting your song ready. It joins the line in about a minute.`;
   return `<b style="color:var(--ok)">You're in line!</b> ${SG.music_on === false ? "The music's stopped right now. Your song plays when it's back on." : SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on."}`;
 }
-let sgKind = "karaoke";
-try { sgKind = localStorage.getItem("sg_kind") || "karaoke"; } catch (e) {}
+let sgKind = "video";                                  // Sing along unless the guest picks Karaoke
+try { sgKind = localStorage.getItem("sg_kind2") || "video"; } catch (e) {}
 function kindPaint() {
   const pc = !!(SG && SG.pk && SG.app === "barkaoke");
   $("#sgKind").style.display = pc ? "flex" : "none";
@@ -478,7 +478,7 @@ function kindPaint() {
   document.querySelectorAll("#sgKind .kchip").forEach(b => b.classList.toggle("on", b.dataset.k === sgKind));
 }
 $("#sgKind").onclick = e => { const b = e.target.closest(".kchip"); if (!b) return; sgKind = b.dataset.k;
-  try { localStorage.setItem("sg_kind", sgKind); } catch (x) {} kindPaint(); if ($("#sgQ").value.trim()) singFind(); };
+  try { localStorage.setItem("sg_kind2", sgKind); } catch (x) {} kindPaint(); if ($("#sgQ").value.trim()) singFind(); };
 $("#sgFind").onclick = singFind;
 $("#sgQ").onkeydown = e => { if (e.key === "Enter") singFind(); };
 // ---- Song ideas: lists to pick from (tap Sing and it goes in line) ----

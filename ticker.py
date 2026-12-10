@@ -6417,7 +6417,7 @@ class PiKaraoke:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read()
 
-    def search(self, q, kind="karaoke"):
+    def search(self, q, kind="video"):
         """Songs for a guest (or the owner). Our player: karaoke version or music video, songs already on the PC
         first. PiKaraoke: what's on the PC, then YouTube karaoke versions."""
         if self.app == "barkaoke":
@@ -6426,7 +6426,7 @@ class PiKaraoke:
             return [{"yt": r["yt"], "track": r.get("song") or r["title"], "title": r["title"], "artist": r.get("channel", ""),
                      "art": r.get("thumb", ""), "dur": mmss(int(r.get("dur") or 0)), "secs": int(r.get("dur") or 0),
                      "ready": bool(r.get("have")), "kind": r.get("kind"), "channel": r.get("channel", ""),
-                     "ready_in": r.get("ready_in")} for r in j.get("results", [])]
+                     "ready_in": r.get("ready_in"), "score": r.get("score")} for r in j.get("results", [])]
         out, seen = [], set()
         try:
             page = self.call("/browse?partial=1&q=" + urllib.parse.quote(q), timeout=8).decode("utf-8", "replace")
@@ -7604,13 +7604,17 @@ def sing_this(track, artist):
         raise ValueError("Nothing is playing right now")
     if PIKARAOKE.app != "barkaoke":
         PIKARAOKE.poll(with_queue=False)
-    res = [r for r in PIKARAOKE.search(q, "karaoke") if r.get("yt") or r.get("pk_song") or r.get("pk_url")]
+    kind = "video" if PIKARAOKE.app == "barkaoke" else "karaoke"    # Sing along first; karaoke if there's no good one
+    res = [r for r in PIKARAOKE.search(q, kind) if (r.get("yt") or r.get("pk_song") or r.get("pk_url")) and (kind == "karaoke" or (r.get("score") or 0) >= 1)]
+    if not res and kind == "video":
+        kind = "karaoke"
+        res = [r for r in PIKARAOKE.search(q, kind) if r.get("yt") or r.get("pk_song") or r.get("pk_url")]
     if not res:
-        raise ValueError("Couldn't find a karaoke version of that one")
+        raise ValueError("Couldn't find a version of that one to sing")
     pick = res[0]
     if PIKARAOKE.app == "barkaoke" and pick.get("yt"):
         body = {"who": "The bar", "yt": pick["yt"], "title": str(pick.get("title") or pick.get("track") or q)[:160],
-                "kind": "karaoke", "channel": pick.get("channel", ""), "dur": int(pick.get("secs") or 0)}
+                "kind": kind, "channel": pick.get("channel", ""), "dur": int(pick.get("secs") or 0)}
         out = json.loads(PIKARAOKE.send("/api/add", json.dumps(body).encode(), "application/json") or b"{}")
         eid = (out.get("entry") or {}).get("id")
     else:
@@ -7900,7 +7904,7 @@ def make_handler(ctl, feed):
                 if PIKARAOKE.active():                   # PiKaraoke is the music: requests go to it
                     if q.get("q"):
                         try:
-                            return self.send(200, {"results": PIKARAOKE.search(urllib.parse.unquote_plus(q["q"]), q.get("kind", "karaoke")),
+                            return self.send(200, {"results": PIKARAOKE.search(urllib.parse.unquote_plus(q["q"]), q.get("kind", "video")),
                                                    "pk": True, "app": PIKARAOKE.app})
                         except Exception as e:
                             return self.send(400, {"error": str(e)})

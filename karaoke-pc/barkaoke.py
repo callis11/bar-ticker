@@ -692,7 +692,7 @@ class H(BaseHTTPRequestHandler):
             qq = (q.get("q") or [""])[0].strip()
             if not qq:
                 return self.reply(400, {"error": "Type a song"})
-            return self.reply(200, {"results": search(qq, (q.get("kind") or ["karaoke"])[0])})
+            return self.reply(200, {"results": search(qq, (q.get("kind") or ["video"])[0])})
         if u.path == "/api/state":
             with LOCK:
                 tl = timeline()
