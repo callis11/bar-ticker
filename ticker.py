@@ -179,6 +179,7 @@ LEAGUES = [  # (label, espn path, color)
     ("MLB", "baseball/mlb",                      (255, 40, 40)),
 ]
 ROW_SRCS = ["games", "mix", "weather", "standings", "stocks", "parlay", "crawl", "off"]   # what a row of the split screen shows
+PL_HIDDEN = True                                 # ParlayLabs hidden for now (a "how am I doing" version comes later)
 TAKE_KINDS = ("close", "ot", "upset", "final")    # big moments in other games: close late, overtime, upset watch, final buzzer
 TAKE_HOLD = 90                                   # a taken-over game stays up this long after it stops being a big moment
 REG_PERIODS = {"NFL": 4, "CFB": 4, "NBA": 4, "CBB": 2, "NHL": 3, "MLB": 9}
@@ -302,6 +303,10 @@ class Control:
         self.take_leagues = [l for l in (self.take_leagues or []) if l in SCROLL_CHOICES and l != "PL"]
         self.take_secs = max(3, min(20, int(self.take_secs or 8)))
         self.chan_on = bool(self.chan_on)
+        if PL_HIDDEN:                                  # ParlayLabs is put away for now: off everywhere
+            self.pl_on = False
+            self.top_src = "games" if self.top_src == "parlay" else self.top_src
+            self.bot_src = "mix" if self.bot_src == "parlay" else self.bot_src
         CHAN["on"] = self.chan_on
         self.chill = bool(self.chill)
         self.play_on = bool(self.play_on)
@@ -3347,7 +3352,7 @@ class Feed:
             out += [("extra", x) for x in self.extra_items() if x[0] in ("standings", "lastnight", "countdown", "leaders", "cd", "pickem")]
         if mix and ctl.extra_on:
             out += [("extra", x) for x in self.extra_items() if x[0] == "trivia"][:1]
-        if src == "parlay" or (mix and ctl.pl_on):
+        if not PL_HIDDEN and (src == "parlay" or (mix and ctl.pl_on)):
             out += [("pl", c) for c in self.pl_cards]
         if src == "mix" and ctl.msg_in_scroll and ctl.message.strip():
             out.append(("msg", ctl.message.strip()))

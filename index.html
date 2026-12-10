@@ -350,7 +350,7 @@
 </head>
 <body>
 <h1><span class="dot" id="dot"></span>Bar Ticker
-  <button class="refresh" id="refreshBtn" aria-label="Refresh scores and ParlayLabs">
+  <button class="refresh" id="refreshBtn" aria-label="Refresh scores">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
   </button>
@@ -458,7 +458,7 @@
     <button data-t="scores"><span class="ico">🏈</span><b>Scores</b><i></i></button>
     <button data-t="wx"><span class="ico">⛅</span><b>Weather</b><i></i></button>
     <button data-t="stocks"><span class="ico">📈</span><b>Stocks</b><i></i></button>
-    <button data-t="pl"><span class="ico">🎯</span><b>ParlayLabs</b><i></i></button>
+    <button data-t="pl" hidden><span class="ico">🎯</span><b>ParlayLabs</b><i></i></button>
     <button data-x="lastnight"><span class="ico">🌙</span><b>Last night</b><i></i></button>
     <button data-x="standings"><span class="ico">📊</span><b>Standings</b><i></i></button>
     <button data-x="trivia"><span class="ico">🧠</span><b>Trivia</b><i></i></button>
@@ -567,7 +567,7 @@
   </div>
   
       </details>
-      <details class="sec item" id="secPl" data-sec="secPl"><summary><span>🎯 ParlayLabs</span><span class="sumR"><input type="checkbox" id="showPl"></span></summary>
+      <details class="sec item" id="secPl" data-sec="secPl" hidden><summary><span>🎯 ParlayLabs</span><span class="sumR"><input type="checkbox" id="showPl"></span></summary>
 
   <div style="display:none"><input type="checkbox" id="plOn"></div>
   <div id="plBox">
@@ -872,7 +872,7 @@
   <button class="btn" id="sendMsg">Show it on its own</button>
   <div class="switch"><span>With the ticker <small class="dim">(comes around between leagues)</small></span><input type="checkbox" id="mixMsg"></div>
   <div class="switch"><span>Over the picture <small class="dim">(on top of your photo or GIF)</small></span><input type="checkbox" id="imgMsg"></div>
-  <p class="hint">Pick any mix. <b>On its own</b> clears the ticker for just your message. <b>With the ticker</b> keeps games and ParlayLabs going and brings your message around. <b>Over the picture</b> puts it on top of the photo or GIF you sent. The style works everywhere; long messages scroll at the Ticker tab's speed.</p>
+  <p class="hint">Pick any mix. <b>On its own</b> clears the ticker for just your message. <b>With the ticker</b> keeps the games going and brings your message around. <b>Over the picture</b> puts it on top of the photo or GIF you sent. The style works everywhere; long messages scroll at the Ticker tab's speed.</p>
 </div>
 
 <div class="card panel" data-panel="alerts" style="padding:10px 14px"><button class="btn ghost back" data-goto="setup">‹ Back to Setup</button></div>
@@ -1354,7 +1354,7 @@ function render() {
   { const heldCards = ["sports", "pl"].some(k => (S[k + "_style"] || "scroll") !== "scroll");
     $("#holdPick").style.display = heldCards ? "" : "none";
     $("#motionHint").textContent = heldCards
-      ? "Speed is the crawl, and how fast long cards (like parlays) slide across. \u201cEach item stays\u201d is how long a game or ParlayLabs card holds."
+      ? "Speed is the crawl, and how fast long cards slide across. \u201cEach item stays\u201d is how long a game holds."
       : "Speed is how fast the crawl moves."; }
   $("#speed").value = S.speed || 80; $("#speedV").textContent = speedWord(S.speed || 80);
   document.querySelectorAll(".styleBlock").forEach(el => { el.innerHTML = styleBlock(el.dataset.kind); }); iconize(); tuckHints();
@@ -4798,9 +4798,9 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   };
   // ---- the two rows: same picker for both (what to show, then sports, then exact games); collapsed to one line each
   const ROW_SRC = [["mine","⭐","My teams"],["live","🔴","Live games"],["close","🔥","Close games"],["all","🏟️","All games"],
-    ["weather","⛅","Weather"],["standings","🏆","Standings"],["stocks","📈","Stocks"],["parlay","🎯","ParlayLabs"],
+    ["weather","⛅","Weather"],["standings","🏆","Standings"],["stocks","📈","Stocks"],
     ["mix","🔀","Everything"],["crawl","📜","Scrolling"],["off","🚫","Off"]];
-  const ROW_TOP = new Set(["mine","live","close","weather","standings","stocks","parlay","off"]);
+  const ROW_TOP = new Set(["mine","live","close","weather","standings","stocks","off"]);
   const SRC_BY = Object.fromEntries(ROW_SRC.map(x => [x[0], x]));
   const TAKE = [["close","🔥","Close late"],["ot","⏱️","Overtime"],["upset","😱","Upset watch"],["final","🏁","Final buzzer"]];
   const TAKE_WHERE = [["top","⬆️","Top row"],["bot","⬇️","Bottom row"],["flash","⚡","Flash only"]];
