@@ -771,7 +771,23 @@ def open_tv():
             "--user-data-dir=" + prof, "--disable-features=Translate", "--noerrdialogs", "--disable-session-crashed-bubble"]
     if "msedge" in exe.lower():
         args.insert(2, "--edge-kiosk-type=fullscreen")
-    subprocess.Popen(args)
+    global TVP
+    TVP = subprocess.Popen(args)
+
+
+TVP = None
+
+
+def keep_tv():
+    """The TV screen comes back by itself if it's closed or never opened (checked every 20 seconds)."""
+    while True:
+        time.sleep(20)
+        try:
+            if CFG.get("open_tv") and os.name == "nt" and (TVP is None or TVP.poll() is not None):
+                log("TV screen not open: opening it")
+                open_tv()
+        except Exception as e:
+            log("keep_tv:", e)
 
 
 class Server(ThreadingHTTPServer):
@@ -787,6 +803,7 @@ def main():
     srv = Server(("0.0.0.0", int(CFG["port"])), H)
     log(f"Bar Karaoke on port {CFG['port']} (songs: {CFG['songs']}, yt-dlp: {YTDLP})")
     threading.Thread(target=lambda: (time.sleep(2), open_tv()), daemon=True).start()
+    threading.Thread(target=keep_tv, daemon=True).start()
     srv.serve_forever()
 
 
