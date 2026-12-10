@@ -4718,15 +4718,20 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     chill:   {mode: "scroll", chill: true, pin: "off", bottom_on: true, sports_on: true, wx_on: true, extra_on: true},
   };
   const NAMES = {gameday: "Game day", live: "Live games", close: "Close games", chill: "Chill"};
+  function musicScene() {           // the music half: Karaoke night / Jukebox / Karaoke PC night (lit as soon as it's picked)
+    const sp = (KV && KV.spotify) || {};
+    if ((KV && KV.pikaraoke && KV.pikaraoke.on) || sp.mode === "pikaraoke") return "pikaraoke";   // the PC plays; Spotify stays off
+    if (sp.music_on === false || !sp.mode) return null;
+    return {pikaraoke: "pikaraoke", karaoke: "karaoke", jukebox: "jukebox"}[sp.mode] || null;
+  }
   function activeScene() {
     if (GV && GV.state && GV.state !== "off") return "trivia";
-    if (KV && KV.on) return "karaoke";
+    if (KV && KV.on) return musicScene() || "karaoke";
     if (KV && KV.spotify && KV.spotify.music_on === false && (S.brightness || 0) <= 30) return "closing";
     for (const [k, v] of Object.entries(SCENES)) {
       if (Object.entries(v).every(([kk, vv]) => kk === "pin_last" || (S[kk] ?? (kk === "chill" ? false : kk.endsWith("_on") ? true : undefined)) === vv)) return k;
     }
-    if (KV && KV.spotify && KV.spotify.mode === "jukebox" && KV.spotify.music_on !== false && !(S.pin && S.pin !== "off")) return "jukebox";
-    return null;
+    return musicScene();
   }
   function describe() {
     if (S.mode === "message") return ["💬", `Message: ${S.message || ""}`];
@@ -4762,7 +4767,8 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     if (KV && KV.spotify && (KV.spotify.requests || []).length) chips.push(`<span>🙋 ${KV.spotify.requests.length} song${KV.spotify.requests.length === 1 ? "" : "s"} in line</span>`);
     $("#nowChips").innerHTML = chips.join("");
     const act = activeScene();
-    document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.sc === act));
+    const mus = musicScene();         // a music night and a screen setup can both be on: light both
+    document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.sc === act || (b.dataset.sc === mus && act !== "trivia" && act !== "closing")));
     paintRows();
     const lobby = GV && GV.state === "lobby";                    // trivia join screen is up: start it from right here
     $("#nowChips").insertAdjacentHTML("beforeend", lobby ? `<button class="btn" id="homeTriviaGo" style="width:100%;margin-top:8px;padding:14px;font-size:18px">▶️ Start the trivia game${GV.players ? ` (${GV.players} playing)` : ""}</button>` : "");
@@ -4805,6 +4811,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     } else if (sc === "karaoke" || sc === "jukebox" || sc === "pikaraoke") {
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"}).catch(() => {});
       try { await post("/api/karaoke", {action: "mode", mode: sc}); } catch (x) {}
+      if (KV) { KV.spotify = {...(KV.spotify || {}), mode: sc, music_on: true}; paint(); }
       toast(sc === "karaoke" ? "🎤 Karaoke on: play something on Spotify" : sc === "pikaraoke" ? "📺 Karaoke PC on: guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
     } else if (sc === "closing") {                 // one tap at the end of the night
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"});
