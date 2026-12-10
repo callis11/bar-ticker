@@ -2802,6 +2802,84 @@ def card_frame(card, t, ctl):
             x += f.getlength(tx)
     return img
 
+def bottom_item(kind, data, t, length, ctl):
+    """A pop-up item (weather, stocks, trivia, standings...) as one line for the bottom row, so the game held on
+    top is never covered. Returns (image, seconds into this part, length of this part) for bottom_motion()."""
+    def hdr(text, color=(0, 180, 255)):
+        return (f"  {text}  ", color, "hdr")
+    def clock(at):
+        dd, rem = divmod(max(0, int(at - time.time())), 86400)
+        hh, rem = divmod(rem, 3600)
+        mm, ss = divmod(rem, 60)
+        return f"{dd}d {hh}h {mm:02d}m" if dd else f"{hh}:{mm:02d}:{ss:02d}"
+    segs = []
+    if kind == "stock":
+        label, color, quotes = data
+        segs = [hdr(label.strip(), color)]
+        for q in quotes:
+            pct = round(q["pct"], 2)
+            col = GREEN if pct > 0 else RED if pct < 0 else GRAY
+            segs += [(f"{q['name']} ", WHITE), (f"{fmt_price(q['price'])} ", LIGHT),
+                     (f"{'+' if pct >= 0 else '-'}{abs(pct):.2f}%    ", col)]
+    elif kind == "wx":
+        wx, part, start = data
+        segs = [hdr("WEATHER", WX_COLOR), (f"{place_label(wx['place'])}  ", WHITE)]
+        if part == "now":
+            desc, dc = wx_text(wx["code"])
+            segs += [("", None, "wx", wx["code"]), (f"{wx['temp']}°  ", temp_color(wx["temp"])), (f"{desc}   ", dc),
+                     (f"H {wx['hi']}° L {wx['lo']}°", LIGHT)]
+        else:
+            for dy in wx["days"][start:min(ctl.wx_days, start + wx_days_per_screen())]:
+                segs += [(f"  {dy['name']} ", (0, 180, 255)), ("", None, "wx", dy["code"]), (f"{dy['hi']}°/{dy['lo']}°  ", WHITE)]
+    elif kind == "extra":
+        sub, x = data
+        if sub == "trivia":
+            ask = ctl.trivia_secs
+            if t < ask:
+                cat = x.get("cat", "")
+                segs = [hdr(f"{'HALFTIME ' if cat.startswith('HALFTIME') else ''}TRIVIA  {int(math.ceil(ask - t))}", TRIVIA_COLOR),
+                        (x["q"], WHITE)]
+                length = ask
+            else:
+                segs = [hdr("ANSWER", TRIVIA_ANS), (x["a"], TRIVIA_ANS)]
+                t, length = t - ask, length - ask
+        elif sub == "standings":
+            first = x[2] if len(x) > 2 else 0
+            segs = [hdr(x[0].upper())]
+            for i, r in enumerate(x[1]):
+                segs.append((f"{first + i + 1}. {r['abbr']} {r['rec']}    ", GOLD if r["mine"] else WHITE))
+        elif sub == "lastnight":
+            segs = [hdr(x[0])]
+            for g in x[1]:
+                segs.append((f"{g['away']} {g['ascore']}  {g['home']} {g['hscore']}      ", WHITE))
+        elif sub == "countdown":
+            abbr, info = mine(x)
+            opp = x["home"] if x["away"] == abbr else x["away"]
+            segs = [hdr("NEXT", GOLD), (f"{info[0] if info else x['home']} {'@' if x['away'] == abbr else 'vs'} {opp}  "
+                                        f"in {clock(x.get('start') or time.time())}", WHITE)]
+        elif sub == "leaders":
+            segs = [hdr(f"{x['away']} {x['ascore']}  {x['home']} {x['hscore']}")]
+            for cat, who, val in x.get("leaders") or []:
+                segs += [(f"{cat} ", (0, 200, 200)), (f"{who} ", WHITE), (f"{val}      ", LIGHT)]
+        elif sub == "keg":
+            segs = [hdr("KEG", GOLD), (f"{x['beer'].upper()}  {x['pct']}% left, about {x['beers']} beers", WHITE)]
+        elif sub == "cd":
+            segs = [(f"{x['name'].upper()}  ", hex_rgb(x.get("color") or "#ffbe00")), (f"in {clock(x['at'])}", WHITE)]
+        elif sub == "pickem":
+            segs = [hdr("PICK'EM", GOLD)]
+            for i, r in enumerate(x[:4]):
+                segs.append((f"{i + 1}. {r['name']} {r['points']}    ", GOLD if i == 0 else WHITE))
+    else:                                                # ParlayLabs card
+        if data.get("label"):
+            segs = [hdr(data["label"][0].upper(), data["label"][1])]
+        segs += data["segs"]
+    img = text_strip(segs, stamp=False, h=BOTTOM_H)
+    if img.width > W:                                    # too long for the row: hold, slide along it, hold
+        k = max(0.0, min(1.0, (t - 1.5) / max(0.1, length - 3.0)))
+        left = int(k * (img.width - W))
+        img = img.crop((left, 0, left + W, BOTTOM_H))
+    return img, t, length
+
 def segs_after_cards(feed):
     """Is there anything besides games for the bottom row to crawl (ParlayLabs, stocks, weather, messages)?"""
     return feed.bottom is not None and getattr(feed, "bottom_extra", False)
@@ -8343,6 +8421,23 @@ def run_display(ctl, feed, matrix):
             if sub == "pickem": return pickem_frame(x)
         return card_frame(data, t, ctl)
 
+    def split_on():
+        """A game is held on the top row right now (nothing but alerts may cover it)."""
+        return bool(GAME.state == "off" and not KARAOKE.on and ctl.mode == "scroll" and ctl.bottom_on
+                    and feed.bottom is not None and feed.pinned)
+
+    def under_game(row):
+        img = Image.new("RGB", (W, ROWS))
+        img.paste(pinned_frame(feed.pinned, time.time(), ctl), (0, 0))
+        img.paste(row, (0, ROWS - BOTTOM_H))
+        return img
+
+    def shrunk(full):
+        """A full-height picture, show or banner at half size on the bottom row."""
+        row = Image.new("RGB", (W, BOTTOM_H))
+        row.paste(full.resize((W // 2, BOTTOM_H), Image.LANCZOS), (W // 4, 0))
+        return under_game(row)
+
     def mark_lap():
         for st in scr_state.values():
             st["lap"] = True
@@ -8404,7 +8499,7 @@ def run_display(ctl, feed, matrix):
             if fr is None:
                 NOWPLAY["banner"] = None
             else:
-                show(fr); time.sleep(1 / 30)
+                show(shrunk(fr) if split_on() else fr); time.sleep(1 / 30)
                 continue
         if NOWPLAY.get("dirty"):                  # a new song on Spotify: refresh "now playing" in the crawl
             NOWPLAY["dirty"] = False
@@ -8418,7 +8513,7 @@ def run_display(ctl, feed, matrix):
         shuffle = ctl.pic_order == "shuffle"
 
         # ---- halftime with my team held on top: trivia, nothing else, until the game starts again
-        ht = feed.halftime_top() if mode == "scroll" else None
+        ht = feed.halftime_top() if mode == "scroll" and not split_on() else None
         if ht:
             if ht_t0 is None:
                 ht_t0, scr_inter, show_inter, inter = time.time(), None, None, None
@@ -8472,7 +8567,12 @@ def run_display(ctl, feed, matrix):
                         scr_inter["i"] += 1
                         scr_inter["start"], scr_inter["from"] = time.time(), frame.copy()
                         continue
-                    show(with_motion(item_frame(kind, data, t), t, length, getattr(ctl, kind + "_style")))
+                    style = getattr(ctl, kind + "_style")
+                    if split_on():                     # game held on top: this goes on the bottom row only
+                        card, ct, cl = bottom_item(kind, data, t, length, ctl)
+                        show(under_game(bottom_motion(card, ct, cl, style)))
+                    else:
+                        show(with_motion(item_frame(kind, data, t), t, length, style))
                     time.sleep(1 / 40)
                     continue
 
@@ -8491,7 +8591,9 @@ def run_display(ctl, feed, matrix):
                 show_inter, last_pic = None, time.time()
             else:
                 img = show_frame(sh, t, ctl.lib, ctl.pic_boost)
-                if t < 0.4:                       # fade in from the ticker
+                if split_on():
+                    img = shrunk(img)
+                elif t < 0.4:                     # fade in from the ticker
                     img = Image.blend(show_inter["from"], img, t / 0.4)
                 show(img); time.sleep(1 / 30)
                 continue
@@ -8526,7 +8628,9 @@ def run_display(ctl, feed, matrix):
                     inter_last, inter, last_pic, x = inter["id"], None, now, x
                 else:
                     img = r.frame(t, W, ROWS, period=max(6, ctl.pic_secs))
-                    if t < 0.5:                   # fade in from the ticker
+                    if split_on():
+                        img = shrunk(img)
+                    elif t < 0.5:                 # fade in from the ticker
                         img = Image.blend(inter["from"], img, t / 0.5)
                     elif dur - t < 0.4:           # fade out to black, then the ticker picks up where it was
                         img = Image.blend(img, Image.new("RGB", (W, ROWS)), 1 - (dur - t) / 0.4)
