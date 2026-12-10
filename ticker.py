@@ -179,7 +179,7 @@ class Control:
             "sports_style": None, "pl_style": None, "stock_style": None, "wx_style": None, "sports_every": -1, "pl_every": -1,
             "stock_sets": ["big"], "crypto": list(DEFAULT_CRYPTO), "stock_mode": "scroll", "stock_secs": 8, "stock_every": -1,
             "wx_alerts": True, "wx_alert_level": "warnings", "stock_alerts": True, "stock_alert_pct": 3,
-            "game_speed": SCROLL_SPEED, "msg_on_image": False, "pin": "off", "pin_last": "picked", "bottom_on": True,
+            "game_speed": SCROLL_SPEED, "msg_on_image": False, "pin": "off", "pin_last": "picked", "bottom_on": True, "chill": False,
             # pictures: which ones (empty = all), one played on its own, seconds each, order, change style,
             # how often one pops up in the ticker, LED color boost
             "pic_ids": [], "pic_solo": "", "pic_secs": 10, "pic_order": "inorder", "pic_fx": "fade",
@@ -221,6 +221,12 @@ class Control:
             self.mode = "scroll"
         self.warm_themes()
 
+    def style(self, kind):
+        """A section's style right now. Chill shows sports, weather, stocks... full screen, one at a time, so a
+        section set to Scroll fades in as a screen while Chill is on (your picks are kept for the other buttons)."""
+        st = getattr(self, kind + "_style")
+        return "fade" if self.chill and self.pin == "off" and st == "scroll" else st
+
     def update(self, d, save=True):
         if d.get("wx_place") and "wx_places" not in d:    # older single-town setting
             d = dict(d, wx_places=[d["wx_place"]])
@@ -248,6 +254,7 @@ class Control:
         self.pin = self.pin if self.pin in PIN_CHOICES else "off"
         self.pin_last = self.pin_last if self.pin_last in PIN_CHOICES and self.pin_last != "off" else "picked"
         self.bottom_on = bool(self.bottom_on)
+        self.chill = bool(self.chill)
         self.play_on = bool(self.play_on)
         self.look = set_look(self.look)
         set_logos(self.logos)
@@ -952,7 +959,7 @@ def stock_groups(feed, ctl):
 
 def stock_segments(groups, ctl):
     """Stock part of the scroll: a label per group, then AAPL 227.52 +0.55% for each (green up, red down)."""
-    if ctl.stock_style != "scroll":
+    if ctl.style("stock") != "scroll":
         return []
     segs = []
     for label, color, quotes in groups:
@@ -1019,7 +1026,7 @@ def fetch_weather(loc, loader=None):
 
 def wx_segments(wxs, ctl):
     """Weather part of the scroll: for each town, where, now (temp + sky), the details, then the next 3 or 5 days."""
-    if not ctl.wx_on or ctl.wx_style != "scroll":
+    if not ctl.wx_on or ctl.style("wx") != "scroll":
         return []
     segs, many = [], len(wxs) > 1
     for place, wx in wxs.items():
@@ -3184,16 +3191,16 @@ class Feed:
         """Held items, one at a time: ("sports"|"pl", card), ("stock", (label, color, quotes)), ("wx", (weather, "now"|"forecast", start)).
         Only for the sections whose style isn't Scroll."""
         ctl, out = self.ctl, []
-        if kind in (None, "sports") and ctl.sports_on and ctl.sports_style != "scroll" and not self.pinned:
+        if kind in (None, "sports") and ctl.sports_on and ctl.style("sports") != "scroll" and not self.pinned:
             out += [("sports", c) for c in self.sports_cards]
-        if kind in (None, "pl") and ctl.pl_style != "scroll":
+        if kind in (None, "pl") and ctl.style("pl") != "scroll":
             out += [("pl", c) for c in self.pl_cards]
-        if kind in (None, "stock") and ctl.stocks_on and ctl.stock_style != "scroll":
+        if kind in (None, "stock") and ctl.stocks_on and ctl.style("stock") != "scroll":
             for label, color, quotes in stock_groups(self, ctl):
                 n = stock_per_screen()
                 for i in range(0, len(quotes), n):
                     out.append(("stock", (label, color, quotes[i:i + n])))
-        if kind in (None, "wx") and ctl.wx_on and ctl.wx_style != "scroll":
+        if kind in (None, "wx") and ctl.wx_on and ctl.style("wx") != "scroll":
             for wx in self.wxs_fresh().values():
                 if "now" in ctl.wx_parts:
                     out.append(("wx", (wx, "now", 0)))
@@ -3210,6 +3217,13 @@ class Feed:
                     return m < 0 or now - last.get(k, 0) >= m * 60
                 items = [x for x in items if due(x[0])]
             out += [("extra", x) for x in items]
+        if kind is None and ctl.chill:                  # Chill: three games, then something else, and around again
+            games = [x for x in out if x[0] == "sports"]
+            rest = [x for x in out if x[0] != "sports"]
+            out = []
+            while games or rest:
+                out += games[:3] + rest[:1]
+                games, rest = games[3:], rest[1:]
         return out
 
     def quiet(self):
@@ -3392,9 +3406,9 @@ class Feed:
         games, raw = self.shown_games()
         self.warn = wx_alert_segments(self, ctl)                        # active warnings go first
         pl_core = pl_segments(self.pl, ctl)
-        pl = (pl_core if ctl.pl_style == "scroll" else []) + extra_segments(self, ctl)      # ParlayLabs, then stocks, then weather
+        pl = (pl_core if ctl.style("pl") == "scroll" else []) + extra_segments(self, ctl)      # ParlayLabs, then stocks, then weather
         build = time_segments if ctl.group == "time" else score_segments
-        game_segs = build(games, None, ctl.show_odds(), "week", raw) if ctl.sports_style == "scroll" else []
+        game_segs = build(games, None, ctl.show_odds(), "week", raw) if ctl.style("sports") == "scroll" else []
         segs = self.warn + sched_segments(ctl) + pk_next_segments() + nowplaying_segments() + game_segs + pl   # warnings, your scheduled messages, games, ParlayLabs, stocks, weather
         self.sports_cards = self.game_cards(games)
         self.pl_cards = make_cards(pl_core)[1:]                          # the clock card isn't one of them
@@ -8567,7 +8581,7 @@ def run_display(ctl, feed, matrix):
                         scr_inter["i"] += 1
                         scr_inter["start"], scr_inter["from"] = time.time(), frame.copy()
                         continue
-                    style = getattr(ctl, kind + "_style")
+                    style = ctl.style(kind)
                     if split_on():                     # game held on top: this goes on the bottom row only
                         card, ct, cl = bottom_item(kind, data, t, length, ctl)
                         show(under_game(bottom_motion(card, ct, cl, style)))

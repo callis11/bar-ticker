@@ -344,7 +344,7 @@
   <h2>✨ One tap</h2>
   <div class="ptiles scenes" id="scenes">
     <button data-sc="gameday"><span class="ico">🏈</span><b>Game day</b><i>Your teams, then close games</i></button>
-    <button data-sc="chill"><span class="ico">🛋️</span><b>Chill</b><i>Scores, weather, extras</i></button>
+    <button data-sc="chill"><span class="ico">🛋️</span><b>Chill</b><i>Full-screen scores, trivia, weather</i></button>
     <button data-sc="trivia"><span class="ico">🧠</span><b>Trivia night</b><i>Join screen up</i></button>
     <button data-sc="karaoke"><span class="ico">🎤</span><b>Karaoke night</b><i>Words follow Spotify</i></button>
     <button data-sc="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>Guests pick the music</i></button>
@@ -1751,7 +1751,7 @@ $("#pinPick").onclick = e => { const b = e.target.closest("button"); if (b) save
   {mine:"On top: my teams", live:"On top: live games", close:"On top: close games", picked:"On top: games you pick"}[b.dataset.pin]); };
 $("#layPick").onclick = e => { const b = e.target.closest("button"); if (!b) return;
   const pin = S.pin && S.pin !== "off" ? S.pin : (S.pin_last || "mine");
-  save({mode:"scroll", pin: b.dataset.lay === "full" ? "off" : pin, pin_last: pin, bottom_on: b.dataset.lay !== "games"},
+  save({mode:"scroll", chill: false, pin: b.dataset.lay === "full" ? "off" : pin, pin_last: pin, bottom_on: b.dataset.lay !== "games"},
     {full:"Ticker", split:"Split screen", games:"Games only"}[b.dataset.lay]); };
 $("#showExtras").onchange = e => save({extra_on: e.target.checked}, e.target.checked ? "Extras on" : "Extras off");
 $("#groupPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", group:b.dataset.g}, b.dataset.g === "time" ? "Grouped by start time" : "Grouped by league"); };
@@ -4571,10 +4571,10 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   let GV = null, KV = null, PV = null;
   const post = (url, body) => fetch(url, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)}).then(r => r.json());
   const SCENES = {
-    gameday: {mode: "scroll", pin: "mine", pin_last: "mine", bottom_on: true, sports_on: true, wx_on: true, extra_on: true},
-    live:    {mode: "scroll", pin: "live", pin_last: "live", bottom_on: false},
-    close:   {mode: "scroll", pin: "close", pin_last: "close", bottom_on: true, sports_on: true},
-    chill:   {mode: "scroll", pin: "off", bottom_on: true, sports_on: true, wx_on: true, extra_on: true},
+    gameday: {mode: "scroll", chill: false, pin: "mine", pin_last: "mine", bottom_on: true, sports_on: true, wx_on: true, extra_on: true},
+    live:    {mode: "scroll", chill: false, pin: "live", pin_last: "live", bottom_on: false},
+    close:   {mode: "scroll", chill: false, pin: "close", pin_last: "close", bottom_on: true, sports_on: true},
+    chill:   {mode: "scroll", chill: true, pin: "off", bottom_on: true, sports_on: true, wx_on: true, extra_on: true},
   };
   const NAMES = {gameday: "Game day", live: "Every live game", close: "Close games", chill: "Chill"};
   function activeScene() {
@@ -4583,7 +4583,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     if (KV && KV.spotify && KV.spotify.music_on === false && (S.brightness || 0) <= 30) return "closing";
     if (KV && KV.spotify && KV.spotify.mode === "jukebox" && KV.spotify.music_on !== false && !(S.pin && S.pin !== "off")) return "jukebox";
     for (const [k, v] of Object.entries(SCENES)) {
-      if (Object.entries(v).every(([kk, vv]) => kk === "pin_last" || (S[kk] ?? (kk.endsWith("_on") ? true : undefined)) === vv)) return k;
+      if (Object.entries(v).every(([kk, vv]) => kk === "pin_last" || (S[kk] ?? (kk === "chill" ? false : kk.endsWith("_on") ? true : undefined)) === vv)) return k;
     }
     return null;
   }
@@ -4648,7 +4648,9 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
       if (KV && KV.on) await post("/api/karaoke", {action: "stop"});
       if (GV && GV.state && GV.state !== "off" && !confirm("A trivia game is going. End it?")) return;
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"});
-      await save({...SCENES[sc], ...wake}, NAMES[sc]);
+      // Chill always includes trivia and standings
+      const more = sc === "chill" && S.extras ? {extras: [...new Set([...S.extras, "trivia", "standings"])]} : {};
+      await save({...SCENES[sc], ...wake, ...more}, NAMES[sc]);
     } else if (sc === "trivia") {
       await post("/api/game", {action: "open"}); toast("Join screen is up: ticker.local/play"); goPanel("game");
     } else if (sc === "karaoke" || sc === "jukebox" || sc === "pikaraoke") {
@@ -4657,7 +4659,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     } else if (sc === "closing") {                 // one tap at the end of the night
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"});
       try { await post("/api/karaoke", {action: "mode", mode: "off"}); } catch (x) {}
-      save({mode: "scroll", pin: "off", bottom_on: true, sports_on: true, brightness: 20}, "🌙 Closing time: music off, dimmed, scores");
+      save({mode: "scroll", chill: false, pin: "off", bottom_on: true, sports_on: true, brightness: 20}, "🌙 Closing time: music off, dimmed, scores");
     }
     setTimeout(poll, 600);
   };
@@ -4665,7 +4667,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const b = e.target.closest("button[data-hold]"); if (!b) return;
     const ids = new Set((S.game_ids || []).filter(i => !i.startsWith("@")));
     ids.has(b.dataset.hold) ? ids.delete(b.dataset.hold) : ids.add(b.dataset.hold);
-    save({mode: "scroll", pin: "picked", pin_last: "picked", bottom_on: S.bottom_on !== false, game_ids: [...ids]}, ids.has(b.dataset.hold) ? "On top" : "Off the top row");
+    save({mode: "scroll", chill: false, pin: "picked", pin_last: "picked", bottom_on: S.bottom_on !== false, game_ids: [...ids]}, ids.has(b.dataset.hold) ? "On top" : "Off the top row");
   };
   let how = "now", times = 4;
   const paintMsg = () => {
