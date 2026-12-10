@@ -20,6 +20,7 @@ Later:
 - Owner controls: reset tonight, show leaders on the ticker on/off.
 
 ### Setup choices for any Pick'em game
+- **Number of picks:** how many each person makes: 3, 5, 10, every game, or "pick any X of tonight's games" (you choose which ones count). Fantasy: roster size 3, 5 or 8 players. Owner sets it; the guest page shows "3 of 5 picked".
 - **Play solo or in teams:** everyone for themselves, or 2 to 6 teams (bar side vs bar side, couples, families). Team score = total or average of its players.
 - **Rounds:** one night, a whole Sunday (early / late / night games as rounds 1-2-3), a weekend, a full season, or a tournament (each round of March Madness or the NFL playoffs).
 - **Scoring:** 1 point a win, confidence points, bonus for upsets, streak bonus, and a tiebreaker (total points in the last game).
