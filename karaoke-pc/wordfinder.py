@@ -53,7 +53,7 @@ except Exception:
 VIDEO = (".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v")
 PARTIAL = re.compile(r"\.(temp|part|ytdl|f\d+)\.\w+$|\.part$", re.I)    # a download still in progress: not a song yet
 # stay out of the way of the video that's playing: lowest priority, and Tesseract on 2 threads, not every core
-LOW = 0x00000040 if os.name == "nt" else 0                               # IDLE_PRIORITY_CLASS
+LOW = 0x08000040 if os.name == "nt" else 0                               # IDLE_PRIORITY_CLASS + no window
 os.environ["OMP_THREAD_LIMIT"] = "2"
 if os.name == "nt":
     try:

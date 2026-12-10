@@ -22,6 +22,8 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+
+HIDE = 0x08000000 if os.name == "nt" else 0          # CREATE_NO_WINDOW: yt-dlp / ffmpeg never pop a black window on the TV
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -135,7 +137,8 @@ def search(q, kind):
     for query in queries:
         try:
             out += subprocess.run([YTDLP, "-j", "--flat-playlist", "--no-warnings", f"ytsearch10:{query}"],
-                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60).stdout
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+                                  **({"creationflags": HIDE} if HIDE else {})).stdout
         except Exception as e:
             log("search failed:", e)
     found = []
@@ -369,7 +372,7 @@ class Downloader:
         fmt = (f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/b[height<={h}][ext=mp4]/bv*[height<={h}]+ba/b[height<={h}]/b")
         cmd = [YTDLP, "--no-playlist", "--newline", "--no-warnings", "-f", fmt, "--merge-output-format", "mp4",
                "--ffmpeg-location", FFMPEG, "-o", out, "https://www.youtube.com/watch?v=" + j["yt"]]
-        kw = {"creationflags": 0x40} if (os.name == "nt" and j.get("low")) else {}   # background ones at idle priority,
+        kw = {"creationflags": HIDE | (0x40 if j.get("low") else 0)} if os.name == "nt" else {}   # hidden; background ones at idle priority,
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,   # same as the word finder
                              encoding="utf-8", errors="replace", **kw)
         for line in p.stdout:
