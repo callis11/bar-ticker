@@ -4641,11 +4641,14 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const b = e.target.closest("button"); if (!b) return;
     const sc = b.dataset.sc;
     b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
+    // Closing time dims to 20%: any other button brings the lights back up (else it stays dim and still reads "Closing time")
+    const wake = sc !== "closing" && (S.brightness || 0) <= 20 ? {brightness: 60} : {};
+    if (!SCENES[sc] && wake.brightness) await save(wake);
     if (SCENES[sc]) {
       if (KV && KV.on) await post("/api/karaoke", {action: "stop"});
       if (GV && GV.state && GV.state !== "off" && !confirm("A trivia game is going. End it?")) return;
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"});
-      save(SCENES[sc], NAMES[sc]);
+      await save({...SCENES[sc], ...wake}, NAMES[sc]);
     } else if (sc === "trivia") {
       await post("/api/game", {action: "open"}); toast("Join screen is up: ticker.local/play"); goPanel("game");
     } else if (sc === "karaoke" || sc === "jukebox" || sc === "pikaraoke") {
