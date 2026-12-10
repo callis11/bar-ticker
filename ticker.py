@@ -582,20 +582,27 @@ def fetch_next_game(league, team_id):
     """A team's next game that hasn't finished, from its ESPN schedule. Then that day's scoreboard,
     which has the odds once books post them. Returns a game dict or None."""
     path = LEAGUE_PATHS[league]
-    sched = get_json(f"{ESPN}/{path}/teams/{team_id}/schedule")
     now, nxt = time.time(), None
-    for ev in sched.get("events", []):
-        comp = (ev.get("competitions") or [{}])[0]
-        state = ((ev.get("status") or comp.get("status") or {}).get("type") or {}).get("state")
-        if state != "post" and start_time(ev.get("date")) > now - 6 * 3600:
-            nxt = ev
+    # regular season first; once that's done, the postseason (bowl games, playoffs, the tournament)
+    for extra in ("", "?seasontype=3"):
+        try:
+            sched = get_json(f"{ESPN}/{path}/teams/{team_id}/schedule{extra}")
+        except Exception:
+            continue
+        for ev in sched.get("events", []):
+            comp = (ev.get("competitions") or [{}])[0]
+            state = ((ev.get("status") or comp.get("status") or {}).get("type") or {}).get("state")
+            if state != "post" and start_time(ev.get("date")) > now - 6 * 3600:
+                nxt = ev
+                break
+        if nxt:
             break
     if not nxt:
         return None
     game = parse_game(league, nxt)
     try:                                          # same game from the scoreboard, with odds if posted
         day = datetime.fromtimestamp(game["start"]).strftime("%Y%m%d")
-        extra = "&groups=50" if league == "CBB" else ""
+        extra = "&groups=50" if league == "CBB" else "&groups=80" if league == "CFB" else ""
         board = get_json(f"{ESPN}/{path}/scoreboard?dates={day}{extra}")
         for ev in board.get("events", []):
             if str(ev.get("id")) == str(nxt.get("id")):
