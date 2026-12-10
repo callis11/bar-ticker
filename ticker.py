@@ -150,6 +150,8 @@ LEAGUES = [  # (label, espn path, color)
     ("NHL", "hockey/nhl",                        (200, 200, 200)),
     ("MLB", "baseball/mlb",                      (255, 40, 40)),
 ]
+ROW_SRCS = ["games", "mix", "weather", "standings", "stocks", "parlay", "crawl", "off"]   # what a row of the split screen shows
+TOP_N = 10                                       # "all sports": the best ten games (the phone can expand it)
 PIN_CHOICES = ["off", "mine", "live", "close", "picked"]   # split screen: what stays on the top row
 TOP_H      = ROWS // 2 - 1                       # top row height when split (then a divider line, then the bottom row)
 BOTTOM_H   = ROWS // 2
@@ -179,7 +181,7 @@ class Control:
             "sports_style": None, "pl_style": None, "stock_style": None, "wx_style": None, "sports_every": -1, "pl_every": -1,
             "stock_sets": ["big"], "crypto": list(DEFAULT_CRYPTO), "stock_mode": "scroll", "stock_secs": 8, "stock_every": -1,
             "wx_alerts": True, "wx_alert_level": "warnings", "stock_alerts": True, "stock_alert_pct": 3,
-            "game_speed": SCROLL_SPEED, "msg_on_image": False, "pin": "off", "pin_last": "picked", "pin_leagues": [], "bottom_on": True, "chill": False,
+            "game_speed": SCROLL_SPEED, "msg_on_image": False, "pin": "off", "pin_last": "picked", "pin_leagues": [], "bottom_on": True, "top_src": "games", "bot_src": "mix", "bot_pin": "all", "bot_leagues": [], "top_ids": [], "bot_ids": [], "top_more": False, "bot_more": False, "chill": False,
             # pictures: which ones (empty = all), one played on its own, seconds each, order, change style,
             # how often one pops up in the ticker, LED color boost
             "pic_ids": [], "pic_solo": "", "pic_secs": 10, "pic_order": "inorder", "pic_fx": "fade",
@@ -255,6 +257,13 @@ class Control:
         self.pin_last = self.pin_last if self.pin_last in PIN_CHOICES and self.pin_last != "off" else "picked"
         self.pin_leagues = [l for l in (self.pin_leagues or []) if l in SCROLL_CHOICES and l != "PL"]  # top-row sports; empty = all
         self.bottom_on = bool(self.bottom_on)
+        self.top_src = self.top_src if self.top_src in ROW_SRCS else "games"
+        self.bot_src = self.bot_src if self.bot_src in ROW_SRCS else "mix"
+        self.bot_pin = self.bot_pin if self.bot_pin in PIN_CHOICES + ["all"] and self.bot_pin != "off" else "all"
+        self.bot_leagues = [l for l in (self.bot_leagues or []) if l in SCROLL_CHOICES and l != "PL"]
+        self.top_ids = [str(i) for i in (self.top_ids or [])][:60]     # exact games picked for this row
+        self.bot_ids = [str(i) for i in (self.bot_ids or [])][:60]
+        self.top_more, self.bot_more = bool(self.top_more), bool(self.bot_more)   # "all sports": top 10 or everything
         self.chill = bool(self.chill)
         self.play_on = bool(self.play_on)
         self.look = set_look(self.look)
@@ -2466,7 +2475,7 @@ def quiet_frame(msg):
     return img
 
 
-def pinned_frame(games, t, ctl):
+def pinned_frame(games, t, ctl, TOP_H=TOP_H, info=None):
     """Top row of the split screen: the held games, as many as fit side by side.
     More than fit: pages of them, turning every few seconds (the "Each item stays" time)."""
     img = Image.new("RGB", (W, TOP_H))
@@ -2489,6 +2498,8 @@ def pinned_frame(games, t, ctl):
         w += (gap if cur else 0) + p.width
         cur.append(p)
     pages.append(cur)
+    if info is not None:
+        info["pages"] = len(pages)
     page = pages[int(t / max(2, ctl.hold)) % len(pages)]
     d = ImageDraw.Draw(img)
     if len(page) == 1 and ctl.play_on:                     # one game up top, live: the play that just happened beside it
@@ -2814,7 +2825,7 @@ def card_frame(card, t, ctl):
             x += f.getlength(tx)
     return img
 
-def bottom_item(kind, data, t, length, ctl):
+def bottom_item(kind, data, t, length, ctl, h=BOTTOM_H):
     """A pop-up item (weather, stocks, trivia, standings...) as one line for the bottom row, so the game held on
     top is never covered. Returns (image, seconds into this part, length of this part) for bottom_motion()."""
     def hdr(text, color=(0, 180, 255)):
@@ -2881,15 +2892,17 @@ def bottom_item(kind, data, t, length, ctl):
             segs = [hdr("PICK'EM", GOLD)]
             for i, r in enumerate(x[:4]):
                 segs.append((f"{i + 1}. {r['name']} {r['points']}    ", GOLD if i == 0 else WHITE))
+    elif kind == "msg":
+        segs = [(f"{data}", hex_rgb(ctl.color))]
     else:                                                # ParlayLabs card
         if data.get("label"):
             segs = [hdr(data["label"][0].upper(), data["label"][1])]
         segs += data["segs"]
-    img = text_strip(segs, stamp=False, h=BOTTOM_H)
+    img = text_strip(segs, stamp=False, h=h)
     if img.width > W:                                    # too long for the row: hold, slide along it, hold
         k = max(0.0, min(1.0, (t - 1.5) / max(0.1, length - 3.0)))
         left = int(k * (img.width - W))
-        img = img.crop((left, 0, left + W, BOTTOM_H))
+        img = img.crop((left, 0, left + W, h))
     return img, t, length
 
 def segs_after_cards(feed):
@@ -2931,7 +2944,7 @@ def pair_cards(games, odds):
     return cards
 
 
-def bottom_motion(card, t, length, motion):
+def bottom_motion(card, t, length, motion, BOTTOM_H=BOTTOM_H):
     """One bottom-row game, centered, coming in and going out with the sports style (within the bottom row)."""
     out = Image.new("RGB", (W, BOTTOM_H))
     x0 = max(0, (W - card.width) // 2)
@@ -3231,6 +3244,42 @@ class Feed:
                 games, rest = games[3:], rest[1:]
         return out
 
+    def row_items(self, src, skip=()):
+        """What a row cycles through, one at a time: [(kind, data)]. src: weather / stocks / standings / parlay / mix."""
+        ctl, out = self.ctl, []
+        if src in ("mix",):
+            rest = [g for g in self.held_games("bot") if g["id"] not in skip] if ctl.bot_pin != "all" or True else []
+            if rest:
+                out.append(("games", rest))
+        if src in ("mix", "weather"):
+            for wx in self.wxs_fresh().values():
+                for part in (["now"] if "now" in ctl.wx_parts or not ctl.wx_parts else []) + (["forecast"] if "forecast" in ctl.wx_parts else []):
+                    if part == "now":
+                        out.append(("wx", (wx, "now", 0)))
+                    else:
+                        per = wx_days_per_screen()
+                        for i in range(0, min(ctl.wx_days, len(wx["days"])), per):
+                            out.append(("wx", (wx, "forecast", i)))
+        if src in ("mix", "stocks"):
+            saved = ctl.stocks_on
+            ctl.stocks_on = True
+            try:
+                for label, color, quotes in stock_groups(self, ctl):
+                    n = stock_per_screen()
+                    for i in range(0, len(quotes), n):
+                        out.append(("stock", (label, color, quotes[i:i + n])))
+            finally:
+                ctl.stocks_on = saved
+        if src in ("mix", "standings"):
+            out += [("extra", x) for x in self.extra_items() if x[0] in ("standings", "lastnight", "countdown", "leaders", "cd", "pickem")]
+        if src == "mix":
+            out += [("extra", x) for x in self.extra_items() if x[0] == "trivia"][:1]
+        if src in ("mix", "parlay"):
+            out += [("pl", c) for c in self.pl_cards]
+        if src == "mix" and ctl.msg_in_scroll and ctl.message.strip():
+            out.append(("msg", ctl.message.strip()))
+        return out
+
     def quiet(self):
         """Sports are on but nothing is live or starting today: time for last night's scores and the standings."""
         if not self.ctl.sports_on:
@@ -3454,23 +3503,46 @@ class Feed:
 
     def pinned_games(self):
         """Games held on the top row (split screen), or [] for the normal full-height ticker."""
-        ctl, now = self.ctl, []
+        ctl = self.ctl
+        if ctl.pin == "off":
+            return []
+        return self.held_games("top")
+
+    def held_games(self, which):
+        """The games one row shows. Filter (My teams / Live / Close / Picked / All), sports (none picked = all of them),
+        exact games picked inside a sport, and "all sports" is capped to the best ten unless expanded."""
+        ctl = self.ctl
+        top = which == "top"
+        f = ctl.pin if top else ctl.bot_pin
+        lg = set((ctl.pin_leagues or ctl.leagues) if top else (ctl.bot_leagues or ctl.leagues))
+        ids = set(ctl.top_ids if top else ctl.bot_ids)
+        more = ctl.top_more if top else ctl.bot_more
+        ok = lambda g: not lg or g["league"] in lg
         live = lambda g: g["state"] == "in" or self.linger_left(g)
-        if ctl.pin == "mine":
+        if f == "mine":
             now = [g for g in self.my_games() if live(g)]
-            if not now:                                  # (Game day) none of your teams on: close games instead
-                now = [g for g in self.games if g["state"] == "in" and is_close(g) and (not ctl.leagues or g["league"] in ctl.leagues)]
-        elif ctl.pin == "live":
-            now = [g for g in self.games if live(g) and (not ctl.leagues or g["league"] in ctl.leagues)]
-            now.sort(key=lambda g: (not mine(g)[0], not is_close(g), g["league"]))
-        elif ctl.pin == "close":                         # live games that are close, in your sports
-            now = [g for g in self.games if g["state"] == "in" and is_close(g) and (not ctl.leagues or g["league"] in ctl.leagues)]
-            now.sort(key=lambda g: (not mine(g)[0], g["league"]))
-        elif ctl.pin == "picked" and ctl.game_ids:
-            # the games you tapped in the list go on top; My teams / Live / Close only add to the crawl underneath
-            # (if you only turned those buttons on, they go on top instead)
+            if not now:                                  # none of your teams on: close games instead
+                now = [g for g in self.games if g["state"] == "in" and is_close(g) and ok(g)]
+        elif f == "live":
+            now = [g for g in self.games if live(g) and ok(g)]
+        elif f == "close":
+            now = [g for g in self.games if g["state"] == "in" and is_close(g) and ok(g)]
+        elif f == "picked" and top and ctl.game_ids:
             tapped = [g for g in (self.game(i) for i in ctl.game_ids if not i.startswith("@")) if g]
-            now = tapped or self.picked()
+            return tapped or self.picked()
+        elif f == "all":
+            now = [g for g in visible_games(self.games, list(lg) or None, ctl.days)]
+        else:
+            now = []
+        if ids:                                          # exact games picked: those (in the sports chosen)
+            chosen = [g for g in now if g["id"] in ids]
+            if chosen:
+                return chosen
+        order = {"in": 0, "pre": 1, "post": 2}
+        now.sort(key=lambda g: (not mine(g)[0], order.get(g["state"], 3), not is_close(g), not g.get("ranked"),
+                                g.get("start") or 0, g["league"]))
+        if not lg and not more:                          # all sports: just the best ten
+            now = now[:TOP_N]
         return now
 
     def build_split(self, pl, build):
@@ -8493,6 +8565,76 @@ def run_display(ctl, feed, matrix):
         return bool(GAME.state == "off" and not KARAOKE.on and ctl.mode == "scroll" and ctl.bottom_on
                     and feed.bottom is not None and feed.pinned)
 
+    rows_st = {"top": {"i": 0, "t0": time.time()}, "bot": {"i": 0, "t0": time.time()}}
+    rows_cache = {}
+
+    def row_src(which):
+        return ctl.top_src if which == "top" else (ctl.bot_src if ctl.bottom_on else "off")
+
+    def row_active(which):
+        s_ = row_src(which)
+        return not (s_ == "off" or (which == "top" and s_ == "games" and ctl.pin == "off"))
+
+    def row_plan():
+        """None: the older screens. Else the rows to draw: [(which, src)] (two = split screen, one = that row full height)."""
+        if mode_now() != "scroll":
+            return None
+        tA, bA = row_active("top"), row_active("bot")
+        ts, bs = ctl.top_src, row_src("bot")
+        if tA and bA:
+            return None if (ts == "games" and bs == "crawl") else [("top", ts), ("bot", bs)]
+        if tA:
+            return None if ts == "games" else [("top", ts)]
+        if bA:
+            return None if bs in ("mix", "crawl") else [("bot", bs)]
+        return None
+
+    def mode_now():
+        return "game" if GAME.state != "off" else "karaoke" if KARAOKE.on else ctl.mode
+
+    def row_empty(src, h):
+        msg = {"games": "NO GAMES RIGHT NOW", "weather": "NO WEATHER YET", "stocks": "NO STOCKS ON", "standings": "NOTHING TO SHOW YET",
+               "parlay": "NO PARLAYLABS PICKS YET"}.get(src, "NOTHING ON RIGHT NOW")
+        img = Image.new("RGB", (W, h))
+        f = font(max(10, min(20, h - 12)))
+        ImageDraw.Draw(img).text((W // 2, h // 2), msg, font=f, fill=(110, 110, 110), anchor="mm")
+        return img
+
+    def row_frame(which, src, h, other_src=None):
+        now = time.time()
+        if src == "games":
+            gs = feed.held_games(which)
+            return pinned_frame(gs, now, ctl, h) if gs else row_empty(src, h)
+        key = (which, src)
+        c = rows_cache.get(key)
+        if c is None or now - c[0] > 2:
+            skip = {g["id"] for g in feed.held_games("top")} if which == "bot" and ctl.top_src == "games" and ctl.pin != "off" else ()
+            c = rows_cache[key] = (now, feed.row_items(src, skip))
+        items = c[1]
+        if not items:
+            return row_empty(src, h)
+        st = rows_st[which]
+        for _ in range(2):
+            kind, data = items[st["i"] % len(items)]
+            t = now - st["t0"]
+            if kind == "games":
+                info = {}
+                pinned_frame(data, 0, ctl, h, info)
+                length = max(2, ctl.hold) * info.get("pages", 1)
+            elif kind == "msg":
+                length = 6
+            else:
+                length = item_len(kind, data)
+            if t < length:
+                break
+            st["i"] += 1
+            st["t0"], t = now, 0
+        if kind == "games":
+            return pinned_frame(data, t, ctl, h)
+        card, ct, cl = bottom_item(kind, data, t, length, ctl, h)
+        style = ctl.style(kind) if kind in ("stock", "wx", "extra", "pl") else "fade"
+        return bottom_motion(card, ct, cl, "fade" if style == "scroll" else style, h)
+
     def under_game(row):
         img = Image.new("RGB", (W, ROWS))
         img.paste(pinned_frame(feed.pinned, time.time(), ctl), (0, 0))
@@ -8595,7 +8737,7 @@ def run_display(ctl, feed, matrix):
         ht_t0 = None
 
         # ---- weather / stock screens: held for a few seconds, then back to the ticker (or they just stay if nothing else is on)
-        if mode == "scroll" and ctl.bottom_on and show_inter is None and inter is None:
+        if mode == "scroll" and ctl.bottom_on and show_inter is None and inter is None and not row_plan():
             if scr_inter is None:
                 if feed.screens_alone:
                     scr_inter = {"alone": True, "i": 0, "start": time.time(), "from": frame.copy(), "queue": []}
@@ -8645,7 +8787,7 @@ def run_display(ctl, feed, matrix):
 
         # ---- a show popping up in the ticker (after each lap, or every few minutes); they take turns
         tick_shows = [sh for sh in ctl.shows if sh["in_ticker"] and sh["steps"]]
-        if mode == "scroll" and ctl.bottom_on and show_inter is None and inter is None and ctl.show_every and tick_shows:
+        if mode == "scroll" and ctl.bottom_on and show_inter is None and inter is None and ctl.show_every and tick_shows and not row_plan():
             due = lap if ctl.show_every < 0 else time.time() - last_pic >= ctl.show_every * 60
             if due:
                 show_inter = {"show": tick_shows[show_n % len(tick_shows)], "start": time.time(), "from": frame.copy()}
@@ -8671,7 +8813,7 @@ def run_display(ctl, feed, matrix):
                 continue
 
         # ---- a picture popping up in the ticker (after each lap, or every few minutes)
-        if mode == "scroll" and ctl.bottom_on and inter is None and ctl.pic_every and ctl.lib.ready_ids():
+        if mode == "scroll" and ctl.bottom_on and inter is None and ctl.pic_every and ctl.lib.ready_ids() and not row_plan():
             due = lap if ctl.pic_every < 0 else time.time() - last_pic >= ctl.pic_every * 60
             if due:
                 ids = ctl.playlist()
@@ -8734,6 +8876,16 @@ def run_display(ctl, feed, matrix):
             if scrolling:
                 x = W if x < -w else x - step
             time.sleep(step / ctl.speed)
+        elif mode == "scroll" and row_plan():       # the two rows each show what you picked: games, weather, standings...
+            plan = row_plan()
+            if len(plan) == 2:
+                img = Image.new("RGB", (W, ROWS))
+                img.paste(row_frame("top", plan[0][1], TOP_H), (0, 0))
+                img.paste(row_frame("bot", plan[1][1], BOTTOM_H), (0, ROWS - BOTTOM_H))
+                ImageDraw.Draw(img).line([(0, TOP_H), (W, TOP_H)], fill=(35, 35, 35))
+            else:
+                img = row_frame(plan[0][0], plan[0][1], ROWS)
+            show(img); time.sleep(1 / 25)
         elif mode == "scroll" and not ctl.bottom_on:   # top row only: the held games fill the whole screen
             t = time.time()
             held = feed.pinned_games() if ctl.pin != "off" else []

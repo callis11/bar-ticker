@@ -371,21 +371,8 @@
 
 <div class="card panel" data-panel="home" id="screenQuick">
   <h2>🖥️ What's on the screen</h2>
-  <div class="lbl">Top row <small class="dim">(stays up while games are on)</small></div>
-  <div class="ptiles four" id="qTop">
-    <button data-top="mine"><span class="ico">⭐</span><b>My teams</b></button>
-    <button data-top="live"><span class="ico">🔴</span><b>Live games</b></button>
-    <button data-top="close"><span class="ico">🔥</span><b>Close games</b></button>
-    <button data-top="off"><span class="ico">📜</span><b>No top row</b></button>
-  </div>
-  <div class="lbl" style="margin-top:12px">Scrolling along the bottom <small class="dim">(tap to turn on or off)</small></div>
-  <div class="ptiles four" id="qBot">
-    <button data-bot="sports_on"><span class="ico">🏈</span><b>Scores</b></button>
-    <button data-bot="wx_on"><span class="ico">⛅</span><b>Weather</b></button>
-    <button data-bot="stocks_on"><span class="ico">📈</span><b>Stocks</b></button>
-    <button data-bot="extra_on"><span class="ico">🧠</span><b>Extras</b></button>
-  </div>
-  <p class="hint" style="margin:8px 0 0">More choices (sports, odds, games only) are on the Ticker tab.</p>
+  <p class="hint" style="margin:0 0 6px">Two rows. Each one shows what you pick: games, weather, standings, stocks or ParlayLabs.</p>
+  <div id="rowsBody"></div>
 </div>
 
 <div class="card panel" data-panel="home">
@@ -4703,6 +4690,10 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     if (S.mode === "trivia") return ["🧠", "Sports trivia only"];
     const top = (S.pin || "off") !== "off", bot = S.bottom_on !== false;
     const topName = {mine: "your teams", live: "live games", close: "close games", picked: "the games you picked"}[S.pin] || "games";
+    const SRC = {weather: "weather", standings: "standings", stocks: "stocks", parlay: "ParlayLabs", mix: "everything", crawl: "the scrolling ticker", games: "games"};
+    if (top && bot && ((S.top_src || "games") !== "games" || (S.bot_src || "mix") !== "mix")) {
+      const t = (S.top_src || "games") === "games" ? topName : SRC[S.top_src], b = (S.bot_src || "mix") === "games" ? {mine: "your teams", live: "live games", close: "close games", all: "all games"}[S.bot_pin || "all"] : SRC[S.bot_src || "mix"];
+      return ["🏈", `Top: ${t}. Bottom: ${b}`]; }
     if (top && !bot) return ["🔴", `Only ${topName}, full screen`];
     if (top) return ["🏈", `${topName[0].toUpperCase() + topName.slice(1)} on top, ticker below`];
     return ["📜", "The ticker, scrolling"];
@@ -4725,8 +4716,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     $("#nowChips").innerHTML = chips.join("");
     const act = activeScene();
     document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.sc === act));
-    document.querySelectorAll("#qTop button").forEach(b => b.classList.toggle("on", b.dataset.top === (S.pin || "off") && !S.chill));
-    document.querySelectorAll("#qBot button").forEach(b => b.classList.toggle("on", S[b.dataset.bot] !== false && S.bottom_on !== false));
+    paintRows();
     const lobby = GV && GV.state === "lobby";                    // trivia join screen is up: start it from right here
     $("#nowChips").insertAdjacentHTML("beforeend", lobby ? `<button class="btn" id="homeTriviaGo" style="width:100%;margin-top:8px;padding:14px;font-size:18px">▶️ Start the trivia game${GV.players ? ` (${GV.players} playing)` : ""}</button>` : "");
     document.querySelectorAll("#homeBright button").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.b - (S.brightness || 0)) < 15));
@@ -4774,11 +4764,58 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     }
     setTimeout(poll, 600);
   };
-  $("#qTop").onclick = e => { const b = e.target.closest("button"); if (!b) return; const v = b.dataset.top;
-    save(v === "off" ? {mode: "scroll", chill: false, pin: "off"} : {mode: "scroll", chill: false, pin: v, pin_last: v, bottom_on: true},
-      {mine: "On top: my teams", live: "On top: live games", close: "On top: close games", off: "No top row: everything scrolls"}[v]); };
-  $("#qBot").onclick = e => { const b = e.target.closest("button"); if (!b) return; const k = b.dataset.bot;
-    save({mode: "scroll", chill: false, bottom_on: true, [k]: S[k] === false || S.bottom_on === false}, b.querySelector("b").textContent + (S[k] === false || S.bottom_on === false ? " on" : " off")); };
+  // ---- the two rows: same picker for both (what to show, then sports, then exact games)
+  const ROW_SRC = [["mine","⭐","My teams","g"],["live","🔴","Live games","g"],["close","🔥","Close games","g"],["all","🏟️","All games","g"],
+    ["weather","⛅","Weather","s"],["standings","🏆","Standings","s"],["stocks","📈","Stocks","s"],["parlay","🎯","ParlayLabs","s"],
+    ["mix","🔀","Everything","s"],["crawl","📜","Scrolling","s"],["off","🚫","Off","s"]];
+  const ROW_TOP = new Set(["mine","live","close","weather","standings","stocks","parlay","off"]);
+  const rowCur = r => { if (r === "top") { const p = S.pin || "off"; return p === "off" ? "off" : (S.top_src || "games") === "games" ? (p === "picked" ? "mine" : p) : S.top_src; }
+    if (S.bottom_on === false || S.bot_src === "off") return "off"; return (S.bot_src || "mix") === "games" ? (S.bot_pin || "all") : (S.bot_src || "mix"); };
+  const rowSet = (r, v) => { const top = r === "top", g = ["mine","live","close","all"].includes(v);
+    if (top) return v === "off" ? {pin: "off", top_src: "games"} : g ? {top_src: "games", pin: v, pin_last: v} : {top_src: v, pin: (S.pin && S.pin !== "off") ? S.pin : (S.pin_last || "mine")};
+    return v === "off" ? {bottom_on: false} : g ? {bottom_on: true, bot_src: "games", bot_pin: v} : {bottom_on: true, bot_src: v}; };
+  const rowGames = r => { const top = r === "top", f = rowCur(r), lg = new Set(top ? (S.pin_leagues || []) : (S.bot_leagues || []));
+    return (S.games || []).filter(g => (!lg.size || lg.has(g.league)) && (f === "mine" ? g.mine && g.state !== "post" : f === "live" ? g.state === "in" : f === "close" ? g.state === "in" && g.close : g.state !== "post" || true))
+      .sort((a, b) => ({in: 0, pre: 1, post: 2}[a.state] - {in: 0, pre: 1, post: 2}[b.state]) || ((b.mine ? 1 : 0) - (a.mine ? 1 : 0)) || ((a.start || 0) - (b.start || 0))); };
+  const gameLabel = g => { const sc = g.state === "pre" ? `${esc(g.away)} @ ${esc(g.home)}` : `${esc(g.away)} ${g.ascore} – ${esc(g.home)} ${g.hscore}`;
+    return `${sc}<small>${g.state === "in" ? "● " : ""}${esc((g.detail || "").replace(/ - .*/, ""))}</small>`; };
+  function paintRows() {
+    const el = $("#rowsBody"); if (!el) return;
+    el.innerHTML = ["top", "bot"].map(r => {
+      const top = r === "top", cur = rowCur(r), isG = ["mine","live","close","all"].includes(cur), name = top ? "Top row" : "Bottom row";
+      const tiles = ROW_SRC.filter(x => !top || ROW_TOP.has(x[0])).map(x => `<button data-r="${r}" data-v="${x[0]}" class="${cur === x[0] ? "on" : ""}"><span class="ico">${x[1]}</span><b>${x[2]}</b></button>`).join("");
+      let more = "";
+      if (isG) {
+        const lg = new Set(top ? (S.pin_leagues || []) : (S.bot_leagues || [])), ids = new Set(top ? (S.top_ids || []) : (S.bot_ids || []));
+        const sports = `<button data-r="${r}" data-l="" class="${lg.size ? "" : "on"}"><span class="ico">🌐</span><b>All sports</b></button>` +
+          SPORTS.map(([k, n]) => `<button data-r="${r}" data-l="${k}" class="${lg.has(k) ? "on" : ""}"><span class="ico">${SPORT_ICO[k]}</span><b>${n}</b></button>`).join("");
+        const all = rowGames(r), open = top ? S.top_more : S.bot_more, cap = !lg.size && !open && all.length > 10;
+        const list = cap ? all.slice(0, 10) : all;
+        let rows = "";
+        if (!list.length) rows = `<p class="hint" style="margin:6px 0 0">No ${cur === "live" ? "live " : cur === "close" ? "close " : cur === "mine" ? "team " : ""}games right now.</p>`;
+        else for (const lgk of [...new Set(list.map(g => g.league))]) {
+          rows += (lg.size || list.some(g => g.league !== list[0].league) ? `<div class="lbl" style="margin:8px 0 2px">${SPORT_ICO[lgk] || ""} ${lgk}</div>` : "") +
+            list.filter(g => g.league === lgk).map(g => `<div class="tgame"><div class="tm">${gameLabel(g)}</div><button class="btn ${ids.has(g.id) ? "" : "ghost"}" data-r="${r}" data-g="${g.id}">${ids.has(g.id) ? "✓ Showing" : "Show"}</button></div>`).join("");
+        }
+        more = `<div class="lbl" style="margin-top:8px">Sports</div><div class="ptiles sp" data-sp="${r}">${sports}</div>
+          <div class="lbl" style="margin-top:8px">Games <small class="dim">${ids.size ? `(you picked ${ids.size})` : "(automatic: tap to pick exact ones)"}</small></div>${rows}` +
+          (all.length > 10 && !lg.size ? `<button class="btn ghost" data-r="${r}" data-more="1" style="width:100%;margin-top:8px">${open ? "▴ Show fewer (top 10)" : `▾ Show all ${all.length} games`}</button>` : "") +
+          (ids.size ? `<button class="btn ghost" data-r="${r}" data-clear="1" style="width:100%;margin-top:6px">Clear my picks</button>` : "");
+      }
+      return `<div class="lbl" style="margin-top:${top ? 4 : 16}px">${name}</div><div class="ptiles four">${tiles}</div>${more}`;
+    }).join("");
+  }
+  $("#screenQuick").onclick = e => {
+    const b = e.target.closest("button[data-r]"); if (!b) return; const r = b.dataset.r, top = r === "top";
+    const L = top ? "pin_leagues" : "bot_leagues", I = top ? "top_ids" : "bot_ids", M = top ? "top_more" : "bot_more";
+    if (b.dataset.v) return save({mode: "scroll", chill: false, ...rowSet(r, b.dataset.v), [I]: []}, `${top ? "Top" : "Bottom"} row: ${b.querySelector("b").textContent}`);
+    if (b.dataset.l !== undefined) { const cur = new Set(S[L] || []); const k = b.dataset.l;
+      if (!k) cur.clear(); else cur.has(k) ? cur.delete(k) : cur.add(k);
+      return save({[L]: [...cur], [I]: []}, cur.size ? `${top ? "Top" : "Bottom"} row: ${[...cur].join(", ")}` : `${top ? "Top" : "Bottom"} row: all sports`); }
+    if (b.dataset.g) { const ids = new Set(S[I] || []); ids.has(b.dataset.g) ? ids.delete(b.dataset.g) : ids.add(b.dataset.g); return save({mode: "scroll", chill: false, [I]: [...ids]}, ids.has(b.dataset.g) ? "Added" : "Removed"); }
+    if (b.dataset.more) return save({[M]: !S[M]});
+    if (b.dataset.clear) return save({[I]: []}, "Back to automatic");
+  };
   $("#nowChips").onclick = async e => { if (!e.target.closest("#homeTriviaGo")) return;
     let G = {}; try { G = JSON.parse(localStorage.getItem("game_opts") || "{}"); } catch (x) {}
     try { await post("/api/game", {action: "start", kinds: G.kinds || [], rounds: G.rounds || 10, secs: G.secs || 20, sets: G.sets || 1, level: G.level || "mix", kids: !!G.kids,
