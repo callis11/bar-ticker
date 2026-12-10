@@ -70,8 +70,8 @@
   summary input:checked { background:#2ecc71; }
   summary input:checked::after { left:25px; }
   .layPick { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .layPick button { background:#ffffff08; border:1px solid var(--line, #2a2f3a); border-radius:12px; color:inherit; padding:10px 6px; text-align:center; font:inherit; }
-  .layPick button.on { border-color:#3b82f6; background:#3b82f622; }
+  .layPick button { background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:12px; color:inherit; padding:10px 6px; text-align:center; font:inherit; }
+  .layPick button.on { border-color:#2ecc71; background:#2ecc7118; }
   .layPick b { display:block; font-size:15px; margin-top:6px; }
   .layPick small { display:block; font-size:11.5px; color:var(--dim); margin-top:2px; line-height:1.25; }
   .mini { display:flex; flex-direction:column; gap:3px; width:78%; height:30px; margin:0 auto; padding:3px; background:#000; border-radius:4px; border:1px solid #333; }
@@ -125,7 +125,7 @@
   #leagues.ptiles, #quick.ptiles { margin:4px 0 10px; }
   #quick button.on { border-color:#2ecc71; background:#2ecc7118; }
   #quick .ico { font-size:24px; }
-  #pinPick button.on, #layPick button.on { border-color:#3b82f6; background:#3b82f622; }
+  #pinPick button.on, #layPick button.on { border-color:#2ecc71; background:#2ecc7118; }
   #pinPick button.on .ico { filter:none; opacity:1; }
   #botTiles b { font-size:12.5px; } #botTiles .ico { font-size:24px; }
   #scrollCard #secGames > summary input { display:none; }
@@ -148,8 +148,8 @@
   .ptiles.scenes button { padding:14px 6px 12px; }
   .ptiles.scenes .ico { filter:none; opacity:1; font-size:34px; }
   .ptiles.scenes b { font-size:16px; }
-  .ptiles.scenes button.on { border-color:#ffbe00; background:#ffbe0018; }
-  .ptiles.scenes button.on i { color:#ffbe00; }
+  .ptiles.scenes button.on { border-color:#2ecc71; background:#2ecc7118; }
+  .ptiles.scenes button.on i { color:#2ecc71; }
   #homeBright .ico { filter:none; opacity:1; }
   #homeBright button.on { border-color:#3b82f6; background:#3b82f622; }
   .tgame { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line, #2a2f3a); }
@@ -379,7 +379,8 @@
 <div class="card panel" data-panel="home">
   <h2>✨ One tap</h2>
   <div class="ptiles scenes" id="scenes">
-    <button data-sc="gameday"><span class="ico">🏈</span><b>Game day</b><i>Your teams on top, scores below</i></button>
+    <button data-sc="gameday"><span class="ico">🏈</span><b>Game day</b><i>Your teams on top, every game below</i></button>
+    <button data-sc="live"><span class="ico">🔴</span><b>Live games</b><i>Live games on top, the rest below</i></button>
     <button data-sc="chill"><span class="ico">🛋️</span><b>Chill</b><i>Full-screen scores, trivia, weather</i></button>
     <button data-sc="trivia"><span class="ico">🧠</span><b>Trivia night</b><i>Join screen up</i></button>
     <button data-sc="karaoke"><span class="ico">🎤</span><b>Karaoke night</b><i>Words follow Spotify</i></button>
@@ -389,14 +390,15 @@
   </div>
 </div>
 
-<div class="card panel" data-panel="home" id="screenQuick">
-  <h2>🖥️ What's on the screen</h2>
-  <div id="rowsBody"></div>
-  <div id="moreSwitches" hidden>
-    <div class="switch"><span>📺 Channel next to every game</span><input type="checkbox" id="chanOn"></div>
-    <div class="switch"><span>▶️ Last play beside a live game <small class="dim">(one game on top)</small></span><input type="checkbox" id="playOn"></div>
+<div class="card panel" data-panel="home" id="homeScreen">
+  <h2>🖥️ Screen</h2>
+  <div class="layPick" id="layPick">
+    <button data-lay="full"><span class="mini"><i class="cr tall"></i></span><b>Ticker</b><small>Everything scrolls by</small></button>
+    <button data-lay="split"><span class="mini"><i class="hd"></i><i class="cr"></i></span><b>Split</b><small>Top row + bottom row</small></button>
+    <button data-lay="games"><span class="mini"><i class="hd tall"></i></span><b>Top row only</b><small>Fills the screen</small></button>
   </div>
-  <button class="linkBtn" id="moreToggle">⚙️ More options</button>
+  <div class="switch"><span>🚨 Big moments <small class="dim">(close games, overtime, upsets take over)</small></span><input type="checkbox" id="homeTake"></div>
+  <button class="btn ghost goto" data-goto="scroll" style="margin-top:10px;width:100%;display:flex;justify-content:space-between"><span>✏️ Change what's on the ticker</span><span>›</span></button>
 </div>
 
 <div class="card panel" data-panel="home">
@@ -427,13 +429,19 @@
 
 
 
+<div class="card panel" data-panel="scroll" id="screenQuick">
+  <h2>🖥️ What's on each row</h2>
+  <div id="rowsBody"></div>
+  <div id="moreSwitches" hidden>
+    <div class="switch"><span>📺 Channel next to every game</span><input type="checkbox" id="chanOn"></div>
+    <div class="switch"><span>▶️ Last play beside a live game <small class="dim">(one game on top)</small></span><input type="checkbox" id="playOn"></div>
+  </div>
+  <button class="linkBtn" id="moreToggle">⚙️ More options</button>
+</div>
+
 <div class="card panel" data-panel="scroll" hidden>
   <h2>🖥️ Screen</h2>
-  <div class="layPick" id="layPick">
-    <button data-lay="full"><span class="mini"><i class="cr tall"></i></span><b>Ticker</b><small>Everything scrolls by</small></button>
-    <button data-lay="split"><span class="mini"><i class="hd"></i><i class="cr"></i></span><b>Split</b><small>Games on top, ticker below</small></button>
-    <button data-lay="games"><span class="mini"><i class="hd tall"></i></span><b>Games only</b><small>Games fill the screen</small></button>
-  </div>
+
   <div id="topBox">
     <div class="lbl" id="topLbl">Top row: which games</div>
     <div class="ptiles four" id="pinPick">
@@ -1406,6 +1414,8 @@ function render() {
     const lay = top && !bot ? "games" : top ? "split" : "full";
     document.querySelectorAll("#layPick button").forEach(b => b.classList.toggle("on", b.dataset.lay === lay));
     $("#topBox").hidden = lay === "full";
+    $("#homeTake").checked = S.take_on !== false;
+    if (window.paintRows) window.paintRows();
     $("#scrollCard").hidden = lay === "games";
     $("#botTitle").textContent = "What's in the ticker";
     $("#pinSports").hidden = $("#pinSportsLbl").hidden = S.pin === "mine";   // my teams ignores sports
@@ -1864,8 +1874,11 @@ $("#pinPick").onclick = e => { const b = e.target.closest("button"); if (b) save
   {mine:"On top: my teams", live:"On top: live games", close:"On top: close games", picked:"On top: games you pick"}[b.dataset.pin]); };
 $("#layPick").onclick = e => { const b = e.target.closest("button"); if (!b) return;
   const pin = S.pin && S.pin !== "off" ? S.pin : (S.pin_last || "mine");
-  save({mode:"scroll", chill: false, pin: b.dataset.lay === "full" ? "off" : pin, pin_last: pin, bottom_on: b.dataset.lay !== "games"},
-    {full:"Ticker", split:"Split screen", games:"Games only"}[b.dataset.lay]); };
+  const L = b.dataset.lay;
+  save(L === "full" ? {mode:"scroll", chill: false, pin: "off", top_src: "games", bottom_on: true}
+       : {mode:"scroll", chill: false, pin, pin_last: pin, bottom_on: L !== "games"},
+    {full:"Ticker", split:"Split screen", games:"Top row only"}[b.dataset.lay]); };
+$("#homeTake").onchange = e => save({take_on: e.target.checked}, e.target.checked ? "Big moments on" : "Big moments off");
 $("#tvTeams").onchange = e => save({tv_teams: e.target.checked}, e.target.checked ? "My teams show on the karaoke TV" : "Karaoke TV: just karaoke");
 $("#showExtras").onchange = e => save({extra_on: e.target.checked}, e.target.checked ? "Extras on" : "Extras off");
 $("#groupPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", group:b.dataset.g}, b.dataset.g === "time" ? "Grouped by start time" : "Grouped by league"); };
@@ -4698,12 +4711,12 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   let GV = null, KV = null, PV = null;
   const post = (url, body) => fetch(url, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)}).then(r => r.json());
   const SCENES = {
-    gameday: {mode: "scroll", chill: false, pin: "mine", pin_last: "mine", bottom_on: true, sports_on: true, wx_on: true, extra_on: true},
-    live:    {mode: "scroll", chill: false, pin: "live", pin_last: "live", bottom_on: false},
+    gameday: {mode: "scroll", chill: false, pin: "mine", pin_last: "mine", top_src: "games", bottom_on: true, bot_src: "games", bot_pin: "all", take_on: true, sports_on: true},
+    live:    {mode: "scroll", chill: false, pin: "live", pin_last: "live", top_src: "games", bottom_on: true, bot_src: "mix", take_on: true},
     close:   {mode: "scroll", chill: false, pin: "close", pin_last: "close", bottom_on: true, sports_on: true},
     chill:   {mode: "scroll", chill: true, pin: "off", bottom_on: true, sports_on: true, wx_on: true, extra_on: true},
   };
-  const NAMES = {gameday: "Game day", live: "Every live game", close: "Close games", chill: "Chill"};
+  const NAMES = {gameday: "Game day", live: "Live games", close: "Close games", chill: "Chill"};
   function activeScene() {
     if (GV && GV.state && GV.state !== "off") return "trivia";
     if (KV && KV.on) return "karaoke";
@@ -4824,6 +4837,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const lg = top => (top ? S.pin_leagues : S.bot_leagues) || [], L = lg(r === "top"), ids = (r === "top" ? S.top_ids : S.bot_ids) || [];
     return [x[1], `${x[2]} · ${L.length ? L.join(", ") : "all sports"}${ids.length ? ` · ${ids.length} picked` : ""}`];
   }
+  window.paintRows = () => paintRows();
   function paintRows() {
     const el = $("#rowsBody"); if (!el) return;
     const html = ["top", "bot"].map(r => {
