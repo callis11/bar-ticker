@@ -7778,6 +7778,8 @@ def fetch_standings(league, path, want):
                              "color": _hexrgb(tm.get("color")) or GRAY, "logo": (logos[0].get("href") if logos else ""),
                              "mine": (league, tm.get("abbreviation")) in MY_TEAMS})
             rows.sort(key=lambda r: (-r["pct"], -r["wins"]))
+            if not any(r["rec"] not in ("0-0", "0-0-0") for r in rows):
+                return                                   # nobody has played yet (the new season's empty table): skip it
             name = re.sub(r"\s+(Conference|Division)$", "", node.get("name") or league)
             out.append((f"{SPORT_NAME.get(league, league)}  ·  {name}", rows))
         for c in node.get("children") or []:
