@@ -167,7 +167,7 @@ TRIVIA_CATS = ["LIONS", "NFL", "PISTONS", "NBA", "MSU", "COLLEGE", "RED WINGS", 
 # ------------------------------------------------------------------ control state (set from the phone)
 class Control:
     KEYS = {"mode": "scroll", "leagues": [], "game_ids": [], "rotate": 10, "message": "GO LIONS!", "color": "#ffbe00",
-            "brightness": 60, "tv_delay": 0, "alerts": True, "fit": "contain",
+            "brightness": 60, "tv_delay": 0, "tv_teams": True, "alerts": True, "fit": "contain",
             "refresh": REFRESH_SEC, "odds": ["ou", "ml"], "odds_on": True,
             "msg_in_scroll": False, "effect": "steady",
             "group": "league", "days": "week", "pl_parts": ["record", "parlays", "props"], "pl_on": False,
@@ -342,6 +342,7 @@ class Control:
         self.sched = sched
         self.brightness = max(5, min(100, int(self.brightness)))
         self.tv_delay = max(0, min(120, int(self.tv_delay)))
+        self.tv_teams = bool(self.tv_teams)               # show my teams (score strip, alerts, next game) on the karaoke PC's TV
         self.refresh = max(5, min(60, int(self.refresh)))
         self.version += 1
         if save:
@@ -1506,6 +1507,9 @@ def clean_themes(themes):
             if isinstance(th.get(c), str) and len(th[c]) == 7 and th[c].startswith("#"): t[c] = th[c]
         out[key] = t
     return out
+
+TV_FEED = []                                   # my teams' recent alerts, for the karaoke PC's TV screen
+
 
 class Alert:
     def __init__(self, kind, game, abbr, info):
@@ -3634,7 +3638,12 @@ class Feed:
         if not self.ctl.sports_on:                           # scores switched off: your favorite teams still alert, no matter what
             q[:] = [a for a in q if (a.game["league"], a.abbr) in MY_TEAMS]
         if q and time.time() - q[0].at >= self.ctl.tv_delay:   # hold it to line up with the TV
-            return q.pop(0)
+            a = q.pop(0)
+            if a.abbr and (a.game["league"], a.abbr) in MY_TEAMS:      # my teams only: the karaoke PC's TV shows these too
+                TV_FEED.append({"id": int(time.time() * 1000), "kind": a.kind, "name": a.name, "c1": rgb_hex(a.c1), "c2": rgb_hex(a.c2),
+                                "words": a.words if isinstance(a.words, list) else [str(a.words)], "score": a.score, "at": time.time()})
+                del TV_FEED[:-20]
+            return a
         return None
 
 def demo_stocks(ctl):
@@ -7661,6 +7670,8 @@ def make_handler(ctl, feed):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Cache-Control", "no-store")
+            if self.path.startswith("/api/tvteams"):
+                self.send_header("Access-Control-Allow-Origin", "*")      # the karaoke PC page reads this
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -7784,6 +7795,17 @@ def make_handler(ctl, feed):
                     if not any(r[0] == o and r[1] == sp for r in rows):
                         rows.append([o, sp, False])
                 self.send(200, {"map": rows[:5], "flip": PANELS_FLIPPED})
+            elif path == "/api/tvteams":                 # the karaoke PC's TV screen: my teams' scores, alerts and next game
+                seen, out = set(), []
+                for g in list(feed.games) + list(feed.my_games()):
+                    ab, info = mine(g)
+                    if not ab or g["id"] in seen:
+                        continue
+                    seen.add(g["id"])
+                    out.append({"id": g["id"], "league": g["league"], "away": g["away"], "home": g["home"], "ascore": g.get("ascore"),
+                                "hscore": g.get("hscore"), "state": g.get("state"), "detail": g.get("detail"), "start": g.get("start"),
+                                "team": ab, "name": info[0], "c1": rgb_hex(info[1]), "close": bool(is_close(g))})
+                return self.send(200, {"on": bool(ctl.tv_teams), "now": time.time(), "games": out, "alerts": [a for a in TV_FEED if time.time() - a["at"] < 60]})
             elif path == "/api/state":
                 games = [dict(g, mine=bool(mine(g)[0]), close=is_close(g), linger=feed.linger_left(g))
                          for g in feed.games]

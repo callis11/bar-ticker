@@ -939,7 +939,8 @@
 <div class="card panel" data-panel="setup" id="musicTvCard">
   <h2>🎵 Spotify &amp; TV</h2>
   <p class="hint" style="margin:0 0 6px">Connect Spotify, set the music options, and match alerts to your TV. The karaoke PC lines the words up and sends them to the ticker.</p>
-      <details class="sec item" id="spSetup">
+      <div class="switch" style="margin:4px 0 8px"><span>⭐ My teams on the karaoke TV <small class="dim">(live score strip, touchdown and win banners, and the next game while nobody's singing)</small></span><input type="checkbox" id="tvTeams"></div>
+  <details class="sec item" id="spSetup">
       <summary><span>🟢 Connect Spotify (one time, needs Premium)</span><span class="sumR"></span></summary>
       <ol class="hint" style="padding-left:20px;margin:8px 0">
         <li>On a computer or phone, go to <b>developer.spotify.com/dashboard</b>, log in, and tap <b>Create app</b>.</li>
@@ -1408,6 +1409,7 @@ function render() {
     $("#layoutHint").textContent = "Tap to turn on or off. Green = on."; }
   document.querySelectorAll("#daysPick button").forEach(b => b.classList.toggle("on", b.dataset.d === (S.days || "week")));
   $("#oddsOn").checked = S.odds_on !== false;
+  $("#tvTeams").checked = S.tv_teams !== false;
   $("#oddsPick").style.opacity = S.odds_on === false ? .35 : 1;
   renderGames();
   if (window.renderExtras) window.renderExtras();
@@ -1845,6 +1847,7 @@ $("#layPick").onclick = e => { const b = e.target.closest("button"); if (!b) ret
   const pin = S.pin && S.pin !== "off" ? S.pin : (S.pin_last || "mine");
   save({mode:"scroll", chill: false, pin: b.dataset.lay === "full" ? "off" : pin, pin_last: pin, bottom_on: b.dataset.lay !== "games"},
     {full:"Ticker", split:"Split screen", games:"Games only"}[b.dataset.lay]); };
+$("#tvTeams").onchange = e => save({tv_teams: e.target.checked}, e.target.checked ? "My teams show on the karaoke TV" : "Karaoke TV: just karaoke");
 $("#showExtras").onchange = e => save({extra_on: e.target.checked}, e.target.checked ? "Extras on" : "Extras off");
 $("#groupPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", group:b.dataset.g}, b.dataset.g === "time" ? "Grouped by start time" : "Grouped by league"); };
 $("#daysPick").onclick = e => { const b = e.target.closest("button"); if (b) save({mode:"scroll", days:b.dataset.d}, b.dataset.d === "today" ? "Today's games only" : "This week's games"); };

@@ -52,6 +52,20 @@
     background-clip:text; color:transparent; -webkit-text-stroke:.06vw rgba(0,0,0,.55); }
   .w2 { font-size:2.4vw; font-weight:600; color:rgba(255,255,255,.62); margin-top:.6vw; min-height:3vw; }
   .words.hidden { opacity:0; }
+  /* my teams on the karaoke TV: score strip, big alerts, next game (switch: Setup > Spotify & TV on the ticker app) */
+  .tvstrip { position:fixed; left:2.5vw; top:2.5vw; display:flex; flex-direction:column; gap:.5vw; transition:opacity .6s; }
+  .tvstrip .g { display:flex; align-items:center; gap:1vw; padding:.7vw 1.3vw; background:var(--glass); backdrop-filter:blur(14px);
+    border:1px solid var(--line); border-left:.5vw solid var(--tc, var(--cyan)); border-radius:1.2vw; font-size:1.9vw; font-weight:800; white-space:nowrap; }
+  .tvstrip .g small { font-size:1.2vw; font-weight:600; color:var(--dim); }
+  .tvstrip .g .live { color:#ff5a5a; font-size:1.1vw; letter-spacing:.15em; }
+  .tvstrip.hidden, .tvalert.hidden, .tvnext.hidden { opacity:0; }
+  .tvalert { position:fixed; left:50%; top:9vw; transform:translateX(-50%); min-width:48vw; max-width:80vw; padding:2vw 3vw; text-align:center; border-radius:2vw;
+    background:var(--tc, #0076b6); color:#fff; box-shadow:0 1vw 4vw rgba(0,0,0,.6); transition:opacity .4s, transform .4s; z-index:5; }
+  .tvalert.hidden { transform:translateX(-50%) scale(.9); }
+  .tvalert .a1 { font-size:6.5vw; font-weight:900; letter-spacing:-.01em; line-height:1; }
+  .tvalert .a2 { font-size:2.2vw; font-weight:700; margin-top:.8vw; opacity:.92; }
+  .tvnext { position:fixed; left:0; right:0; bottom:3vw; text-align:center; font-size:2vw; font-weight:700; color:var(--ink); transition:opacity .6s; }
+  .tvnext small { color:var(--dim); font-weight:600; }
 </style>
 </head>
 <body>
@@ -76,6 +90,10 @@
   <div style="min-width:0"><div class="who" id="nowWho"></div><div class="what" id="nowSong"></div></div></div>
 <div class="next faded" id="next"><h3>UP NEXT</h3><div id="nextList"></div></div>
 
+<div class="tvstrip hidden" id="tvStrip"></div>
+<div class="tvalert hidden" id="tvAlert"></div>
+<div class="tvnext hidden" id="tvNext"></div>
+
 <script>
 const $ = s => document.querySelector(s);
 const v = $("#v");
@@ -88,7 +106,7 @@ function rows(list, n) {
 }
 
 function show(st) {
-  const phase = st.phase;
+  const phase = st.phase; phaseNow = phase;
   $("#idle").classList.toggle("hidden", phase !== "idle");
   $("#intro").classList.toggle("hidden", phase !== "intro");
   $("#idleList").innerHTML = st.next.length ? rows(st.next, 6) : "";
@@ -187,6 +205,37 @@ async function tick() {
   } catch (e) {}
 }
 setInterval(tick, 500); tick();
+
+// ---- my teams on this TV: live score strip, big alerts, next game (reads the ticker; the Pi decides if it's on) ----
+const PI = new URLSearchParams(location.search).get("pi") || "ticker.local";
+let TV = {on: false, games: [], alerts: []}, phaseNow = "idle", lastAlert = null, alertUntil = 0;
+const clockText = ts => { const d = new Date(ts * 1000), today = new Date(), tom = new Date(Date.now() + 864e5);
+  const t = d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  return d.toDateString() === today.toDateString() ? "tonight " + t : d.toDateString() === tom.toDateString() ? "tomorrow " + t
+    : d.toLocaleDateString([], {weekday: "short"}) + " " + t; };
+function drawTeams() {
+  const live = TV.on ? TV.games.filter(g => g.state === "in") : [];
+  $("#tvStrip").innerHTML = live.slice(0, 3).map(g => `<div class="g" style="--tc:${g.c1}"><span>${esc(g.away)} ${g.ascore}</span><span>–</span><span>${esc(g.home)} ${g.hscore}</span>
+    <small>${esc(g.detail || "")}</small><span class="live">● LIVE</span></div>`).join("");
+  $("#tvStrip").classList.toggle("hidden", !live.length);
+  // the next game of my teams shows while nobody's singing (waiting screen and the up-next screen)
+  const soon = TV.on && !live.length ? TV.games.filter(g => g.state === "pre" && g.start).sort((a, b) => a.start - b.start)[0] : null;
+  $("#tvNext").innerHTML = soon ? `⭐ ${esc(soon.name)} next: ${esc(soon.away)} @ ${esc(soon.home)} <small>${clockText(soon.start)}</small>` : "";
+  $("#tvNext").classList.toggle("hidden", !soon || phaseNow === "play");
+  // big alert: only ones that happen while this page is open (not the old ones), each up for 10 seconds
+  const al = TV.on ? TV.alerts : [];
+  if (lastAlert === null) lastAlert = al.length ? al[al.length - 1].id : 0;
+  const fresh = al.filter(a => a.id > lastAlert).pop();
+  if (fresh) { lastAlert = fresh.id; alertUntil = Date.now() + 10000;
+    $("#tvAlert").style.setProperty("--tc", fresh.c1);
+    $("#tvAlert").innerHTML = `<div class="a1">${esc((fresh.words && fresh.words[0]) || fresh.kind.toUpperCase())}</div><div class="a2">${esc(fresh.name)} · ${esc(fresh.score || "")}</div>`; }
+  $("#tvAlert").classList.toggle("hidden", Date.now() > alertUntil);
+}
+async function tvPoll() {
+  try { TV = await (await fetch(`http://${PI}/api/tvteams`)).json(); } catch (e) { return; }
+  drawTeams();
+}
+setInterval(tvPoll, 4000); tvPoll(); setInterval(drawTeams, 1000);
 </script>
 </body>
 </html>
