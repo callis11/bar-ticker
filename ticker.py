@@ -7680,6 +7680,13 @@ def sing_this(track, artist):
 
 
 def nowplaying_segments():
+    if PIKARAOKE.active():                                 # karaoke PC night: "On the ticker: Song name"
+        n = PIKARAOKE.now or {}
+        if PARTY.get("nowplaying") and not PIKARAOKE.driving and n.get("now_playing"):
+            tr, ar, _ = pk_split(n["now_playing"])
+            who = f"  ·  {str(n.get('now_playing_user')).upper()} IS SINGING" if n.get("now_playing_user") else ""
+            return [(f"   NOW SINGING:  {tr}{'  ·  ' + ar if ar else ''}{who}   ", (236, 72, 153)), DOT]
+        return []
     if not SPOTIFY.shows_song() or KARAOKE.on:   # jukebox / Bluetooth: show what's on unless switched off
         return []
     if np_how() == "new":                                  # shown once when each song starts instead, not in the crawl

@@ -714,6 +714,12 @@
   
 
   <div id="pkBox" hidden>
+    <div class="lbl" style="margin:0 0 6px">On the ticker while they sing</div>
+    <div class="ptiles" id="pkTick" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
+      <button data-t="words"><span class="ico">📝</span><b>Words</b><i>Sing along on the LEDs</i></button>
+      <button data-t="song"><span class="ico">🎶</span><b>Song name</b><i>Who's singing what</i></button>
+      <button data-t="none"><span class="ico">🏈</span><b>Just scores</b><i>Ticker as normal</i></button>
+    </div>
     <p class="hint" id="pkStat" style="margin:0 0 10px"></p>
     <div id="pkNow" hidden style="background:#ffffff08;border-radius:12px;padding:12px;margin-bottom:10px">
       <div style="font-weight:700" id="pkTitle"></div>
@@ -728,7 +734,7 @@
       <div id="pkVer" hidden></div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span>🔉</span><input type="range" id="pkVol" min="0" max="100" step="5" style="flex:1"><span>🔊</span><b id="pkVolN" style="min-width:3.2em;text-align:right"></b></div>
     </div>
-    <div class="switch" id="pkWordsRow" style="margin:0 0 6px"><span>📝 Words on the ticker <small class="dim">(sing along on the LEDs; the video always goes to the TV)</small></span><input type="checkbox" id="pkWords"></div>
+    <div class="switch" id="pkWordsRow" hidden style="margin:0 0 6px"><span>📝 Words on the ticker <small class="dim">(sing along on the LEDs; the video always goes to the TV)</small></span><input type="checkbox" id="pkWords"></div>
     <p class="hint" id="pkNote" style="margin:0 0 8px"></p>
     <div id="pkSync" hidden>
       <button class="btn" id="pkTap" style="width:100%;padding:14px;background:#ff46c8;color:#000;font-weight:700;line-height:1.25">👆 Words off? Tap when the singer hits this line<br><small id="pkTapLine"></small></button>
@@ -4165,10 +4171,12 @@ $("#panelCheckBtn").onclick = async () => {
       $("#pkPause").innerHTML = n.paused ? "<i>▶️</i><b>Play</b>" : "<i>⏸</i><b>Pause</b>";
     }
     $("#pkWords").checked = pk.words !== false;
+    const tk = pk.words !== false ? "words" : window.__np ? "song" : "none";
+    document.querySelectorAll("#pkTick button").forEach(b => b.classList.toggle("on", b.dataset.t === tk));
     if (document.activeElement !== $("#pkVol")) { $("#pkVol").value = pk.volume ?? 80; $("#pkVolN").textContent = (pk.volume ?? 80) + "%"; }
     const driving = !!(kv.on && pk.driving);
     $("#pkNote").textContent = pk.words === false ? "" : (pk.note || (driving ? "Words are on the ticker." : (n ? "Looking for the words…" : "Words start when a song plays.")));
-    $("#pkSync").hidden = !driving || ["pc-timed", "pc-screen"].includes(pk.source);   // the PC lined it up: no tapping
+    $("#pkSync").hidden = true;                    // the karaoke PC does the timing: no tap-to-fix controls
     $("#pkNudgeVal").textContent = nudgeText(-(pk.offset || 0));
     $("#pkTap").hidden = !kv.next_line;
     $("#pkTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
@@ -4273,6 +4281,12 @@ $("#panelCheckBtn").onclick = async () => {
   $("#pkSkip").onclick = () => pkDo({action: "pk_skip"}, "⏭ Skipped");
   $("#pkVol").oninput = e => { $("#pkVolN").textContent = e.target.value + "%"; };
   $("#pkVol").onchange = e => pkDo({action: "pk_vol", level: +e.target.value});
+  $("#pkTick").onclick = async e => {
+    const b = e.target.closest("button"); if (!b) return; const t = b.dataset.t;
+    await fetch("/api/party", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({action: "nowplaying", on: t === "song"})}).catch(() => {});
+    window.__np = t === "song";
+    pkDo({action: "pk_where", where: t === "words" ? "both" : "tv"}, {words: "📝 Words on the ticker", song: "🎶 Song name on the ticker", none: "🏈 Ticker shows scores as normal"}[t]);
+  };
   $("#pkWords").onchange = e => pkDo({action: "pk_words", on: e.target.checked}, e.target.checked ? "Words on the ticker" : "Words off");
   $("#pkTap").onclick = () => pkDo({action: "tapsync"}, "Synced to your tap");
   $("#pkNudge").onclick = e => { const b = e.target.closest("button"); if (!b) return;
