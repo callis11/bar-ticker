@@ -4197,7 +4197,7 @@ $("#panelCheckBtn").onclick = async () => {
     try {
       const j = await (await fetch(`${WF()}/status?grades=1`)).json(), g = j.grades || {};
       const counts = "ABCDF".split("").map(k => g.overall && g.overall[k] ? chip(k === "A" ? "Great" : k === "B" ? "Good" : k === "C" ? "OK" : "Poor", k) + `<small class="dim">${g.overall[k]}</small>` : "").join(" ");
-      $("#pkCardsBody").innerHTML = `<p>${g.songs || 0} songs graded, ${g.careful || 0} double-checked overnight. Measured word-by-word fill on ${Math.round(100 * (g.fill_lines || 0))}% of lines so far.</p><div class="grades">${counts}</div>
+      $("#pkCardsBody").innerHTML = `<p><b>${g.acceptable || 0} of ${g.songs || 0} songs good to go</b> (B or better). ${g.careful || 0} double-checked overnight. Measured word-by-word fill on ${Math.round(100 * (g.fill_lines || 0))}% of lines so far.</p><div class="grades">${counts}</div>
         <p style="margin:10px 0 4px"><b>Weakest songs</b></p>` + (g.worst || []).map(r =>
         `<div class="cardRow"><span class="crT">${esc(r.title)}</span><span class="grades">${chip("", r.overall)}${chip("Fill", r.fill)}</span><button class="btn ghost" data-redo="${esc(r.file)}">Redo</button></div>`).join("");
     } catch (e) { $("#pkCardsBody").textContent = "Couldn't reach the karaoke PC."; }

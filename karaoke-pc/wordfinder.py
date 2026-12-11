@@ -1129,19 +1129,100 @@ def grade_summary():
     lib, counts, rows, careful = _lib(), {}, [], 0
     with LOCK:
         bases = [b for b, st in STATE["files"].items() if st == "ready"]
+    good = 0
     for b in bases:
         c = cached(b)
-        if not c:
+        p = STATE["paths"].get(b)
+        if not c or not p or not os.path.exists(p):
             continue
         g = grade(c, b, lib)
         careful += g.get("checked") == "careful"
+        good += acceptable(g, is_video(p))
         o = g.get("overall") or "?"
         counts[o] = counts.get(o, 0) + 1
         rows.append({"file": b, "title": title_of(b)[:70], **{k: g.get(k) for k in ("overall", "words", "on_time", "fill", "speed")}})
     rows.sort(key=lambda r: ("ABCDF?".index(r["overall"] or "?"), "ABCD?".index(r["fill"] or "?")), reverse=True)
-    GRADES.update(at=time.time(), summary={"songs": len(rows), "overall": counts, "worst": rows[:12], "careful": careful,
+    GRADES.update(at=time.time(), summary={"songs": len(rows), "overall": counts, "worst": rows[:12], "careful": careful, "acceptable": good,
                                            "fill_lines": round(FILL_STATS["filled"] / FILL_STATS["lines"], 2) if FILL_STATS["lines"] else None})
     return GRADES["summary"]
+
+
+# ---------- 3e. keep at it until each song is acceptable ----------
+def acceptable(g, video=False):
+    ok = lambda v: v in ("A", "B")
+    return ok(g.get("overall")) and ok(g.get("on_time")) and (video or ok(g.get("fill")))
+
+
+def g_rank(g):
+    r = lambda v: "ABCDF".index(v) if v in "ABCDF" and v else 5
+    return (r(g.get("overall")), r(g.get("on_time")), r(g.get("fill")))
+
+
+def same_song(a, b):
+    ta, aa, _ = split_title(title_of(a))
+    tb, ab, _ = split_title(title_of(b))
+    if aa and ab and not ({w for w in norm(aa).split() if len(w) > 2} & set(norm(title_of(b)).split())):
+        return False
+    ka, kb = set(song_key(title_of(a)).split()), set(song_key(title_of(b)).split())
+    jac = len(ka & kb) / max(1, len(ka | kb))                 # same words, either order ('Song - Artist' / 'Artist - Song')
+    return jac >= 0.85 or max(similar(norm(ta), norm(tb)), similar(norm(ta), norm(ab)), similar(norm(aa), norm(tb))) >= 0.92
+
+
+def settle_versions(base):
+    """Two karaoke uploads of the same song: keep the better-graded one, retire the other (only once both are graded)."""
+    path = STATE["paths"].get(base)
+    if not path or is_video(path):
+        return
+    lib = _lib()
+    me = cached(base)
+    if not me:
+        return
+    gme = grade(me, base, lib)
+    with LOCK:
+        others = [b for b, st in STATE["files"].items() if b != base and st == "ready"
+                  and STATE["paths"].get(b) and not is_video(STATE["paths"][b]) and os.path.exists(STATE["paths"][b])]
+    for b in others:
+        if not same_song(base, b):
+            continue
+        c = cached(b)
+        if not c:
+            continue
+        g = grade(c, b, lib)
+        worse = b if g_rank(gme) < g_rank(g) else base if g_rank(g) < g_rank(gme) else None
+        if worse:
+            try:
+                if (pk_get("/api/retire?file=" + urllib.parse.quote(worse)) or {}).get("ok"):
+                    log(f"kept the better version: retired {worse}")
+                    with LOCK:
+                        STATE["files"].pop(worse, None)
+                    GRADES["at"] = 0
+            except Exception as e:
+                log("retire:", e)
+        if worse == base:
+            return
+
+
+def push_until_ok(base, c):
+    """After a careful look, a karaoke version that still isn't acceptable: ask the player for another upload of the
+    song (up to 3), which gets graded and the better one kept. Saves how many tries so far."""
+    path = STATE["paths"].get(base)
+    if not path or is_video(path):
+        return
+    g = grade(c, base, _lib())
+    if acceptable(g) or c.get("better_tries", 0) >= int(CFG.get("better_tries", 3)) or c.get("best_we_can"):
+        return
+    try:
+        r = pk_get("/api/better?kind=karaoke&file=" + urllib.parse.quote(base)) or {}
+    except Exception as e:
+        log("better:", e)
+        return
+    c["better_tries"] = c.get("better_tries", 0) + 1
+    if not r.get("yt"):
+        c["best_we_can"] = True                               # no other upload of this song: this is as good as it gets
+    with open(cache_path(base), "w", encoding="utf-8") as f:
+        json.dump(c, f)
+    log(f"{base}: grades {g.get('overall')}/{g.get('on_time')}/{g.get('fill')}, " +
+        (f"trying another upload ({c['better_tries']})" if r.get("yt") else "no other upload, keeping it"))
 
 # ---------- background service ----------
 FILL_STATS = {"done": 0, "lines": 0, "filled": 0}
@@ -1364,6 +1445,8 @@ def careful_one():
         FILL_SEEN.discard(base)
         GRADES["at"] = 0
         log(f"{base}: careful pass {'improved it' if better else 'kept the quick result'} ({new['careful_took']:.0f} s)")
+        if not vid:
+            push_until_ok(base, new)
         return True
     return False
 
@@ -1420,6 +1503,11 @@ def worker():
             STATE["files"][base] = st
             FILL_SEEN.discard(base)
             STATE["busy"] = None
+        if st == "ready":
+            try:
+                settle_versions(base)
+            except Exception as e:
+                log("settle:", e)
 
 
 def lookup(title):

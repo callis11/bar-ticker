@@ -455,6 +455,59 @@ PREP = {"running": False, "at": None, "asked": 0, "queued": 0, "done": 0, "now":
 MIN_FREE_GB = 5.0                                             # background downloads stop when the disk gets this low
 
 
+TRIES_FILE = os.path.join(CFG["songs"], "tries.json")        # song -> YouTube ids already tried for it
+try:
+    with open(TRIES_FILE, encoding="utf-8") as f:
+        TRIES = json.load(f)
+except Exception:
+    TRIES = {}
+
+
+def yt_of(base):
+    m = re.search(r"---([\w-]{6,})\.\w+$", base or "")
+    return m.group(1) if m else None
+
+
+def better_version(base, kind):
+    """The word finder graded this song poorly even after a careful look: fetch the next-best version of it from a
+    different upload (in the background), so it can try that one. Returns the new YouTube id or None."""
+    yt = yt_of(base)
+    title = (LIB.get(yt) or {}).get("title") or re.sub(r"---[\w-]{6,}\.\w+$", "", base)
+    name = song_name(title)
+    key = norm(name)
+    tried = set(TRIES.get(key, [])) | {y for y, v in LIB.items() if v.get("kind") == kind and norm(song_name(v.get("title"))) == key}
+    if yt:
+        tried.add(yt)
+    res = [r for r in search(name, kind) if r["yt"] not in tried and not r.get("have") and r["score"] >= 0]
+    TRIES[key] = sorted(tried | ({res[0]["yt"]} if res else set()))
+    with open(TRIES_FILE, "w", encoding="utf-8") as f:
+        json.dump(TRIES, f)
+    if not res:
+        return None
+    r = res[0]
+    DL.want(r["yt"], r["title"], kind, r.get("channel", ""), r.get("dur", 0), low=True)
+    log(f"better: trying another {kind} upload of {name}: {r['title']}")
+    return r["yt"]
+
+
+def retire(base):
+    """A worse version of a song we now have a better one of: move it out of the way (kept in 'retired', not deleted)."""
+    yt = yt_of(base)
+    x = LIB.get(yt) if yt else None
+    if not x or not x.get("file") or not os.path.exists(x["file"]):
+        return False
+    if (STATE.get("now") or {}).get("yt") == yt or any(e.get("yt") == yt for e in STATE.get("queue", [])):
+        return False                                          # someone's about to sing it: leave it alone
+    dest = os.path.join(CFG["songs"], "retired")
+    os.makedirs(dest, exist_ok=True)
+    os.replace(x["file"], os.path.join(dest, os.path.basename(x["file"])))
+    with LOCK:
+        LIB.pop(yt, None)
+        save_lib()
+    log("retired the weaker version:", os.path.basename(x["file"]))
+    return True
+
+
 TWIN_TRIED = set()
 
 
@@ -766,6 +819,11 @@ class H(BaseHTTPRequestHandler):
                                     "free_gb": round(free_gb(), 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting")})
         if u.path == "/api/tv":
             return self.reply(200, tv_state())
+        if u.path == "/api/better":                           # word finder: this one grades poorly, try another upload
+            kind = q.get("kind", ["karaoke"])[0]
+            return self.reply(200, {"yt": better_version(q.get("file", [""])[0], "video" if kind == "video" else "karaoke")})
+        if u.path == "/api/retire":                           # word finder: we have a better version of this song
+            return self.reply(200, {"ok": retire(q.get("file", [""])[0])})
         if u.path == "/now_playing":
             return self.reply(200, now_playing())
         if u.path == "/get_queue":
