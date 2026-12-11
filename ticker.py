@@ -6511,7 +6511,8 @@ class PiKaraoke:
         if self.app == "barkaoke":                            # our player lists songs still downloading in its line
             return [{"who": str(q.get("user") or ""), "track": str(q.get("song") or q.get("title") or ""), "uri": "",
                      "getting": q.get("status") == "getting", "kind": q.get("kind"),
-                     "ready_in": self.left(q.get("ready_in")), "starts_in": self.left(q.get("starts_in"))}
+                     "ready_in": self.left(q.get("ready_in")), "starts_in": self.left(q.get("starts_in")),
+                     "progress": q.get("progress") or 0, "words_in": self.left(q.get("words_in")), "failed": q.get("status") == "failed"}
                     for q in self.queue if isinstance(q, dict)]
         line = [{"who": str(q.get("user") or ""), "track": str(q.get("title") or os.path.basename(str(q.get("file", "")))), "uri": ""}
                 for q in self.queue if isinstance(q, dict)]

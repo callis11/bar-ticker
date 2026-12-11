@@ -95,6 +95,7 @@
   <div class="big" id="inWho"></div>
   <div class="song" id="inSong"></div>
   <div class="ring" id="inRing" style="--p:100"><span id="inLeft"></span></div>
+  <div id="inWait" style="margin-top:1.6vw;font-size:1.5vw;color:var(--dim)"></div>
 </div>
 
 <div class="words hidden" id="words"><div class="w1" id="w1"><span id="w1s"></span></div><div class="w2" id="w2"></div></div>
@@ -147,9 +148,19 @@ function show(st) {
     $("#inWho").textContent = st.now.who;
     $("#inSong").textContent = tidy(st.now.song || st.now.title);
     const left = Math.ceil(st.intro_left || 0);
-    $("#inLeft").textContent = st.wait_words ? "🎵" : left;
-    $("#inRing").style.setProperty("--p", st.wait_words ? 100 : Math.round(100 * (st.intro_left || 0) / (st.intro_total || 8)));
-    document.querySelector("#intro .kicker").textContent = st.wait_words ? "Getting the words ready…" : "Up next";
+    const mmss = x => Math.floor(x / 60) + ":" + String(Math.floor(x % 60)).padStart(2, "0");
+    if (st.wait_words) {                              // counts down so it's clear it's working, not stuck
+      const wl = Math.max(0, st.words_left || 0), wt = st.words_total || 60;
+      $("#inLeft").textContent = wl > 0 ? mmss(Math.ceil(wl)) : "…"; $("#inLeft").style.fontSize = "1.9vw";
+      $("#inRing").style.setProperty("--p", Math.round(100 * (1 - wl / wt)));
+      document.querySelector("#intro .kicker").textContent = wl > 0 ? "Lining up the words…" : "Almost there…";
+      $("#inWait").textContent = st.start_anyway > 0 ? `Starts by itself in ${mmss(Math.ceil(st.start_anyway))} either way` : "";
+    } else {
+      $("#inLeft").textContent = left; $("#inLeft").style.fontSize = "";
+      $("#inRing").style.setProperty("--p", Math.round(100 * (st.intro_left || 0) / (st.intro_total || 8)));
+      document.querySelector("#intro .kicker").textContent = "Up next";
+      $("#inWait").textContent = "";
+    }
   }
   const playing = phase === "play" && st.now;
   if (playing) {

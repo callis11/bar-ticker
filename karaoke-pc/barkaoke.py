@@ -295,6 +295,18 @@ def words_pending(e):
     return ((WF["st"] or {}).get("files") or {}).get(base) in ("queued", "working")
 
 
+def words_eta(e):
+    """About how many seconds until the word finder has this song's words (its line, then its average time)."""
+    st = WF["st"] or {}
+    avg = float(st.get("avg_video" if e.get("kind") == "video" else "avg_karaoke") or st.get("avg") or 60)
+    base = os.path.basename(entry_file(e) or "")
+    state = (st.get("files") or {}).get(base)
+    if state == "working":
+        return max(5.0, avg - float(st.get("busy_for") or 0))
+    ahead = sum(1 for f in (st.get("order") or []) if f != base and (st.get("files") or {}).get(f) in ("queued", "working"))
+    return max(5.0, avg * (ahead + 1))
+
+
 def dl_avg():
     t = sorted(DL_TIMES)
     return t[len(t) // 2] if t else 45.0
@@ -689,6 +701,8 @@ def watchdog():
                     if words_pending(now) and waited < float(CFG["words_wait"]):   # no words yet: hold the song a bit
                         if not now.get("wait_words"):
                             now["wait_words"] = True
+                            now["wait_from"] = time.time()
+                            now["wait_est"] = words_eta(now)
                             STATE["seq"] += 1
                         continue
                     now["phase"], now["wait_words"] = "play", False
@@ -715,6 +729,13 @@ def tv_state():
             st["intro_left"] = max(0.0, float(CFG["intro_secs"]) - (time.time() - now.get("phase_at", 0)))
             st["intro_total"] = float(CFG["intro_secs"])
             st["wait_words"] = bool(now.get("wait_words"))
+            if st["wait_words"]:                                 # countdown so everyone can see it's working, not stuck
+                gone = time.time() - now.get("wait_from", time.time())
+                cap = float(CFG["words_wait"]) - gone               # the song starts anyway at this point
+                est = float(now.get("wait_est") or 60)
+                st["words_left"] = round(max(0.0, min(cap, est - gone)), 1)
+                st["words_total"] = round(min(est, float(CFG["words_wait"])), 1)
+                st["start_anyway"] = round(max(0.0, cap), 1)
             st["src"] = "/media/" + urllib.parse.quote(os.path.relpath(entry_file(now) or "", CFG["songs"]).replace("\\", "/"))
             st["seek"] = now.get("seek", 0.0)
         return st

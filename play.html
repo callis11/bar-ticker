@@ -85,6 +85,11 @@
   .pager button { font:inherit; font-weight:800; font-size:18px; width:64px; padding:9px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
   .pager button:disabled { opacity:.3; }
   .idea button.wait { background:#262c38; color:var(--dim); }
+  .prep { height:6px; background:#1d222b; border-radius:3px; overflow:hidden; margin:6px 0 2px; position:relative; }
+  .prep i { display:block; height:100%; background:linear-gradient(90deg,var(--ok),#7ef0a8,var(--ok)); background-size:200% 100%;
+            border-radius:3px; transition:width 1s; animation:prepmove 1.2s linear infinite; }
+  @keyframes prepmove { to { background-position:-200% 0; } }
+  .prepl { display:block; color:var(--ok); font-size:13px; }
   .song img { width:44px; height:44px; border-radius:6px; flex:none; background:#222; }
   .song b { display:block; font-size:16px; } .song small { display:block; color:var(--dim); font-size:14px; } .song small.ver { color:var(--ok); font-weight:600; }
   .pg { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px; margin-bottom:10px; }
@@ -415,7 +420,7 @@ function singPaint() {
   $("#sgLine").innerHTML = (juke && line.length ? '<p class="dim" style="margin:6px 0 4px;font-size:14px">Tap 👍 on songs you want sooner. Most votes play first.</p>' : "") +
     (line.length ? line.map((r, i) => {
       const mine = (r.voters || []).includes(me);
-      return `<div class="row ${r.who.toLowerCase() === me ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}<br><small class="dim">${esc(r.who)}${r.getting ? " · ⏬ getting it ready" + (r.ready_in ? ` (~${upIn(r.ready_in)})` : "") : ""}${r.starts_in != null ? ` · 🎤 up in ~${upIn(r.starts_in)}` : ""}</small></span>
+      return `<div class="row ${r.who.toLowerCase() === me ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}<br><small class="dim">${esc(r.who)}${r.starts_in != null && !r.getting ? ` · 🎤 up in ~${upIn(r.starts_in)}` : ""}</small>${prepBar(r)}</span>
         ${juke ? `<button class="vote ${mine ? "on" : ""}" data-u="${esc(r.uri)}">👍 ${r.votes || 0}</button>` : `<span>${esc(r.who)}</span>`}</div>`; }).join("")
     : '<p class="dim" style="margin:8px 0 0">Nobody in line. You could be first.</p>');
   if ((SG.spq || []).length) $("#sgLine").innerHTML += `<p class="dim" style="margin:12px 0 2px;font-size:14px">${line.length ? "Then" : "Coming up"} on Spotify:</p>` +
@@ -442,6 +447,15 @@ $("#sgSave").onclick = () => { const n = $("#sgNm").value.trim(); if (!n) return
   name = n; try { localStorage.setItem("trivia_name", n); } catch (e) {} singPaint(); };
 $("#sgNm").onkeydown = e => { if (e.key === "Enter") $("#sgSave").onclick(); };
 $("#sgChg").onclick = e => { e.preventDefault(); name = ""; $("#sgNm").value = ""; singPaint(); };
+// a song still getting ready: a bar that moves, so it's clear it's working (download %, then the words)
+function prepBar(r) {
+  if (r.failed) return `<small style="color:#ff6b6b">Couldn't get this one. Try another version.</small>`;
+  let pct, label;
+  if (r.getting) { pct = Math.max(4, Math.min(60, (r.progress || 0) * 0.6)); label = `⏬ Downloading ${r.progress ? r.progress + "%" : "…"}${r.ready_in ? ` · ~${upIn(r.ready_in)}` : ""}`; }
+  else if (r.words_in > 0) { pct = Math.max(62, 100 - r.words_in / 3); label = `📝 Lining up the words · ~${upIn(r.words_in)}`; }
+  else return "";
+  return `<div class="prep"><i style="width:${Math.min(97, pct)}%"></i></div><small class="prepl">${label}</small>`;
+}
 // which version this is, so guests can pick the right one before it downloads
 function verTag(s, i, all) {
   const t = (s.title || s.track || "").toLowerCase(), ch = (s.channel || "").toLowerCase();
