@@ -133,6 +133,13 @@ This chat is linked to the PC: status pages via the built-in browser (`localhost
 - `/voice?file=<video file>`: work out that song's voice timing next (for testing by hand).
 
 ## Next (recommended to Andrew)
+0. **Tomorrow (Dec 11), with Andrew, at higher effort.** Andrew will switch Fable 5.2 from medium to extra effort
+   for this one conversation, then back. Start by reminding him to switch it. The job: read the voice timing scores
+   (`localhost:5556/status?voice=1`: voice timing vs label captions, next to today's way on the same songs) and
+   decide (a) when voice timing overrides captions / the karaoke version / the lyrics site, (b) the per-line
+   "letters heard" cut-off for trusting a line, (c) why each still-failing song fails and what to do per kind.
+   Then wire it in (use the saved `words-cache/voice/*.json`, word-by-word fill from `words`) and add the guest
+   page's "ready / karaoke only" label.
 1. **Line-by-line listening for sing-alongs.** Vosk is installed on the PC but unused. Isolate the singer (middle of the mix, voice range), recognize sung words with times, match to the lyrics, place every line where it's sung, grade on-time from that, run overnight on every sing-along, redo failures. Tonight's check only catches a constant offset.
 2. Confirm on real hardware: v56 installed; Plastic Cigarette redone ("words are off" on its Music tab report card); TV crawl, countdown and version label look right.
 3. Still open: karaoke PC's real address in eero + reservation; PC time zone to Eastern (was Pacific); Autologon after restart.
