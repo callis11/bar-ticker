@@ -377,8 +377,16 @@ def secs(v):
 class Downloader:
     def __init__(self):
         self.jobs = []                                        # {yt,title,kind,channel,dur,low,status,progress,err}
-        self.active = None
+        self.running = []                                     # being fetched right now
+        # two lanes: one takes anything, one only guests' songs -- so a guest never waits behind a background download
         threading.Thread(target=self.loop, daemon=True).start()
+        threading.Thread(target=self.loop, args=(True,), daemon=True).start()
+
+    @property
+    def active(self):
+        """The download a guest is waiting on (else the background one), for the countdowns."""
+        r = list(self.running)
+        return next((j for j in r if not j["low"]), r[0] if r else None)
 
     def want(self, yt, title, kind, channel="", dur=0, low=False):
         if have(yt):
@@ -400,28 +408,31 @@ class Downloader:
                     "progress": round(j["progress"])}
         with LOCK:
             act = self.active if self.active and not self.active["low"] else None
-            pend = [info(j) for j in self.jobs if not j["low"] and j is not self.active]
+            pend = [info(j) for j in self.jobs if not j["low"] and j is not act]
         return {"active": info(act) if act else None, "pending": pend, "errors": []}
 
-    def loop(self):
+    def loop(self, guests_only=False):
         while True:
             with LOCK:
-                todo = sorted([j for j in self.jobs if j["status"] == "waiting"], key=lambda j: j["low"])
+                todo = sorted([j for j in self.jobs if j["status"] == "waiting" and not (guests_only and j["low"])], key=lambda j: j["low"])
                 j = todo[0] if todo else None
                 if j and j["low"] and free_gb() < MIN_FREE_GB:  # disk getting full: drop the background ones
                     self.jobs = [x for x in self.jobs if not (x["low"] and x["status"] == "waiting")]
                     log(f"disk low ({free_gb():.1f} GB): background downloads dropped")
                     j = None
                 if j:
-                    j["status"], self.active = "getting", j
+                    j["status"] = "getting"
+                    self.running.append(j)
             if not j:
-                time.sleep(1)
+                time.sleep(0.25 if guests_only else 1)
                 continue
             try:
                 j["t0"] = time.time()
+                was_low = j["low"]
                 self.fetch(j)
-                DL_TIMES.append(time.time() - j["t0"])           # how long a song takes to get on this PC
-                del DL_TIMES[:-12]
+                if not was_low:                                # guests' songs only: background ones go slowly on purpose
+                    DL_TIMES.append(time.time() - j["t0"])     # how long a song takes to get on this PC
+                    del DL_TIMES[:-12]
                 with LOCK:
                     self.jobs.remove(j)
                 self.done_one(j["yt"])
@@ -433,7 +444,9 @@ class Downloader:
                         if e["yt"] == j["yt"]:
                             e["status"], e["err"] = "failed", "Couldn't get this one. Try another version."
             finally:
-                self.active = None
+                with LOCK:
+                    if j in self.running:
+                        self.running.remove(j)
 
     def fetch(self, j):
         t_dl = time.time()
@@ -865,7 +878,8 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith("/media/"):
             return self.media(u.path[len("/media/"):])
         if u.path == "/api/info":
-            return self.reply(200, {"app": "barkaoke", "ver": 1, "prep": PREP, "songs": len(LIB), "songs_dir": CFG["songs"],
+            kinds = {k: sum(1 for y, v in LIB.items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}
+            return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],
                                     "free_gb": round(free_gb(), 1), "downloads_waiting": sum(1 for x in DL.jobs if x["status"] == "waiting")})
         if u.path == "/api/tv":
             return self.reply(200, tv_state())

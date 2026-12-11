@@ -212,8 +212,21 @@ async function wordsFor(st) {
   W.tries++; W.next = Date.now() + 4000;
   try {
     const r = await (await fetch(`http://${location.hostname}:5556/words?title=` + encodeURIComponent(key))).json();
-    if (r.status === "ready" && r.lines && r.lines.length) { W.lines = r.lines; W.fills = r.fills || {}; }
+    if (r.status === "ready" && r.lines && r.lines.length) { W.lines = r.lines; W.fills = r.fills || {}; W.ends = r.ends || [];
+      // how fast this song is sung (seconds a word), from its quicker lines: used where a line's end wasn't measured
+      const rates = r.lines.map((l, k) => r.lines[k + 1] ? (r.lines[k + 1][0] - l[0]) / Math.max(1, String(l[1]).trim().split(/\s+/).length) : null)
+        .filter(x => x && x > 0.12 && x < 1.2).sort((a, b) => a - b);
+      W.rate = rates.length ? rates[Math.floor(rates.length * 0.4)] : 0.42; }
   } catch (e) {}
+}
+// how long line k takes to sing: measured from the singing on the PC when it could be; else from the song's own pace
+// (words x seconds a word), never past the next line. The old guess (most of the gap) crawled through long breaks.
+function lineDur(k) {
+  const s0 = W.lines[k][0], gap = W.lines[k + 1] ? W.lines[k + 1][0] - s0 : 6;
+  const e = W.ends && W.ends[k];
+  if (e) return Math.max(0.8, Math.min(e, gap));
+  const n = Math.max(1, String(W.lines[k][1]).trim().split(/\s+/).length);
+  return Math.max(0.8, Math.min(gap * 0.92, n * (W.rate || 0.42) * 1.05, 9));
 }
 function drawWords() {
   const on = W.key && W.lines.length && !v.paused;
@@ -227,7 +240,7 @@ function drawWords() {
   // next line shows dim 4 s before it's sung; the long intro stays clear until the first line is close
   const wipeEnd = k => { const f = W.fills && W.fills[k], s0 = W.lines[k][0];
     if (f && f.length) return s0 + f[f.length - 1][0];
-    const g = W.lines[k + 1] ? W.lines[k + 1][0] - s0 : 4; return s0 + Math.max(0.8, Math.min(8, g * 0.85)); };
+    return s0 + lineDur(k); };
   const nextAt = W.lines[i + 1] ? W.lines[i + 1][0] : Infinity;
   let blank = false;
   if (i < 0 && nextAt - t > 4) blank = true;                                   // intro
@@ -238,7 +251,7 @@ function drawWords() {
   if (blank) return;
   if ($("#w1s").textContent !== cur) $("#w1s").textContent = cur;
   if ($("#w2").textContent !== nxt) $("#w2").textContent = nxt;
-  // blue sweep: the line takes most of the time until the next one starts (singers rest a beat), at most 8 s
+  // blue sweep: word by word where the karaoke version's wipe was measured; else it runs for as long as the line is sung
   let p = 0;
   const f = i >= 0 && W.fills && W.fills[i];
   if (f && f.length) {                         // measured from the karaoke version's own color wipe: word by word
@@ -247,8 +260,7 @@ function drawWords() {
     for (let k = 1; k < f.length; k++) if (dt < f[k][0]) { const [ta, a] = f[k - 1], [tb, b] = f[k]; q = a + (b - a) * (dt - ta) / (tb - ta); break; }
     p = Math.max(0, Math.min(100, q * 100));
   } else if (i >= 0) {
-    const start = W.lines[i][0], gap = W.lines[i + 1] ? W.lines[i + 1][0] - start : 4;
-    const dur = Math.max(0.8, Math.min(8, gap * 0.85));
+    const start = W.lines[i][0], dur = lineDur(i);
     p = Math.max(0, Math.min(100, (t - start) / dur * 100));
   }
   $("#w1s").style.setProperty("--p", p.toFixed(1) + "%");

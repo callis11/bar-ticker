@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Bar Ticker">
 <meta name="application-name" content="Bar Ticker">
-<meta name="build" content="20261126045435">
+<meta name="build" content="20261211005454">
 <meta name="theme-color" content="#0b0d10">
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -44,8 +44,20 @@
                  border-radius:10px; padding:11px 2px; font-size:14px; font-weight:600; }
   .tabs button { padding-left:2px; padding-right:2px; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:clip; }
   .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
-  .tabs button.live::after { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#2ecc71;
-                             margin-left:6px; vertical-align:middle; box-shadow:0 0 6px #2ecc71; }
+  .tabs button { position:relative; padding-top:8px; padding-bottom:8px; }
+  .tabs .ti { display:block; font-size:24px; line-height:1.15; margin-bottom:2px; filter:grayscale(1); opacity:.6; }
+  .tabs button.on .ti { filter:none; opacity:1; }
+  .tabs button.live::after { content:""; position:absolute; top:6px; right:8px; width:8px; height:8px; border-radius:50%; background:#2ecc71;
+                             box-shadow:0 0 6px #2ecc71; }
+  /* settings sections open from a big row, like the rows on Home */
+  #bottomBox details.item > summary, #displayCard details.item > summary, #musicTvCard details.item > summary, #advCard details.item > summary {
+    background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:14px; padding:13px 12px; margin-top:8px; font-weight:600; }
+  #bottomBox details.item[open] > summary, #displayCard details.item[open] > summary, #musicTvCard details.item[open] > summary, #advCard details.item[open] > summary {
+    border-color:#2ecc71; padding-top:13px; }
+  #bottomBox details.item[open], #displayCard details.item[open], #musicTvCard details.item[open], #advCard details.item[open] { background:none; margin:0; padding:0 0 10px; }
+  .incLbl { font-size:13px; color:var(--dim); margin:12px 0 6px; }
+  .revBox { background:#ffffff08; border-radius:12px; padding:10px 12px; margin:8px 0; }
+  .revBox b { font-size:16px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
   .card h2.sect { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
   details.sec { border-top:1px solid var(--line, #2a2f3a); padding:2px 0; }
@@ -387,13 +399,13 @@
 <div class="warn" id="warn"></div>
 
 <div class="tabs" id="tabs">
-  <button data-mode="home">🏠 Home</button>
-  <button data-mode="scroll">Ticker</button>
+  <button data-mode="home"><span class="ti">🏠</span>Home</button>
+  <button data-mode="scroll"><span class="ti">📺</span>Ticker</button>
   <button data-mode="shows" hidden>Shows</button>
-  <button data-mode="game">Trivia</button>
-  <button data-mode="sing">Music</button>
+  <button data-mode="game"><span class="ti">🧠</span>Trivia</button>
+  <button data-mode="sing"><span class="ti">🎵</span>Music</button>
   <button data-mode="alerts" hidden>Alerts</button>
-  <button data-mode="setup">Setup</button>
+  <button data-mode="setup"><span class="ti">⚙️</span>Setup</button>
 </div>
 <div id="takeBar" hidden><span id="takeTxt"></span><button id="takeStop">⏹ Back to ticker</button></div>
 
@@ -412,9 +424,9 @@
     <button data-sc="trivia"><span class="ico">🧠</span><b>Trivia night</b><i>Join screen up</i></button>
     <button data-sc="closing"><span class="ico">🌙</span><b>Closing time</b><i>Music off, dim, scores</i></button>
     <div class="scLbl">🎵 Music tonight <small>pick one</small></div>
-    <button data-sc="karaoke"><span class="ico">🎤</span><b>Karaoke night</b><i>Words follow Spotify</i></button>
     <button data-sc="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>Guests pick the music</i></button>
-    <button data-sc="pikaraoke"><span class="ico">📺</span><b>Karaoke PC night</b><i>Karaoke or sing along</i></button>
+    <button data-sc="pikaraoke"><span class="ico">🎤</span><b>Karaoke</b><i>Karaoke or sing along</i></button>
+    <button data-sc="bluetooth"><span class="ico">📱</span><b>Bluetooth</b><i>Music from a phone</i></button>
     <button data-sc="nomusic"><span class="ico">🔇</span><b>No music</b><i>TV sound only</i></button>
   </div>
 </div>
@@ -426,8 +438,10 @@
     <button data-lay="split"><span class="mini"><i class="hd"></i><i class="cr"></i></span><b>Split</b><small>Top row + bottom row</small></button>
     <button data-lay="games"><span class="mini"><i class="hd tall"></i></span><b>Top row only</b><small>Fills the screen</small></button>
   </div>
-  <div class="switch"><span>🚨 Big moments <small class="dim">(close games, overtime, upsets take over)</small></span><input type="checkbox" id="homeTake"></div>
-  <button class="btn ghost goto" data-goto="scroll" style="margin-top:10px;width:100%;display:flex;justify-content:space-between"><span>✏️ Change what's on the ticker</span><span>›</span></button>
+  <p class="hint" style="margin:10px 0 0">Tap a row to change what it shows.</p>
+  <div id="homeRows" class="rowsBox"></div>
+  <div hidden><input type="checkbox" id="homeTake"></div>
+  <button class="btn ghost goto" data-goto="scroll" style="margin-top:10px;width:100%;display:flex;justify-content:space-between"><span>⚙️ Every ticker setting</span><span>›</span></button>
 </div>
 
 <div class="card panel" data-panel="home">
@@ -460,7 +474,7 @@
 
 <div class="card panel" data-panel="scroll" id="screenQuick">
   <h2>🖥️ What's on each row</h2>
-  <div id="rowsBody"></div>
+  <div id="rowsBody" class="rowsBox"></div>
   <div id="moreSwitches" hidden>
     <div class="switch"><span>📺 Channel next to every game</span><input type="checkbox" id="chanOn"></div>
     <div class="switch"><span>▶️ Last play beside a live game <small class="dim">(one game on top)</small></span><input type="checkbox" id="playOn"></div>
@@ -1150,7 +1164,7 @@
                   ready_in: i ? dl : 0, words_in: i ? dl + 60 : 0, starts_in: left + 8 + (i ? 224 : 0)}, x)); })() : []},
             on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
             line: K.on ? L.cur : "", next_line: K.on ? L.next : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
-            spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "karaoke", juke_on: K.juke_on || "tv", pc_name: "karaoke", tv_addr: K.tv_addr || "", tv_hdmi: K.tv_hdmi || 1, tv_msg: K.tv_msg || "", music_on: K.music !== false, song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"], auto: K.auto, clean: K.clean, error: "", seen: "",
+            spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "jukebox", juke_on: K.juke_on || "tv", pc_name: "karaoke", tv_addr: K.tv_addr || "", tv_hdmi: K.tv_hdmi || 1, tv_msg: K.tv_msg || "", music_on: K.music !== false, song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"], auto: K.auto, clean: K.clean, error: "", seen: "",
                       now: {track: "Demo Song", artist: "The House Band", playing: !K.paused}, requests: K.requests, singer: K.singer,
                       client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"},
             mic: {ok: true, words: {state: "ready", heard: "carry every lantern that we found", fix: {at: "8:41:07 PM", secs: 6.6}}, sync: K.mic !== false, level: -28 + Math.random() * 14, gain: K.gain || 40, err: "",
@@ -1180,6 +1194,12 @@
       }
       return json(gview());
     }
+    if (u.includes(":5556/status")) return json({review: {night: "2026-12-10"}, grades: {songs: 248, acceptable: 231, careful: 240, waiting: 2, to_review: 8, overall: {A: 196, B: 35, C: 11, D: 4, F: 2},
+        kinds: {karaoke: {songs: 131, ok: 126}, sing: {songs: 117, ok: 105}}, review: {night: "2026-12-10", last: "12-11 05:40", looked: 42, better: 7, same: 35, swapped: 2, still_off: ["Zach Bryan - Nine Ball", "Linkin Park - Burn It Down"]},
+        worst: [{file: "a.mp4", title: "Zach Bryan - Nine Ball (Official Audio)", video: true, overall: "D", fill: null, parts: [3, 7], vcheck: "off"}, {file: "b.mp4", title: "Linkin Park - Burn It Down (Karaoke Version)", video: false, overall: "C", fill: "C", parts: [4, 6]},
+                {file: "c.mp4", title: "Morgan Wallen - Last Night (Official Video)", video: true, overall: "C", fill: "B", parts: [1, 6], vcheck: "unclear"}]}});
+    if (u.includes(":5556/words")) return json({status: "ready", file: "demo.mp4", grade: {speed: "A", words: "A", on_time: "A", fill: "A", parts: [6, 6], secs: {download: 14, words: 9}}});
+    if (u.includes(":5556/redo")) return json({ok: true});
     if (u.includes("/api/synclog")) return json({now: {songs: 23, good: 52, self_fixed: 30, needed_you: 18, mic_start: 61, start_ignored: 22, start_missed: 17, videos: 9,
         by_source: {request: {songs: 8, needed_you: 12}, mix: {songs: 15, needed_you: 20}}, worst: [{title: "House Again", artist: "Hudson Westbrook", fixes: 2, secs: 3.1}]},
         weekly: [{at: "2026-12-06", change: "Words now come 0.6 s sooner on every song: 80% of the fixes last week went that way."}], recent: []});
@@ -1192,7 +1212,7 @@
         else if (body.action === "mic_sync") K.mic = !!body.on;
         else if (body.action === "song_gap") K.gap = +body.secs;
         else if (body.action === "music") K.music = body.on;
-        else if (body.action === "mode") { K.music = body.mode !== "off"; if (body.mode !== "off") K.mode = body.mode; if (body.mode !== "karaoke") K.follow = false; if (body.mode === "off" && K.mode === "pikaraoke") K.mode = "karaoke"; if (body.mode !== "pikaraoke") K.on = K.follow; }
+        else if (body.action === "mode") { K.music = body.mode !== "off"; if (body.mode !== "off") K.mode = body.mode; if (body.mode !== "karaoke") K.follow = false; if (body.mode === "off" && K.mode === "pikaraoke") K.mode = "jukebox"; if (body.mode !== "pikaraoke") K.on = K.follow; }
         else if (body.action === "pk_pause") PK.paused = !PK.paused;
         else if (body.action === "pk_skip") { const n = PK.queue.shift(); if (n) PK.queue.push(n); PK.t0 = Date.now() / 1000; }
         else if (body.action === "pk_words") PK.words = !!body.on;
@@ -1470,7 +1490,7 @@ function render() {
       live: "Every game being played right now, taking turns.",
       close: "Games that are close late. When none are, it goes back to the full ticker.",
       picked: "Tap the games you want held up top."}[S.pin] || "";
-    $("#layoutHint").textContent = "Tap to turn on or off. Used by the scrolling ticker and the Everything row."; }
+    $("#layoutHint").textContent = "Tap to turn on or off. This is what the Everything row takes turns through."; }
   document.querySelectorAll("#daysPick button").forEach(b => b.classList.toggle("on", b.dataset.d === (S.days || "week")));
   $("#oddsOn").checked = S.odds_on !== false;
   $("#tvTeams").checked = S.tv_teams !== false;
@@ -4193,7 +4213,7 @@ $("#panelCheckBtn").onclick = async () => {
       gradeFile = r.file || null;
       const secs = g.secs ? ` <small class="dim">(${g.secs.download != null ? Math.round(g.secs.download) + " s download + " : ""}${Math.round(g.secs.words)} s words)</small>` : "";
       $("#pkGrade").innerHTML = r.status === "ready"
-        ? chip("Speed", g.speed) + chip("Words", g.words) + chip("On time", g.on_time) + chip("Fill", g.fill) + secs
+        ? chip("Speed", g.speed) + chip("Words", g.words) + chip("On time", g.on_time) + chip("Fill", g.fill) + (g.parts ? `<span>Checked <b>${g.parts[0]}/${g.parts[1]}</b> parts</span>` : "") + secs
         : `<span>Words: ${esc(r.status || "…")}</span>`;
     } catch (e) { $("#pkGrade").innerHTML = ""; }
   }
@@ -4207,9 +4227,13 @@ $("#panelCheckBtn").onclick = async () => {
     try {
       const j = await (await fetch(`${WF()}/status?grades=1`)).json(), g = j.grades || {};
       const counts = "ABCDF".split("").map(k => g.overall && g.overall[k] ? chip(k === "A" ? "Great" : k === "B" ? "Good" : k === "C" ? "OK" : "Poor", k) + `<small class="dim">${g.overall[k]}</small>` : "").join(" ");
-      $("#pkCardsBody").innerHTML = `<p><b>${g.acceptable || 0} of ${g.songs || 0} songs good to go</b> (B or better). ${g.careful || 0} double-checked overnight. Measured word-by-word fill on ${Math.round(100 * (g.fill_lines || 0))}% of lines so far.</p><div class="grades">${counts}</div>
+      const kd = g.kinds || {}, rv = g.review || j.review || {};
+      const kline = kd.karaoke ? `<div class="revBox">🎤 Karaoke: <b>${kd.karaoke.ok} of ${kd.karaoke.songs}</b> good to go<br>🎶 Sing along: <b>${kd.sing.ok} of ${kd.sing.songs}</b> good to go${g.waiting ? `<br>⏳ ${g.waiting} still getting their words` : ""}</div>` : "";
+      const rline = rv.night ? `<div class="revBox">🌙 <b>Overnight review</b> <small class="dim">(${esc(rv.last || rv.night)})</small><br>Checked ${rv.looked || 0} song${rv.looked === 1 ? "" : "s"} start to finish: fixed the words on ${rv.better || 0}, swapped ${rv.swapped || 0} for a better video.${g.to_review ? ` ${g.to_review} left to check.` : " Every song has been checked."}${(rv.still_off || []).length ? `<br><small class="dim">Still not right: ${rv.still_off.slice(-6).map(esc).join(" · ")}</small>` : ""}</div>`
+        : `<div class="revBox">🌙 <b>Overnight review</b><br>Runs by itself when nobody's singing: every song is checked start to finish.${g.to_review ? ` ${g.to_review} to check.` : ""}</div>`;
+      $("#pkCardsBody").innerHTML = `<p><b>${g.acceptable || 0} of ${g.songs || 0} songs good to go</b> (B or better, checked against the video itself).</p>${kline}${rline}<div class="grades">${counts}</div>
         <p style="margin:10px 0 4px"><b>Weakest songs</b></p>` + (g.worst || []).map(r =>
-        `<div class="cardRow"><span class="crT">${esc(r.title)}</span><span class="grades">${chip("", r.overall)}${chip("Fill", r.fill)}</span><button class="btn ghost" data-redo="${esc(r.file)}">Redo</button></div>`).join("");
+        `<div class="cardRow"><span class="crT">${r.video ? "🎶" : "🎤"} ${esc(r.title)}${r.parts ? `<br><small class="dim">${r.parts[0]} of ${r.parts[1]} parts of the song checked${r.vcheck === "off" ? " · parts are off" : r.vcheck === "unclear" ? " · couldn't check it" : ""}</small>` : ""}</span><span class="grades">${chip("", r.overall)}${chip("Fill", r.fill)}</span><button class="btn ghost" data-redo="${esc(r.file)}">Redo</button></div>`).join("");
     } catch (e) { $("#pkCardsBody").textContent = "Couldn't reach the karaoke PC."; }
   });
   $("#pkCardsBody").onclick = async e => {
@@ -4824,7 +4848,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const sp = (KV && KV.spotify) || {};
     if ((KV && KV.pikaraoke && KV.pikaraoke.on) || sp.mode === "pikaraoke") return "pikaraoke";   // the PC plays; Spotify stays off
     if (sp.music_on === false || !sp.mode) return null;
-    return {pikaraoke: "pikaraoke", karaoke: "karaoke", jukebox: "jukebox"}[sp.mode] || null;
+    return {pikaraoke: "pikaraoke", jukebox: "jukebox", bluetooth: "bluetooth"}[sp.mode] || "other";   // same three as the Music tab
   }
   function activeScene() {
     if (GV && GV.state && GV.state !== "off") return "trivia";
@@ -4915,12 +4939,12 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     } else if (sc === "trivia") {
       if (KV && KV.on) await post("/api/karaoke", {action: "stop"}).catch(() => {});
       await post("/api/game", {action: "open"}); toast("Join screen is up: tap Start when everyone has joined (ticker.local/play)");
-    } else if (sc === "karaoke" || sc === "jukebox" || sc === "pikaraoke") {
+    } else if (sc === "bluetooth" || sc === "jukebox" || sc === "pikaraoke") {
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"}).catch(() => {});
       try { await post("/api/karaoke", {action: "mode", mode: sc}); } catch (x) {}
       if (sc === "pikaraoke") await post("/api/karaoke", {action: "pk_where", where: "both"}).catch(() => {});   // words back on the LEDs
       if (KV) { KV.spotify = {...(KV.spotify || {}), mode: sc, music_on: true}; paint(); }
-      toast(sc === "karaoke" ? "🎤 Karaoke on: play something on Spotify" : sc === "pikaraoke" ? "📺 Karaoke PC on: guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
+      toast(sc === "bluetooth" ? "📱 Bluetooth: set the amp switch to BLUETOOTH" : sc === "pikaraoke" ? "🎤 Karaoke on: set the amp switch to MIC. Guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
     } else if (sc === "nomusic") {                 // the music half off; the ticker stays as it is
       try { await post("/api/karaoke", {action: "mode", mode: "off"}); } catch (x) {}
       if (KV) { KV.spotify = {...(KV.spotify || {}), music_on: false}; KV.pikaraoke = {...(KV.pikaraoke || {}), on: false}; paint(); }
@@ -4935,7 +4959,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   // ---- the two rows: same picker for both (what to show, then sports, then exact games); collapsed to one line each
   const ROW_SRC = [["mine","⭐","My teams"],["live","🔴","Live games"],["close","🔥","Close games"],["all","🏟️","All games"],
     ["weather","⛅","Weather"],["standings","🏆","Standings"],["stocks","📈","Stocks"],
-    ["mix","🔀","Everything"],["crawl","📜","Scrolling"],["off","🚫","Off"]];
+    ["mix","🔀","Everything"],["off","🚫","Off"]];             // "crawl" (older setting) is the same as Everything
   const ROW_TOP = new Set(["mine","live","close","weather","standings","stocks","off"]);
   const SRC_BY = Object.fromEntries(ROW_SRC.map(x => [x[0], x]));
   const TAKE = [["close","🔥","Close late"],["ot","⏱️","Overtime"],["upset","😱","Upset watch"],["final","🏁","Final buzzer"]];
@@ -4943,7 +4967,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   const UI = {top: false, bot: false, take: false, gtop: false, gbot: false};
   const isGames = v => ["mine","live","close","all"].includes(v);
   const rowCur = r => { if (r === "top") { const p = S.pin || "off"; return p === "off" ? "off" : (S.top_src || "games") === "games" ? (p === "picked" ? "mine" : p) : S.top_src; }
-    if (S.bottom_on === false || S.bot_src === "off") return "off"; return (S.bot_src || "mix") === "games" ? (S.bot_pin || "all") : (S.bot_src || "mix"); };
+    if (S.bottom_on === false || S.bot_src === "off") return "off"; const b = (S.bot_src || "mix") === "crawl" ? "mix" : (S.bot_src || "mix"); return b === "games" ? (S.bot_pin || "all") : b; };
   const rowSet = (r, v) => { const top = r === "top", g = isGames(v);
     if (top) return v === "off" ? {pin: "off", top_src: "games"} : g ? {top_src: "games", pin: v, pin_last: v} : {top_src: v, pin: (S.pin && S.pin !== "off") ? S.pin : (S.pin_last || "mine")};
     return v === "off" ? {bottom_on: false} : g ? {bottom_on: true, bot_src: "games", bot_pin: v} : {bottom_on: true, bot_src: v}; };
@@ -4968,8 +4992,14 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     return [x[1], `${x[2]} · ${L.length ? L.map(nm).join(", ") : "all sports"}${ids.length ? ` · ${ids.length} picked` : ""}`];
   }
   window.paintRows = () => paintRows();
+  // what "Everything" takes turns through: the same switches as the Ticker tab's tiles, right where the row is picked
+  const INC = [["t", "scores", "🏈", "Scores"], ["t", "wx", "⛅", "Weather"], ["t", "stocks", "📈", "Stocks"], ["x", "lastnight", "🌙", "Last night"],
+    ["x", "standings", "📊", "Standings"], ["x", "trivia", "🧠", "Trivia"], ["x", "countdown", "⏳", "Next game"], ["x", "leaders", "🥇", "Leaders"], ["x", "pickem", "🗳️", "Pick'em"]];
+  const incOn = (k, v) => k === "x" ? S.extra_on !== false && (S.extras || ["trivia", "lastnight", "standings", "countdown", "leaders", "pickem"]).includes(v)
+    : ({scores: S.sports_on !== false, wx: S.wx_on !== false, stocks: S.stocks_on !== false})[v];
+  let rowsKey = "";
   function paintRows() {
-    const el = $("#rowsBody"); if (!el) return;
+    const boxes = [...document.querySelectorAll(".rowsBox")]; if (!boxes.length) return;
     const html = ["top", "bot"].map(r => {
       const top = r === "top", cur = rowCur(r), [ico, sum] = rowSummary(r), open = UI[r];
       let ed = "";
@@ -4991,9 +5021,13 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
               (ids.size ? `<button class="btn ghost" data-r="${r}" data-clear="1" style="width:100%;margin-top:6px">Back to automatic</button>` : "");
           }
         }
+        if (cur === "mix")
+          ed += `<div class="incLbl">Everything takes turns through these. Tap to turn one on or off:</div><div class="ptiles four small">${INC.map(([k, v, ico, name]) => tile(`data-inc="${k}:${v}"`, incOn(k, v), ico, name)).join("")}</div>`;
         ed = `<div class="rowEd">${ed}</div>`;
       }
-      return `<button class="rowLine ${open ? "open" : ""}" data-ui="${r}"><span class="ri">${ico}</span><span class="rt"><b>${top ? "Top row" : "Bottom row"}</b><small>${esc(sum)}</small></span><span class="chev">›</span></button>${ed}`;
+      const both = rowCur("top") !== "off" && rowCur("bot") !== "off";
+      const name = both ? (top ? "⬆️ Top row" : "⬇️ Bottom row") : (cur === "off" ? (top ? "⬆️ Top row" : "⬇️ Bottom row") : "Whole screen");
+      return `<button class="rowLine ${open ? "open" : ""}" data-ui="${r}"><span class="ri">${ico}</span><span class="rt"><b>${name}</b><small>${esc(sum)}</small></span><span class="chev">›</span></button>${ed}`;
     }).join("");
     // big moments in other games: flash, then where you picked
     const kinds = new Set(S.take_kinds || TAKE.map(x => x[0])), where = S.take_where || "bot", on = S.take_on !== false;
@@ -5007,12 +5041,22 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
         <div class="lbl">Sports</div><div class="ptiles four small">${sportTiles(`data-tsp="1"`, tl)}</div>
         <div class="seg" id="takeSecs" style="margin-top:10px"><span class="segLabel">Flash</span>${[5, 8, 12].map(n => `<button data-ts="${n}" class="${(S.take_secs || 8) === n ? "on" : ""}">${n} sec</button>`).join("")}</div></div>`;
     }
-    el.innerHTML = html + `<button class="rowLine ${UI.take ? "open" : ""}" data-ui="take"><span class="ri">🚨</span><span class="rt"><b>Big moments</b><small>${esc(tsum)}</small></span><span class="chev">›</span></button>${ted}`;
+    const all = html + `<button class="rowLine ${UI.take ? "open" : ""}" data-ui="take"><span class="ri">🚨</span><span class="rt"><b>Big moments</b><small>${esc(tsum)}</small></span><span class="chev">›</span></button>${ted}`;
+    if (all !== rowsKey) {                       // only redraw when something changed (it used to redraw every second, under your finger)
+      rowsKey = all;
+      const shown = boxes.find(b => b.offsetParent !== null) || boxes[0];
+      boxes.forEach(b => { b.innerHTML = b === shown ? all : ""; });
+    } else {
+      const shown = boxes.find(b => b.offsetParent !== null);
+      if (shown && !shown.innerHTML) { boxes.forEach(b => { b.innerHTML = b === shown ? all : ""; }); }
+    }
     if ($("#chanOn")) $("#chanOn").checked = S.chan_on !== false;
   }
   $("#moreToggle").onclick = () => { const m = $("#moreSwitches"); m.hidden = !m.hidden; $("#moreToggle").textContent = m.hidden ? "⚙️ More options" : "⚙️ Fewer options"; };
   $("#chanOn").onchange = e => save({chan_on: e.target.checked}, e.target.checked ? "Channels on" : "Channels off");
-  $("#screenQuick").onclick = e => {
+  const rowsClick = e => {
+    const inc = e.target.closest("button[data-inc]");
+    if (inc) { const [k, v] = inc.dataset.inc.split(":"); const b = document.querySelector(`#botTiles button[data-${k}="${v}"]`); if (b) b.click(); return; }
     const u = e.target.closest("[data-ui]");
     if (u) { const k = u.dataset.ui; const was = UI[k]; if (["top", "bot", "take"].includes(k)) { UI.top = UI.bot = UI.take = false; } UI[k] = !was; return paintRows(); }
     const t = e.target.closest("button[data-tk],button[data-tw],button[data-tsp],button[data-ts]");
@@ -5032,7 +5076,8 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     if (b.dataset.more) return save({[M]: !S[M]});
     if (b.dataset.clear) return save({[I]: []}, "Back to automatic");
   };
-  $("#screenQuick").addEventListener("change", e => { if (e.target.id === "takeOn") save({take_on: e.target.checked}, e.target.checked ? "Big moments on" : "Big moments off"); });
+  document.querySelectorAll(".rowsBox").forEach(box => { box.onclick = rowsClick;
+    box.addEventListener("change", e => { if (e.target.id === "takeOn") save({take_on: e.target.checked}, e.target.checked ? "Big moments on" : "Big moments off"); }); });
   $("#nowChips").onclick = async e => { if (!e.target.closest("#homeTriviaGo")) return;
     let G = {}; try { G = JSON.parse(localStorage.getItem("game_opts") || "{}"); } catch (x) {}
     try { await post("/api/game", {action: "start", kinds: G.kinds || [], rounds: G.rounds || 10, secs: G.secs || 20, sets: G.sets || 1, level: G.level || "mix", kids: !!G.kids,

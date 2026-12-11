@@ -115,6 +115,7 @@ if os.path.isdir(BIN):
     os.environ["PATH"] = BIN + os.pathsep + os.environ.get("PATH", "")      # yt-dlp needs deno from here
 RETRY = 4                                    # bump to redo only the weak songs (read off the screen / not lined up)
 VERSION = 3                                  # bump to redo every cached song when the method changes
+REVIEW_V = 2                                 # bump to have the overnight review look at every song again, start to finish
 
 
 def log(*a):
@@ -334,6 +335,8 @@ def scan(path, secs, start=0.0, engine=None, band=None, fps=None):
         def close(key):
             txt, ka, last, box = open_.pop(key)
             sw = sweep_start(frames, ka, last + 1, box, step)
+            if start > 0 and ka == 0:
+                sw = None                                        # already up (maybe half sung) when this piece began
             ent = {"t": txt, "a": round(start + ka * step, 2), "b": round(start + (last + 1) * step, 2),
                    "s": None if sw is None else round(start + sw, 2)}
             if hgt:                                              # where on the screen (0 top .. 1 bottom), for the band
@@ -439,6 +442,163 @@ def candidates(title):
 
 
 # ---------- 3. line the timed words up with the screen ----------
+MAX_SHIFT = 60.0                              # a karaoke video is never this far from the record's timing
+
+
+def duration(path):
+    """How long a video is, in seconds (0 if it can't be told)."""
+    try:
+        err = run([FFMPEG, "-hide_banner", "-i", path], capture_output=True, encoding="utf-8", errors="replace", timeout=30).stderr or ""
+        m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", err)
+        return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
+    except Exception:
+        return 0.0
+
+
+def _median(v):
+    v = sorted(v)
+    return v[len(v) // 2] if v else None
+
+
+def shift_map(pairs, d, bucket=20.0, tol=0.25):
+    """pairs = [(lyric time, the shift measured at that line)]. One shift for the whole song is only right when the
+    video plays the song exactly like the record. A karaoke re-recording can run a touch faster or slower (the words
+    drift), and a music video can add a scene or cut a verse (the words jump). Returns [(lyric time, shift)] along the
+    song when the shift changes by more than `tol`, or None when one shift fits everywhere."""
+    pairs = sorted(pairs)
+    segs, cur = [], []
+    for k, (t, sft) in enumerate(pairs):                      # a jump: two lines in a row sitting somewhere new
+        if cur and abs(sft - _median([x for _, x in cur[-5:]])) > 1.5:
+            nxt = pairs[k + 1][1] if k + 1 < len(pairs) else None
+            if nxt is not None and abs(nxt - sft) <= 1.0:
+                segs.append(cur)
+                cur = []
+            else:
+                continue                                      # one stray line: a misread
+        cur.append((t, sft))
+    if cur:
+        segs.append(cur)
+    out, moving = [], False
+    for sn, seg in enumerate(segs):
+        if len(seg) < 2:
+            continue
+        t0, t1 = seg[0][0], seg[-1][0]
+        m, b = _median([x for _, x in seg]), 0.0
+        if len(seg) >= 6 and t1 - t0 >= 45:                   # a steady drift is a straight line: fit one (ignores stray lines)
+            slopes = [(x2 - x1) / (ta - tb) for k, (tb, x1) in enumerate(seg) for ta, x2 in seg[k + 1:] if ta - tb >= 15]
+            b = _median(slopes) or 0.0
+            if abs(b) * (t1 - t0) > 1.4 * tol:                # more than measuring noise over the stretch
+                a = _median([x - b * t for t, x in seg])
+                out += [(t0, a + b * t0, sn), (t1, a + b * t1, sn)]
+                moving = True
+                continue
+        out += [(t0, m, sn), (t1, m, sn)]
+    if len({q[2] for q in out}) > 1:
+        moving = True
+    if not moving or len(out) < 2:
+        return None
+    return [(round(t, 2), round(x, 2), sn) for t, x, sn in out]
+
+
+def apply_shift(lrc, pts, d):
+    """The timed words moved onto the video: [[video time, words]]. With a shift map the move follows it (gliding
+    for a drift; for a jump, switching between the last line before it and the first line after)."""
+    if not pts:
+        return [[round(t + d, 2), x] for t, x in lrc]
+
+    def at(t):
+        if t <= pts[0][0]:
+            return pts[0][1]
+        for pa, pb in zip(pts, pts[1:]):
+            (ta, sa), (tb, sb) = pa[:2], pb[:2]
+            if ta <= t <= tb:
+                if (pa[2] != pb[2]) if len(pa) > 2 else abs(sb - sa) > 1.5:   # a jump, not a glide
+                    return sa if t < (ta + tb) / 2 else sb
+                return sa + (sb - sa) * (t - ta) / ((tb - ta) or 1)
+        return pts[-1][1]
+    out, last = [], -1e9
+    for t, x in lrc:
+        v = max(round(t + at(t), 2), last)                    # never out of order
+        out.append([v, x])
+        last = v
+    return out
+
+
+def stretches(cands, lrc, d, near=1.0, tol=1.0):
+    """cands = {line no.: [possible shifts]}. Each line takes the shift closest to the song's own (within `near`).
+    Lines left over that agree with each other somewhere else, 3 or more in a row and still in order, are a stretch
+    of the song the video moved (a scene added, a verse cut): they're placed there. Returns {line no.: shift}."""
+    got = {}
+    for i, c in cands.items():
+        b = min(c, key=lambda v: abs(v - d))
+        if abs(b - d) <= near:
+            got[i] = b
+    cands = {i: list(c) for i, c in cands.items()}
+    for _ in range(4):
+        left = sorted((dl, i) for i, c in cands.items() if i not in got for dl in c if abs(dl - d) <= MAX_SHIFT)
+        if not left:
+            break
+        seg = max((([x for x in left if 0 <= x[0] - d0 <= tol]) for d0, _ in left), key=lambda w: len({i for _, i in w}))
+        ids = sorted({i for _, i in seg})
+        sd = _median([dl for dl, _ in seg])
+        before = max((lrc[g][0] + got[g] for g in got if g < ids[0]), default=-1e9)
+        after = min((lrc[g][0] + got[g] for g in got if g > ids[-1]), default=1e9)
+        ok = (len(ids) >= 3 and not any(ids[0] < g < ids[-1] for g in got)
+              and before <= lrc[ids[0]][0] + sd and lrc[ids[-1]][0] + sd <= after)   # stays in order (not the next chorus)
+        for i in ids:
+            if ok:
+                got[i] = min(cands[i], key=lambda v: abs(v - sd))
+            else:
+                cands[i] = [v for v in cands[i] if abs(v - sd) > tol]               # not a real stretch: don't look again
+        if not ok and len(ids) < 3:
+            break
+    return got
+
+
+def sweep_pairs(lrc, shown, d, near=3.0):
+    """(lyric time, shift measured there) for every line whose color wipe was seen: the video's own proof of when that
+    line is sung. Lines near where the song's overall shift puts them, plus any stretch the video moved."""
+    S = [(float(x["s"]), x["t"]) for x in shown if x.get("s") is not None]
+    L = [(i, t, norm(x)) for i, (t, x) in enumerate(lrc) if len(norm(x).split()) >= 3]
+    cands = {}
+    for sw, txt in S:                                         # each line seen on screen belongs to the lyric line it reads most like
+        sc = [(similar(nx, txt), i, t) for i, t, nx in L if abs(sw - t - d) < MAX_SHIFT / 2]
+        top = max((v for v, _, _ in sc), default=0)
+        if top < 0.7:
+            continue
+        for v, i, t in sc:
+            if v >= top - 0.03:                               # a chorus line: every time it comes round is a guess
+                cands.setdefault(i, []).append(sw - t)
+    got = stretches(cands, lrc, d, near=near, tol=0.8)
+    return sorted((lrc[i][0], dl) for i, dl in got.items())
+
+
+def coverage(lrc, pairs, part=30.0):
+    """How much of the song was really checked: the share of its 30-second parts (the ones with words) where at least
+    one line was measured. Returns (share 0..1, parts checked, parts with words)."""
+    have = {int(t // part) for t, x in lrc if len(norm(x).split()) >= 3}
+    got = {int(t // part) for t, _ in pairs} & have
+    return (round(len(got) / len(have), 2) if have else 0.0), len(got), len(have)
+
+
+def spot_checks(path, lrc, d, read_to, band, n=3, secs=14.0):
+    """A guest is waiting, so there's no time to read the whole video: instead of trusting the first minute, read a
+    few short pieces spread over the rest of the song and see whether the words still land where they should."""
+    L = [t for t, x in lrc if len(norm(x).split()) >= 3 and t + d > read_to + 8]
+    if len(L) < 4 or n <= 0:
+        return []
+    got, used = [], []
+    for k in range(n):
+        t = L[min(len(L) - 1, int((k + 0.5) * len(L) / n))]
+        at = max(0.0, t + d - 3.0)                            # the line is on screen a little before it's sung
+        if any(abs(at - u) < secs for u in used):
+            continue
+        used.append(at)
+        try:
+            got += scan(path, secs, at, band=band)
+        except Exception as e:
+            log(f"spot check at {at:.0f} s failed: {e}")
+    return got
 def align(lrc, shown, min_support=4):
     """How far the video is shifted from the timed words (video time = word time + d). Each line read off the screen
     must be on the screen when it's sung, so every matched line gives a range of possible shifts; the shift the most
@@ -456,7 +616,9 @@ def align(lrc, shown, min_support=4):
             deltas += [(s[3] - t, i) for v, s in scored if v >= top - 0.05 and s[3] is not None]
     if deltas:
         deltas.sort()
-        best = max((([x for x in deltas if 0 <= x[0] - d0 <= 0.6]) for d0, _ in deltas), key=lambda w: len({i for _, i in w}))
+        deltas = [x for x in deltas if abs(x[0]) <= MAX_SHIFT] or deltas
+        best = max((([x for x in deltas if 0 <= x[0] - d0 <= 0.6]) for d0, _ in deltas),
+                   key=lambda w: (len({i for _, i in w}), -abs(w[0][0])))   # a chorus repeats: same count, the smaller move wins
         if len({i for _, i in best}) >= min_support:
             vals = sorted(v for v, _ in best)
             return round(vals[len(vals) // 2], 2), len({i for _, i in best})
@@ -720,34 +882,83 @@ def captions(path):
     return best
 
 
-def shift_from_words(lrc, words):
-    """Line the timed lyrics up with automatic-caption words: each lyric line's first words are found in the captions,
-    and the shift most lines agree on (within 1 s) wins. Returns (shift, lines that agree)."""
+def word_shifts(lrc, words):
+    """Line the timed lyrics up with words heard at known times (YouTube's automatic captions, or our own listening):
+    each lyric line's first words are found in what was heard. Returns (shift most lines agree on, how many lines,
+    [(lyric time, shift at that line)]). Stretches of the song that sit somewhere else (the video adds a scene or cuts
+    a verse) are followed too, when 3 or more lines in a row agree and stay in order."""
     W = [w for _, w in words]
-    deltas = []
+    where = {}
+    for j, w in enumerate(W):
+        where.setdefault(w, []).append(j)
+    cands = {}
     for i, (t, x) in enumerate(lrc):
         toks = norm(x).split()[:4]
         if len(toks) < 3:
             continue
-        for j in range(len(W) - len(toks) + 1):
-            if W[j] == toks[0] and sum(1 for k, w in enumerate(toks) if W[j + k] == w) >= len(toks) - 1:
-                deltas.append((words[j][0] - t, i))
+        for j in where.get(toks[0], []):
+            if j + len(toks) <= len(W) and sum(1 for k, w in enumerate(toks) if W[j + k] == w) >= len(toks) - 1:
+                cands.setdefault(i, []).append(words[j][0] - t)
+    # a listener misses words when they're sung: also take a line when most of its words turn up, in order, within a
+    # few seconds (the line's start is worked back from the first word that was heard)
+    for i, (t, x) in enumerate(lrc):
+        toks = norm(x).split()
+        if len(toks) < 4:
+            continue
+        gap = (lrc[i + 1][0] - t) if i + 1 < len(lrc) else 4.0
+        per = min(0.5, max(0.2, gap / len(toks)))
+        for k0 in (0, 1):
+            for j in where.get(toks[k0], []):
+                hit, k = 1, k0 + 1
+                for jj in range(j + 1, min(len(W), j + 2 * len(toks))):
+                    if words[jj][0] - words[j][0] > max(6.0, gap + 1) or k >= len(toks):
+                        break
+                    if W[jj] in toks[k:k + 3]:
+                        k = toks.index(W[jj], k) + 1
+                        hit += 1
+                if hit >= max(3, 0.6 * len(toks)):
+                    dl = words[j][0] - k0 * per - t
+                    if not any(abs(dl - v) < 0.3 for v in cands.get(i, [])):
+                        cands.setdefault(i, []).append(dl)
+    deltas = sorted((dl, i) for i, c in cands.items() for dl in c)
     if not deltas:
-        return None, 0
-    deltas.sort()
-    win = max((([x for x in deltas if 0 <= x[0] - d0 <= 1.0]) for d0, _ in deltas), key=lambda w: len({i for _, i in w}))
-    ds = sorted(d for d, _ in win)
-    return round(ds[len(ds) // 2], 2), len({i for _, i in win})
+        return None, 0, []
+    win = max((([x for x in deltas if 0 <= x[0] - d0 <= 1.0]) for d0, _ in deltas),
+              key=lambda w: (len({i for _, i in w}), -abs(w[0][0])))
+    d = _median([dl for dl, _ in win])
+    n = len({i for _, i in win})
+    got = stretches(cands, lrc, d)
+    return round(d, 2), n, sorted((lrc[i][0], dl) for i, dl in got.items())
 
 
-def from_captions(path, recs):
+def shift_from_words(lrc, words):
+    d, n, _ = word_shifts(lrc, words)
+    return d, n
+
+
+def timed_from_words(lrc, words, via):
+    """The real lyrics placed where each line is heard in this video (from caption or listening word times)."""
+    d, n, pairs = word_shifts(lrc, words)
+    if d is None or n < 4:
+        return None
+    pts = shift_map(pairs, d, tol=0.35)
+    cov, got_parts, all_parts = coverage(lrc, pairs)
+    res = {"v": VERSION, "status": "ready", "source": "timed", "via": via, "agree": n, "shift": d,
+           "lines": apply_shift(lrc, pts, d), "check": {"cover": cov, "parts": [got_parts, all_parts], "lines_checked": len(pairs)}}
+    if pts:
+        res["check"]["drift"] = round(max(q[1] for q in pts) - min(q[1] for q in pts), 2)
+    return res
+
+
+def from_captions(path, recs, cap=None):
     """Music video words from its captions: the label's captions as they are (when they match the song's lyrics),
-    or the real lyrics moved to where YouTube's automatic captions hear them."""
-    try:
-        cap = captions(path)
-    except Exception as e:
-        log(f"captions failed: {e}")
-        cap = None
+    or the real lyrics moved to where YouTube's automatic captions hear each line."""
+    if cap is None:
+        try:
+            cap = captions(path)
+        except Exception as e:
+            log(f"captions failed: {e}")
+            cap = None
     if not cap:
         return None
     kind, cues, words = cap
@@ -759,11 +970,83 @@ def from_captions(path, recs):
             return {"v": VERSION, "status": "ready", "source": "timed", "via": "captions", "agree": hits,
                     "shift": 0, "lines": [[t, x] for t, x in cues]}
     if lrc and words:
-        d, n = shift_from_words(lrc, words)
-        if d is not None and n >= 4:
-            return {"v": VERSION, "status": "ready", "source": "timed", "via": "auto captions", "agree": n,
-                    "shift": d, "lines": [[round(t + d, 2), x] for t, x in lrc]}
+        return timed_from_words(lrc, words, "auto captions")
     return None
+
+
+# ---------- 3b2. our own listening (overnight only): hear the singer, find each line ----------
+VOSK_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
+
+
+def vosk_model_dir():
+    """The small English listening model (about 40 MB), downloaded once."""
+    d = CFG.get("vosk_model") or os.path.join(os.path.dirname(os.path.abspath(CFG["cache"])), "vosk-model")
+    if os.path.isdir(d):
+        return d
+    import zipfile
+    tmp = d + ".zip"
+    log("listening: getting the model (one time, about 40 MB)")
+    urllib.request.urlretrieve(VOSK_URL, tmp)
+    with zipfile.ZipFile(tmp) as z:
+        top = z.namelist()[0].split("/")[0]
+        z.extractall(os.path.dirname(d))
+    os.replace(os.path.join(os.path.dirname(d), top), d)
+    os.remove(tmp)
+    return d
+
+
+def listen(path, vocab):
+    """[(time, word)] the listener hears in the singing: the middle of the stereo mix (where the voice sits), voice
+    range only, and only words that are in this song's lyrics. Slow (about the length of the song)."""
+    import vosk
+    vosk.SetLogLevel(-1)
+    rec = vosk.KaldiRecognizer(vosk.Model(vosk_model_dir()), 16000, json.dumps(sorted(set(vocab)) + ["[unk]"]))
+    rec.SetWords(True)
+    p = subprocess.Popen([FFMPEG, "-v", "error", "-i", path, "-vn", "-af", "pan=mono|c0=0.5*c0+0.5*c1,highpass=f=180,lowpass=f=3800",
+                          "-ar", "16000", "-f", "s16le", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                         **({"creationflags": LOW} if os.name == "nt" else {}))
+    out = []
+
+    def take(js):
+        for w in (json.loads(js).get("result") or []):
+            if w.get("word") and w["word"] != "[unk]" and w.get("conf", 1) >= 0.5:
+                out.append((round(float(w["start"]), 2), w["word"]))
+    try:
+        while True:
+            buf = p.stdout.read(8000)
+            if not buf:
+                break
+            if rec.AcceptWaveform(buf):
+                take(rec.Result())
+        take(rec.FinalResult())
+    finally:
+        try:
+            p.kill()
+        except Exception:
+            pass
+    return out
+
+
+def from_listening(path, recs):
+    """Overnight, for a sing-along nothing else could place: listen to the singer and put each line where it's heard.
+    Runs as its own program so a problem in the listener can never take the word finder down."""
+    lrc = parse_lrc(recs[0].get("syncedLyrics")) if recs else []
+    if len(lrc) < 6 or not CFG.get("listen", True):
+        return None
+    with tempfile.TemporaryDirectory() as td:
+        lf = os.path.join(td, "lyrics.json")
+        with open(lf, "w", encoding="utf-8") as f:
+            json.dump(lrc, f)
+        try:
+            r = run([sys.executable, os.path.abspath(__file__), "--listen", path, lf], timeout=int(CFG.get("listen_limit", 900)),
+                    capture_output=True, encoding="utf-8", errors="replace")
+            words = [(float(t), str(w)) for t, w in json.loads((r.stdout or "").strip().splitlines()[-1])]
+        except Exception as e:
+            log(f"{os.path.basename(path)}: listening didn't work ({type(e).__name__}: {e})")
+            return None
+    res = timed_from_words(lrc, words, "listening")
+    log(f"{os.path.basename(path)}: listening heard {len(words)} words, " + (f"{res['agree']} lines placed" if res else "not enough to place the lines"))
+    return res
 
 
 def lyric_band(shown):
@@ -806,92 +1089,285 @@ def vocal_track(path, rate=10):
     return [x - mean for x in v]
 
 
+def word_mask(lines, n, rate):
+    """1 while a line is being sung (a guess from its length), 0 in the breaths and breaks between lines."""
+    mask = [0.0] * n
+    for i, (t, x) in enumerate(lines):
+        if not str(x).strip():
+            continue
+        end = lines[i + 1][0] - 0.3 if i + 1 < len(lines) else t + 4
+        end = min(end, t + max(1.5, 0.33 * len(str(x).split())) + 0.8)
+        for k in range(max(0, int(t * rate)), min(n, int(end * rate))):
+            mask[k] = 1.0
+    return mask
+
+
+def _fit(mask, v, a, b, lags):
+    """How well the words between samples a..b match the singing when moved by each lag: {lag: -1..1}."""
+    seg = mask[a:b]
+    mm = sum(seg) / max(1, len(seg))
+    seg = [m - mm for m in seg]
+    msq = sum(m * m for m in seg) or 1.0
+    out = {}
+    for lag in lags:
+        lo, hi = max(a, -lag), min(b, len(v) - lag)
+        if hi - lo < 0.6 * (b - a):
+            continue
+        w = v[lo + lag:hi + lag]
+        wm = sum(w) / len(w)
+        vv = sum((x - wm) ** 2 for x in w) or 1.0
+        out[lag] = sum(seg[k - a] * (v[k + lag] - wm) for k in range(lo, hi)) / (vv * msq) ** 0.5
+    return out
+
+
+def vocal_parts(v, lines, rate=10, part=30.0, reach=10.0):
+    """The same check, a 30-second part at a time, all the way through the song: for every part with words, how far
+    they'd have to move to sit on the singing. One number for the whole song can't see words that start right and
+    drift, or a video that adds a scene halfway. Returns [{"at", "off", "r", "clear"}]."""
+    n, out = len(v), []
+    mask = word_mask(lines, n, rate)
+    P, R = int(part * rate), int(reach * rate)
+    for a in range(0, n, P):
+        b = min(n, a + P)
+        seg = mask[a:b]
+        on = sum(seg) / max(1, len(seg))
+        if b - a < P // 2 or not (0.12 <= on <= 0.92):       # no words here, or wall-to-wall words: nothing to line up on
+            continue
+        sc = _fit(mask, v, a, b, range(-R, R + 1, 2))
+        if not sc:
+            continue
+        best = max(sc, key=sc.get)
+        sc.update(_fit(mask, v, a, b, [best - 1, best + 1]))
+        best = max(sc, key=sc.get)
+        r0 = sc.get(0, 0.0)
+        away = [x for lag, x in sc.items() if abs(lag - best) > 1.5 * rate]
+        clear = sc[best] >= 0.2 and sc[best] - (max(away) if away else 0.0) >= 0.04
+        if abs(best) <= 4 and sc[best] - r0 < 0.05:           # no better than where they are: call it on time
+            best = 0
+        out.append({"at": round((a + b) / 2 / rate), "off": round(best / rate, 1), "r": round(sc[best], 2), "clear": bool(clear)})
+    return out
+
+
+def line_ends(v, lines, rate=10):
+    """How long each line is sung for, from the singing itself (so the blue fill finishes when the singer does):
+    seconds after the line starts, or None where it can't be told."""
+    if not v or not lines:
+        return []
+    srt = sorted(v)
+    quiet, loud = srt[len(srt) // 10], srt[int(len(srt) * 0.75)]
+    if loud - quiet < 0.2:
+        return [None] * len(lines)
+    thr = quiet + 0.4 * (loud - quiet)
+    out = []
+    for i, (t, x) in enumerate(lines):
+        limit = (lines[i + 1][0] if i + 1 < len(lines) else t + 8) - t
+        limit = min(limit, 10.0)
+        a, b = int((t + 0.5) * rate), min(len(v), int((t + limit) * rate))
+        end, run_q = None, 0
+        for k in range(a, b):
+            if v[k] < thr:
+                run_q += 1
+                if run_q >= int(0.4 * rate):                  # quiet for 0.4 s: the line is over
+                    end = (k - run_q + 1) / rate - t
+                    break
+            else:
+                run_q = 0
+        if end is None:
+            end = limit * 0.95                                # sung right up to the next line
+        out.append(round(max(0.8, min(end, limit - 0.05)), 2) if str(x).strip() else None)
+    return out
+
+
+def move_parts(v, lines, pts, rate=10):
+    """Move each part of the song by what its singing check said (pts = [(time, move)]). Where two neighbors differ
+    by a jump (a scene added, a verse cut), the switch goes between whichever two lines makes the words fit the
+    singing best there."""
+    out = apply_shift([(t, x) for t, x in lines], pts, 0.0)
+    for (ta, sa), (tb, sb) in zip(pts, pts[1:]):
+        if abs(sb - sa) <= 1.5:
+            continue
+        idx = [i for i, (t, _) in enumerate(lines) if ta - 15 <= t <= tb + 15]
+        if len(idx) < 2:
+            continue
+        a = max(0, int((min(ta + sa, ta + sb) - 15) * rate))
+        b = min(len(v), int((max(tb + sa, tb + sb) + 15) * rate))
+        best = None
+        for j in idx + [idx[-1] + 1]:                         # lines before j keep the first move, the rest take the second
+            trial = [list(x) for x in out]
+            for i in idx:
+                trial[i][0] = round(lines[i][0] + (sa if i < j else sb), 2)
+            trial.sort(key=lambda x: x[0])
+            f = _fit(word_mask(trial, len(v), rate), v, a, b, [0]).get(0, -1)
+            if best is None or f > best[0]:
+                best = (f, trial)
+        out = best[1]
+    return out
+
+
+VOICE = {}                                    # path -> the singing track (kept for the song being worked on)
+
+
+def voice_of(path, rate=10):
+    if path not in VOICE:
+        VOICE.clear()
+        VOICE[path] = vocal_track(path, rate)
+    return VOICE[path]
+
+
 def vocal_check(path, res, rate=10):
-    """Do the words sit where the singing is, in THIS video? Slides the words up to 20 s each way against the singing
-    and keeps the best fit. Close to zero = checked and on time. Clearly somewhere else = the words are moved there.
-    No clear answer = marked "not checked" (never graded as on time)."""
+    """Do the words sit where the singing is, in THIS video? First the whole song: the words slide up to 20 s each way
+    against the singing; clearly somewhere else = they're moved there. Then part by part (every 30 seconds): a part
+    that's off while its neighbors agree gets moved on its own. The result is only "ok" when the parts say so:
+    no clear answer = "unclear" (never graded as on time), parts still off = "off"."""
     lines = res.get("lines") or []
     if len(lines) < 6:
         return res
     try:
-        v = vocal_track(path, rate)
+        v = voice_of(path, rate)
     except Exception as ex:
         log(f"{os.path.basename(path)}: singing check failed: {ex}")
         return res
     n = len(v)
-    mask = [0.0] * n                                          # 1 where a line of words is up
-    for i, (t, x) in enumerate(lines):
-        if not str(x).strip():
-            continue
-        end = lines[i + 1][0] if i + 1 < len(lines) else t + 4
-        end = min(end, t + max(2.0, 0.33 * len(str(x).split())) + 1.0)
-        for k in range(max(0, int(t * rate)), min(n, int(end * rate))):
-            mask[k] = 1.0
-    mm = sum(mask) / max(1, n)
-    mask = [m - mm for m in mask]
-    vv = sum(x * x for x in v) or 1.0
-    msq = sum(m * m for m in mask) or 1.0
-    def score(lag):                                           # how well the words match the singing, moved by lag (-1..1)
-        tot = 0.0
-        for k in range(max(0, -lag), min(n, n - lag)):
-            tot += mask[k] * v[k + lag]
-        return tot / (vv * msq) ** 0.5
+    base = os.path.basename(path)
+    mask = word_mask(lines, n, rate)
     R = 20 * rate
-    sc = {lag: score(lag) for lag in range(-R, R + 1, 2)}
+    sc = _fit(mask, v, 0, n, range(-R, R + 1, 2))
     best = max(sc, key=sc.get)
-    for lag in (best - 1, best + 1):
-        if -R <= lag <= R:
-            sc[lag] = score(lag)
+    sc.update(_fit(mask, v, 0, n, [best - 1, best + 1]))
     best = max(sc, key=sc.get)
-    r_best, r0 = sc[best], sc.get(0, score(0))
+    r_best, r0 = sc[best], sc.get(0, 0.0)
     away = [x for lag, x in sc.items() if abs(lag - best) > 2 * rate]   # the best spot more than 2 s from it
     margin = r_best - (max(away) if away else 0.0)
     shift = best / rate
     chk = {"shift": round(shift, 1), "r": round(r_best, 2), "r0": round(r0, 2), "margin": round(margin, 2)}
+    whole = "unclear"
     if r_best < 0.12 or margin < 0.03:                        # the singing doesn't clearly point anywhere
-        chk["result"] = "unclear"
+        whole = "unclear"
     elif abs(shift) <= 0.6:
-        chk["result"] = "ok"
+        whole = "ok"
     elif r_best - r0 > 0.06:                                  # clearly better somewhere else: move the words there
-        res["lines"] = [[round(t + shift, 2), x] for t, x in lines]
-        chk["result"] = "moved"
-        log(f"{os.path.basename(path)}: words were {shift:+.1f} s off from the singing in this video, moved (match {r0:.2f} -> {r_best:.2f})")
+        lines = [[round(t + shift, 2), x] for t, x in lines]
+        whole = "moved"
+        log(f"{base}: words were {shift:+.1f} s off from the singing in this video, moved (match {r0:.2f} -> {r_best:.2f})")
+    # part by part
+    fixed = False
+    parts = vocal_parts(v, lines, rate)
+    clear = [p for p in parts if p["clear"]]
+    off = [p for p in clear if abs(p["off"]) > 0.4]
+    if off and len(clear) >= 3:
+        pts = []
+        for k, p in enumerate(clear):
+            near = [q for q in (clear[k - 1] if k else None, clear[k + 1] if k + 1 < len(clear) else None) if q]
+            agree = abs(p["off"]) <= 0.4 or any(abs(q["off"] - p["off"]) <= 0.5 for q in near)
+            pts.append((float(p["at"]), p["off"] if agree else 0.0))   # a lone part that disagrees isn't believed
+        if any(abs(x) > 0.4 for _, x in pts):
+            trial = move_parts(v, lines, pts, rate)
+            again = vocal_parts(v, trial, rate)
+            c2 = [p for p in again if p["clear"]]
+            if len([p for p in c2 if abs(p["off"]) > 0.4]) < len(off) and len(c2) >= len(clear) - 1:
+                lines, parts, clear, fixed = trial, again, c2, True
+                off = [p for p in clear if abs(p["off"]) > 0.4]
+                log(f"{base}: some parts of the song were off from the singing; moved those parts ({len(off)} still off)")
+    ok = len(clear) - len(off)
+    chk["parts"] = {"ok": ok, "off": len(off), "unclear": len(parts) - len(clear), "all": len(parts),
+                    "worst": max((abs(p["off"]) for p in clear), default=None)}
+    if len(clear) >= max(2, 0.4 * len(parts)) and not off and whole != "unclear":
+        chk["result"] = "fixed" if fixed else whole           # "ok" or "moved": checked all the way through
+    elif off and len(off) >= max(1, 0.25 * len(clear)):
+        chk["result"] = "off"
+    elif whole in ("ok", "moved") and not off:
+        chk["result"] = whole                                 # the whole-song check is sure, too few parts to add to it
+        chk["thin"] = True
     else:
-        chk["result"] = "unclear"
+        chk["result"] = "off" if off else "unclear"
+    res["lines"] = lines
     res["vcheck"] = chk
+    if chk["result"] in ("ok", "moved", "fixed"):
+        try:
+            res["ends"] = line_ends(v, lines, rate)
+        except Exception as ex:
+            log(f"{base}: line ends failed: {ex}")
     return res
 
 
+def v_score(res):
+    """Which try at a sing-along's words is best: checked against the singing first, then how much of it."""
+    c = res.get("vcheck") or {}
+    p = c.get("parts") or {}
+    return ({"ok": 4, "fixed": 3, "moved": 3, "unclear": 1, "off": 0}.get(c.get("result"), 1) - (0.5 if c.get("thin") else 0),
+            p.get("ok", 0) - p.get("off", 0), c.get("r", 0.0), 1 if res.get("source") == "timed" else 0)
+
+
+def video_words(path, deep=False):
+    """A sing-along's words. Every way of placing them is checked against this video's own singing, part by part:
+    1. this video's captions  2. its karaoke version's timing  3. (overnight) our own listening
+    4. the lyrics site's timing as it is. A guest waiting: the first one that checks out is used. Overnight: all of
+    them are tried and the best-checked one is kept."""
+    base = os.path.basename(path)
+    title = title_of(base)
+    box = {}
+
+    def get_caps():
+        try:
+            box["cap"] = captions(path)
+        except Exception as e:
+            log(f"captions failed: {e}")
+    th = threading.Thread(target=get_caps, daemon=True)       # captions and the lyrics lookup at the same time
+    th.start()
+    recs, track, artist = candidates(title)
+    th.join(100)
+    name = dict(title=(recs[0].get("trackName") if recs else None) or track, artist=(recs[0].get("artistName") if recs else None) or artist)
+
+    def plain():
+        if not recs:
+            return None
+        return {"v": VERSION, "status": "ready", "source": "video", "shift": 0, "agree": 0,
+                "lines": [[t, x] for t, x in parse_lrc(recs[0].get("syncedLyrics"))]}
+    ways = [("captions", lambda: from_captions(path, recs, box.get("cap") or False)),
+            ("karaoke version", lambda: video_from_karaoke(path, careful=deep)),
+            ("lyrics site", plain)]
+    if deep:
+        ways.insert(2, ("listening", lambda: from_listening(path, recs)))
+    tried = []
+    for what, fn in ways:
+        if deep and not idle():
+            raise Busy()
+        if what == "listening" and any((r.get("vcheck") or {}).get("result") == "ok" and not r["vcheck"].get("thin") for r in tried):
+            continue                                          # already proven on time: no need to listen
+        try:
+            r = fn()
+        except Busy:
+            raise
+        except Exception as e:
+            log(f"{base}: {what} failed: {e}")
+            r = None
+        if not r or not r.get("lines"):
+            continue
+        r = vocal_check(path, r)
+        r.update({k: v for k, v in name.items() if not r.get(k)})
+        tried.append(r)
+        res_ = (r.get("vcheck") or {}).get("result")
+        log(f"{base}: words from {what}: singing check says {res_ or 'not checked'} {(r.get('vcheck') or {}).get('parts') or ''}")
+        if not deep and res_ in ("ok", "moved", "fixed"):
+            break
+    VOICE.clear()
+    if not tried:
+        return {"v": VERSION, "status": "none", "source": "video", "lines": []}
+    best = max(tried, key=v_score)
+    best["tried"] = len(tried)
+    best["depth"] = "careful" if deep else "quick"
+    return best
+
+
 def words_for_file(path, deep=False):
-    if is_video(path):                                        # a music video: check the words against its own singing
-        res = _words_for_file(path, deep)
-        if res.get("status") == "ready" and res.get("lines"):
-            res = vocal_check(path, res)
-        return res
+    if is_video(path):                                        # a music video: no words on screen to read
+        return video_words(path, deep)
     return _words_for_file(path, deep)
 
 
 def _words_for_file(path, deep=False):
     base = os.path.basename(path)
     title = title_of(base)
-    if is_video(path):                                        # a music video: no words on screen to read
-        recs, track, artist = candidates(title)
-        res = from_captions(path, recs)                       # first choice: this exact video's own captions
-        if not res:
-            res = video_from_karaoke(path)                    # no usable captions: timing from its karaoke version
-            if res:
-                return res
-        if res:
-            res.update(title=(recs[0].get("trackName") if recs else None) or track,
-                       artist=(recs[0].get("artistName") if recs else None) or artist)
-            log(f"{base}: words from the video's {res['via']} ({res['agree']} lines agree, shift {res['shift']:+.2f} s)")
-            return res
-        if recs:                                              # last resort: the timed words as they are
-            r = recs[0]
-            return {"v": VERSION, "status": "ready", "source": "video", "title": r.get("trackName") or track,
-                    "artist": r.get("artistName") or artist, "shift": 0, "agree": 0,
-                    "lines": [[t, x] for t, x in parse_lrc(r.get("syncedLyrics"))]}
-        return {"v": VERSION, "status": "none", "source": "video", "lines": []}
     recs, track, artist = candidates(title)
     lrcs = [(r, parse_lrc(r.get("syncedLyrics"))) for r in recs]
     lrcs = [(r, l) for r, l in lrcs if l and l[0][0] <= float(CFG["align_secs"]) - 20]
@@ -924,18 +1400,27 @@ def _words_for_file(path, deep=False):
             break
     if best:
         d, n, sc, r, lrc = best
-        lines = [[round(t + d, 2), x] for t, x in lrc]
-        errs = []                                             # each line vs the moment its wipe starts on the video
-        for t, x in lines:
-            nx = norm(x)
-            if len(nx.split()) < 3:
-                continue
-            m = [s_ for s_ in shown if s_.get("s") is not None and similar(nx, s_["t"]) >= 0.7 and abs(s_["s"] - t) < 4]
-            if m:
-                errs.append(min(abs(s_["s"] - t) for s_ in m))
-        errs.sort()
-        check = {"text": round(sc, 2), "line_err": round(errs[len(errs) // 2], 2) if errs else None, "lines_checked": len(errs)}
-        log(f"{base}: timed words from LRCLIB, video is {d:+.2f} s from them ({n} lines agree)")
+        if not deep:                                          # quick: look at a few more places, spread over the song
+            more = spot_checks(path, lrc, d, at, lyric_band(pieces), int(CFG.get("spot_checks", 3)))
+            if more:
+                pieces += more
+                shown = merge(pieces)
+        pairs = sweep_pairs(lrc, shown, d)
+        pts = shift_map(pairs, d)                             # the shift isn't the same all the way through: follow it
+        if not pts and len(pairs) >= 8:                       # one shift fits: settle it on every line measured, not just the first few
+            d2 = _median([x for _, x in pairs])
+            if abs(d2 - d) <= 0.5:
+                d = round(d2, 2)
+        lines = apply_shift(lrc, pts, d)
+        moved = {t: v for (t, _), (v, _) in zip(lrc, lines)}
+        errs = sorted(abs(t + sft - moved[t]) for t, sft in pairs)   # each line vs the moment its wipe starts on the video
+        cov, got_parts, all_parts = coverage(lrc, pairs)
+        check = {"text": round(sc, 2), "line_err": round(errs[len(errs) // 2], 2) if errs else None, "lines_checked": len(errs),
+                 "cover": cov, "parts": [got_parts, all_parts]}
+        if pts:
+            check["drift"] = round(max(q[1] for q in pts) - min(q[1] for q in pts), 2)
+            log(f"{base}: the shift changes along the song by {check['drift']:.2f} s ({len(pts)} places), words follow it")
+        log(f"{base}: timed words from LRCLIB, video is {d:+.2f} s from them ({n} lines agree, {got_parts} of {all_parts} parts checked)")
         return {"v": VERSION, "status": "ready", "source": "timed", "title": r.get("trackName") or track,
                 "artist": r.get("artistName") or artist, "shift": d, "agree": n, "lines": lines, "check": check,
                 "depth": "careful" if deep else "quick"}
@@ -1085,6 +1570,22 @@ def _wipe(ref, frames, s0, thr, ImageChops):
     return keep
 
 
+def fills_by_words(lines, klines, kfills):
+    """A sing-along timed from its own captions: borrow each line's wipe from the karaoke version's line with the
+    same words (in order), so the blue fill still moves word by word."""
+    out, at = {}, 0
+    for i, (_, x) in enumerate(lines):
+        nx = norm(x)
+        if len(nx.split()) < 2:
+            continue
+        for j in range(at, min(len(klines), at + 6)):
+            if kfills.get(str(j)) and similar(nx, norm(klines[j][1])) >= 0.85:
+                out[str(i)] = kfills[str(j)]
+                at = j + 1
+                break
+    return out
+
+
 def fill_one():
     """Adds fill timing to one finished song (karaoke versions first, then the sing-along videos that borrow their
     words). Returns True if it did something."""
@@ -1122,6 +1623,11 @@ def fill_one():
             FILL_STATS["filled"] += len(c["fills"])
         with open(cache_path(base), "w", encoding="utf-8") as f:
             json.dump(c, f)
+        if c.get("depth") == "careful":                       # looked at carefully and the fill still isn't there: another upload
+            try:
+                push_until_ok(base, c)
+            except Exception as e:
+                log("better:", e)
         return True
     for base, path, c in vids:                                # karaoke versions are done: copy to the videos
         if c.get("via") not in ("karaoke version", "captions", "auto captions"):   # captions are this video's own timing: keep them
@@ -1138,11 +1644,16 @@ def fill_one():
                     STATE["files"] = {**STATE["files"], base: "queued"}
                 log(f"{base}: its karaoke version is here now, lining it up again")
                 return True
-        twin = karaoke_twin(path) if c.get("via") == "karaoke version" else None
+        twin = karaoke_twin(path)
         k = cached(os.path.basename(twin)) if twin else None
-        if twin and (not k or k.get("fills_v") != FILL_V):
+        if twin and c.get("via") == "karaoke version" and (not k or k.get("fills_v") != FILL_V):
             continue                                          # its karaoke version isn't done yet
-        c["fills"] = dict(k.get("fills") or {}) if k and len(k.get("lines") or []) == len(c["lines"]) else {}
+        if k and k.get("fills_v") == FILL_V and len(k.get("lines") or []) == len(c["lines"]) and c.get("via") == "karaoke version":
+            c["fills"] = dict(k.get("fills") or {})
+        elif k and k.get("fills_v") == FILL_V and (c.get("vcheck") or {}).get("result") in ("ok", "moved", "fixed"):
+            c["fills"] = fills_by_words(c["lines"], k.get("lines") or [], k.get("fills") or {})   # same song, same lines
+        else:
+            c["fills"] = {}
         c["fills_v"] = FILL_V
         with open(cache_path(base), "w", encoding="utf-8") as f:
             json.dump(c, f)
@@ -1179,6 +1690,8 @@ def grade(c, base, lib=None):
             g["on_time"] = "A" if ag >= 5 else "B" if ag >= 3 else "C"
         else:
             g["on_time"] = L(chk.get("line_err"), (0.15, 0.3, 0.6)) or "B"
+            if chk.get("cover") is not None and chk["cover"] < 0.6 and g["on_time"] == "A":
+                g["on_time"] = "B"                            # on time where we looked, but most of the song wasn't looked at
     elif src == "timed":                                      # matched by sound / older result without the check
         g["words"], g["on_time"] = "B", ("A" if c.get("agree", 0) >= 5 else "B")
     elif src == "screen":
@@ -1189,13 +1702,18 @@ def grade(c, base, lib=None):
         g["words"], g["on_time"] = "B", "C"
     if lines and c.get("status") == "ready" and is_video_name(base):   # a music video: only its own singing proves the timing
         vc = c.get("vcheck") or {}
-        if vc.get("result") == "ok":
-            g["on_time"] = g.get("on_time") if g.get("on_time") in ("A", "B") else "B"
-        elif vc.get("result") == "moved":
-            g["on_time"] = "B"                                # was off, moved to the singing
+        pr = vc.get("parts") or {}
+        if vc.get("result") == "ok":                          # A: every part of the song that could be checked is on time
+            g["on_time"] = "A" if pr.get("ok", 0) >= 3 and pr.get("ok", 0) >= 0.5 * max(1, pr.get("all", 0)) and not vc.get("thin") else "B"
+        elif vc.get("result") in ("moved", "fixed"):
+            g["on_time"] = "B"                                # was off (all of it, or parts), moved to the singing
+        elif vc.get("result") == "off":
+            g["on_time"] = "D"                                # parts of the song are off and couldn't be fixed
         else:
             g["on_time"] = "C"                                # not checked against this video: never shown as on time
         g["vcheck"] = vc.get("result") or "not checked"
+        if pr:
+            g["parts"] = [pr.get("ok", 0), pr.get("all", 0)]
     f = c.get("fills")
     if c.get("fills_v") == FILL_V and lines:
         share = len(f or {}) / len(lines)
@@ -1210,6 +1728,10 @@ def grade(c, base, lib=None):
         g["secs"] = {"download": dl, "words": took, "total": round(total, 1)}
     g["checked"] = "careful" if c.get("depth") == "careful" else "quick"
     g["text"], g["line_err"] = chk.get("text"), chk.get("line_err")
+    if not g.get("parts") and chk.get("parts"):
+        g["parts"] = chk["parts"]                             # [parts of the song checked, parts with words]
+    if chk.get("drift"):
+        g["drift"] = chk["drift"]
     rank = "ABCDF"
     g["overall"] = max((g.get(k) for k in ("words", "on_time") if g.get(k)), key=rank.index, default=None)
     return g
@@ -1236,9 +1758,15 @@ def grade_summary():
         good += acceptable(g, is_video(p))
         o = g.get("overall") or "?"
         counts[o] = counts.get(o, 0) + 1
-        rows.append({"file": b, "title": title_of(b)[:70], **{k: g.get(k) for k in ("overall", "words", "on_time", "fill", "speed")}})
+        rows.append({"file": b, "title": title_of(b)[:70], "video": is_video(p), "ok": bool(acceptable(g, is_video(p))),
+                     **{k: g.get(k) for k in ("overall", "words", "on_time", "fill", "speed", "parts", "checked", "vcheck")}})
     rows.sort(key=lambda r: ("ABCDF?".index(r["overall"] or "?"), "ABCD?".index(r["fill"] or "?")), reverse=True)
+    kinds = {k: {"songs": sum(1 for r in rows if r["video"] == v), "ok": sum(1 for r in rows if r["video"] == v and r["ok"])}
+             for k, v in (("karaoke", False), ("sing", True))}
+    with LOCK:
+        waiting = sum(1 for st in STATE["files"].values() if st in ("queued", "working"))
     GRADES.update(at=time.time(), summary={"songs": len(rows), "overall": counts, "worst": rows[:12], "careful": careful, "acceptable": good,
+                                           "kinds": kinds, "waiting": waiting, "review": dict(REVIEW), "to_review": sum(1 for r in rows if r["checked"] != "careful"),
                                            "fill_lines": round(FILL_STATS["filled"] / FILL_STATS["lines"], 2) if FILL_STATS["lines"] else None})
     return GRADES["summary"]
 
@@ -1261,6 +1789,8 @@ def acceptable(g, video=False):
         return False
     if g.get("on_time") in ("C", "D", "F"):                   # timing nobody checked (lyrics site as is) or a weak match
         return False
+    if video:                                                 # a sing-along: on time against its own singing is what counts
+        return True                                           # (its fill is copied or worked out from the singing)
     return g.get("fill_share") is not None and g["fill_share"] >= ACCEPT["fill"]
 
 
@@ -1282,8 +1812,9 @@ def same_song(a, b):
 def settle_versions(base):
     """Two karaoke uploads of the same song: keep the better-graded one, retire the other (only once both are graded)."""
     path = STATE["paths"].get(base)
-    if not path or is_video(path):
+    if not path:
         return
+    vid = is_video(path)
     lib = _lib()
     me = cached(base)
     if not me:
@@ -1291,7 +1822,7 @@ def settle_versions(base):
     gme = grade(me, base, lib)
     with LOCK:
         others = [b for b, st in STATE["files"].items() if b != base and st == "ready"
-                  and STATE["paths"].get(b) and not is_video(STATE["paths"][b]) and os.path.exists(STATE["paths"][b])]
+                  and STATE["paths"].get(b) and is_video(STATE["paths"][b]) == vid and os.path.exists(STATE["paths"][b])]
     for b in others:
         if not same_song(base, b):
             continue
@@ -1300,6 +1831,8 @@ def settle_versions(base):
             continue
         g = grade(c, b, lib)
         worse = b if g_rank(gme) < g_rank(g) else base if g_rank(g) < g_rank(gme) else None
+        if worse and vid and acceptable(grade(cached(worse), worse, lib), True):
+            worse = None                                      # two good videos of a song: keep both (a guest may have picked it)
         if worse:
             try:
                 if (pk_get("/api/retire?file=" + urllib.parse.quote(worse)) or {}).get("ok"):
@@ -1307,6 +1840,7 @@ def settle_versions(base):
                     with LOCK:
                         STATE["files"].pop(worse, None)
                     GRADES["at"] = 0
+                    review_note("swapped")
             except Exception as e:
                 log("retire:", e)
         if worse == base:
@@ -1314,16 +1848,20 @@ def settle_versions(base):
 
 
 def push_until_ok(base, c):
-    """After a careful look, a karaoke version that still isn't acceptable: ask the player for another upload of the
-    song (up to 3), which gets graded and the better one kept. Saves how many tries so far."""
+    """After a careful look, a song that still isn't acceptable: ask the player for another upload of it (up to 3),
+    which gets graded and the better one kept. For a sing-along that's the next-best video (often the album-audio
+    upload, whose timing matches the lyrics exactly). Saves how many tries so far."""
     path = STATE["paths"].get(base)
-    if not path or is_video(path):
+    if not path:
         return
+    vid = is_video(path)
     g = grade(c, base, _lib())
-    if acceptable(g) or c.get("better_tries", 0) >= int(CFG.get("better_tries", 3)) or c.get("best_we_can"):
+    if not vid and c.get("fills_v") != FILL_V and g.get("on_time") in ("A", "B") and g.get("words") in ("A", "B"):
+        return                                                # its fill hasn't been measured yet: judged again after that
+    if acceptable(g, vid) or c.get("better_tries", 0) >= int(CFG.get("better_tries", 3)) or c.get("best_we_can"):
         return
     try:
-        r = pk_get("/api/better?kind=karaoke&file=" + urllib.parse.quote(base)) or {}
+        r = pk_get(f"/api/better?kind={'video' if vid else 'karaoke'}&file=" + urllib.parse.quote(base)) or {}
     except Exception as e:
         log("better:", e)
         return
@@ -1503,41 +2041,76 @@ def careful_words(path):
 
 
 CAREFUL_SKIP = set()
+REVIEW = {"night": "", "looked": 0, "better": 0, "same": 0, "swapped": 0, "still_off": [], "last": ""}
+
+
+def review_file():
+    return os.path.join(CFG["cache"], "review.json")
+
+
+def review_note(what, base=None, ok=True):
+    """Keeps the overnight review's tally (one per night; a night runs noon to noon) and saves it for the phone app."""
+    night = time.strftime("%Y-%m-%d", time.localtime(time.time() - 12 * 3600))
+    if not REVIEW.get("loaded"):
+        try:
+            with open(review_file(), encoding="utf-8") as f:
+                REVIEW.update(json.load(f))
+        except Exception:
+            pass
+        REVIEW["loaded"] = True
+    if what == "load":
+        return
+    if REVIEW.get("night") != night:
+        REVIEW.update(night=night, looked=0, better=0, same=0, swapped=0, still_off=[])
+    if what in ("better", "same"):
+        REVIEW["looked"] += 1
+    if what in REVIEW and isinstance(REVIEW[what], int):
+        REVIEW[what] += 1
+    if base:
+        t = title_of(base)[:60]
+        REVIEW["still_off"] = [x for x in REVIEW["still_off"] if x != t] + ([] if ok else [t])
+        REVIEW["still_off"] = REVIEW["still_off"][-25:]
+    REVIEW["last"] = time.strftime("%m-%d %H:%M")
+    try:
+        with open(review_file(), "w", encoding="utf-8") as f:
+            json.dump(REVIEW, f)
+    except Exception:
+        pass
 
 
 def careful_one():
-    """While nothing's playing: go back over a song that was done the quick way and do it carefully (the whole song,
-    twice the frames, every line checked). The old words stay in use until the careful ones are better or as good."""
+    """The overnight review. While nothing's playing and nobody's in line, every song gets looked at start to finish:
+    karaoke versions are read all the way through at twice the frames (every line checked against its own color wipe,
+    drift followed); sing-alongs get every way of placing the words tried and checked against the singing, part by
+    part. Songs that aren't good enough go first. The old words stay in use unless the new ones are as good or better.
+    A song that still isn't good enough gets another upload fetched (up to 3), graded, and the better one kept."""
     if not idle():
         return False
     with LOCK:
         bases = [b for b, st in STATE["files"].items() if st == "ready"]
         paths = dict(STATE["paths"])
+    lib, todo = _lib(), []
     for base in bases:
         path = paths.get(base)
         if base in CAREFUL_SKIP or not path or not os.path.exists(path):
             continue
         c = cached(base)
         vid = is_video(path)
-        if not c or c.get("depth") == "careful" or (not vid and c.get("source") not in ("timed", "screen")):
+        if not c or (c.get("depth") == "careful" and c.get("rv") == REVIEW_V) or (not vid and c.get("source") not in ("timed", "screen")):
             CAREFUL_SKIP.add(base)
             continue
-        if acceptable(grade(c, base, _lib()), vid):          # already good enough: leave it alone
-            CAREFUL_SKIP.add(base)
-            continue
+        todo.append((acceptable(grade(c, base, lib), vid), base, path, c, vid))
+    todo.sort(key=lambda x: x[0])                             # the ones that aren't good enough first
+    for _, base, path, c, vid in todo:
         if vid:                                               # sing alongs: after their karaoke version is careful
             tw = karaoke_twin(path)
             tc = cached(os.path.basename(tw)) if tw else None
-            if tc and tc.get("depth") != "careful" and os.path.basename(tw) not in CAREFUL_SKIP:
+            if tc and not (tc.get("depth") == "careful" and tc.get("rv") == REVIEW_V) and os.path.basename(tw) not in CAREFUL_SKIP:
                 continue
         CAREFUL_SKIP.add(base)
         t0 = time.time()
         try:
-            if vid:
-                new = video_from_karaoke(path, careful=True)
-                new = vocal_check(path, new) if new else words_for_file(path)
-            else:
-                new = words_for_file(path, deep=True)
+            new = words_for_file(path, deep=True)
         except Busy:
             CAREFUL_SKIP.discard(base)                        # try again later
             return False
@@ -1545,23 +2118,32 @@ def careful_one():
             log("careful:", base, e)
             return True
         new["depth"] = "careful"
-        better = new.get("status") == "ready" and new.get("lines") and (new.get("source") == "timed" or c.get("source") != "timed")
+        go = grade(c, base, lib)
+        if vid:                                               # judged by the singing check alone
+            better = new.get("status") == "ready" and new.get("lines") and (v_score(new) >= v_score(c) or not acceptable(go, True))
+        else:
+            better = new.get("status") == "ready" and new.get("lines") and (new.get("source") == "timed" or c.get("source") != "timed")
         if better:
-            for k in ("file", "took", "retry", "pc"):         # speed is about the first, quick time
+            for k in ("file", "took", "retry", "pc", "better_tries", "best_we_can"):   # speed is about the first, quick time
                 if k in c:
                     new[k] = c[k]
-            new["careful_took"] = round(time.time() - t0, 1)
             if new.get("lines") == c.get("lines") and c.get("fills_v") == FILL_V:
                 new["fills"], new["fills_v"] = c.get("fills"), FILL_V
         else:
-            new = dict(c, depth="careful", careful_took=round(time.time() - t0, 1))   # nothing better: keep what we had
+            new = dict(c, depth="careful")                    # nothing better: keep what we had
+        new["careful_took"] = round(time.time() - t0, 1)
+        new["rv"] = REVIEW_V
         with open(cache_path(base), "w", encoding="utf-8") as f:
             json.dump(new, f)
         FILL_SEEN.discard(base)
         GRADES["at"] = 0
-        log(f"{base}: careful pass {'improved it' if better else 'kept the quick result'} ({new['careful_took']:.0f} s)")
-        if not vid:
-            push_until_ok(base, new)
+        g = grade(new, base, lib)
+        good = acceptable(g, vid) or (not vid and g.get("on_time") in ("A", "B") and g.get("words") in ("A", "B"))   # fill comes next
+        changed = better and new.get("lines") != c.get("lines")
+        review_note("better" if changed else "same", base, ok=bool(good))
+        log(f"{base}: overnight review {'changed the words' if changed else 'kept the words'}: "
+            f"{go.get('on_time')} -> {g.get('on_time')} on time, {g.get('parts') or ''} parts checked ({new['careful_took']:.0f} s)")
+        push_until_ok(base, new)
         return True
     return False
 
@@ -1606,6 +2188,8 @@ def worker():
             res["took"] = round(time.time() - t0, 1)
             res["retry"] = RETRY
             res["pc"] = PC_ID             # seconds this PC needed (shown on /status)
+            if res.get("depth") == "careful":
+                res["rv"] = REVIEW_V
             with LOCK:
                 STATE["took"][base] = {"secs": res["took"], "source": res.get("source"), "at": time.strftime("%m-%d %H:%M")}
             with open(cache_path(base), "w", encoding="utf-8") as f:
@@ -1667,6 +2251,7 @@ class H(BaseHTTPRequestHandler):
                         "order": [b for b, st in STATE["files"].items() if st == "queued"],
                         "songs_dir": CFG.get("songs_dir"), "took": dict(STATE["took"]), "ocr": OCR_PICK,
                         "fills": dict(FILL_STATS), "lrclib": dict(LRC_STATS)}
+            body["review"] = dict(REVIEW)
             if q.get("grades"):
                 body["grades"] = grade_summary()
         elif u.path == "/redo":                                # "words were off": do this song again, first in line
@@ -1716,9 +2301,15 @@ def main():
     if len(sys.argv) > 2 and sys.argv[1] == "--song":
         print(json.dumps(words_for_file(sys.argv[2]), indent=1))
         return
+    if len(sys.argv) > 3 and sys.argv[1] == "--listen":       # its own program: prints [[time, word], ...] on the last line
+        with open(sys.argv[3], encoding="utf-8") as f:
+            lrc = json.load(f)
+        print(json.dumps(listen(sys.argv[2], [w for _, x in lrc for w in norm(x).split()])))
+        return
     if len(sys.argv) > 2 and sys.argv[1] == "--scan":
         print(json.dumps(scan(sys.argv[2], float(CFG["align_secs"])), indent=1))
         return
+    review_note("load")                                       # last night's tally, for the phone app
     threading.Thread(target=watcher, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()
     log(f"word finder on port {CFG['port']} (ffmpeg: {FFMPEG}, tesseract: {TESS})")

@@ -7,7 +7,7 @@ Start here in a new chat. Andrew wants direct recommendations based on numbers, 
 - **Karaoke PC** (wo-we P7, Windows 11, karaoke.local): `karaoke-pc/barkaoke.py` (player :5555, TV page `tv.html`) and `karaoke-pc/wordfinder.py` (words + report cards :5556). Updates when `karaoke-pc/pc-version.txt` changes (checks every 15 min), or right away in admin PowerShell:
   `Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/apply.ps1 | iex`
   The TV shows the installed version in its bottom-right corner.
-- **PC version: 57.** Andrew had 54 at last check; 55 to 57 not confirmed.
+- **PC version on main: 57** (58 is on the branch below). Andrew had 54 at last check; 55 to 57 not confirmed.
 
 ## Done Dec 10-11 (all pushed)
 - Sing along picks: official music video, then album version (YouTube "Topic"), then the artist's own uploads. Stranger, lyric and stock-footage uploads rejected; junk already downloaded moved to `songs\retired` every 10 min.
@@ -18,6 +18,34 @@ Start here in a new chat. Andrew wants direct recommendations based on numbers, 
 - Word finder: sing-alongs checked against the music video's own singing (one overall shift: moved if off, graded C "not checked" if unclear). Before, sing-alongs were graded on their karaoke twin, which is how "Zach Bryan - Plastic Cigarette" played way off while graded A.
 
 - v57: sing-alongs use the music video's own YouTube captions first (label captions as they are; auto captions to place the real lyrics), karaoke-version timing only when there are none. Not yet tested on a real video. Caption-timed songs have no measured color fill.
+
+## Dec 11 (later): branch `claude/easier-app-and-song-review`, PC version 58 -- NOT on main yet
+Andrew has to say go before it's merged (merging is what puts it on the ticker and the karaoke PC).
+
+**Word finder (`wordfinder.py`)**
+- One shift for a whole song was the weak spot. New `shift_map` / `apply_shift`: follows a steady drift (karaoke
+  re-recordings run a touch fast or slow) and jumps (a video adds a scene or cuts a part).
+- Karaoke versions, guest waiting: after the first lines agree, 3 short spot checks spread over the rest of the song
+  (`spot_checks`). Overnight: whole song, every line. `check.cover` / `check.parts` = how much of the song was checked.
+- Sing-alongs (`video_words`): every way of placing the words (captions, karaoke version, listening, lyrics site) is
+  checked against the video's own singing part by part, every 30 s (`vocal_parts`); parts that are off get moved
+  (`move_parts`). Guest waiting: first one that checks out. Overnight: all tried, best kept. Grade A only when the
+  parts say so; "off" = D.
+- `ends`: how long each line is sung (from the singing), so the TV's blue fill finishes with the singer.
+- Overnight review (`careful_one`, `REVIEW_V`): every song once, worst first; tally in `review.json`, shown in the
+  Music tab's report cards. Sing-alongs that still fail get another video fetched (up to 3), better one kept.
+- Listening (Vosk, `from_listening`): overnight only, own process, only when nothing else checked out.
+  **Never run with the real listener** (model can't be downloaded in the cloud sandbox); plumbing tested with a stand-in.
+
+**Player (`barkaoke.py`)**: guests' downloads have their own lane (never wait behind a background download).
+**TV (`tv.html`)**: fill length from `ends`, else the song's own pace.
+**Phone app (`index.html`)**: icon tabs; Home music tiles = Music tab's three + No music; the row editor is on Home
+under the Screen picture (same one as the Ticker tab), "Scrolling" folded into "Everything" with its on/off tiles
+inside; settings sections open from big rows; report cards show the overnight review.
+
+**Tested only on made-up songs** (scratch tests, not in the repo): drifting / cut karaoke videos, synthetic singing.
+Old code on the drifting test video: 2.4 s off by the end, graded A. New: 0.1 s. Real videos: not tested.
+First night after merging, the PC re-reviews the whole library (hours); check `:5556/status?grades=1`.
 
 ## Next (recommended to Andrew)
 1. **Line-by-line listening for sing-alongs.** Vosk is installed on the PC but unused. Isolate the singer (middle of the mix, voice range), recognize sung words with times, match to the lyrics, place every line where it's sung, grade on-time from that, run overnight on every sing-along, redo failures. Tonight's check only catches a constant offset.
