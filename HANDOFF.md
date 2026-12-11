@@ -132,6 +132,27 @@ This chat is linked to the PC: status pages via the built-in browser (`localhost
 - The artist's own channel counts as trusted when its name is in the search (not just the title).
 - `/voice?file=<video file>`: work out that song's voice timing next (for testing by hand).
 
+## Dec 11, 3:35 am: FIRST REAL VOICE TIMING SCORES (PC version 66)
+Run by hand on the karaoke PC (`/voice?file=`), two Parker McCollum official videos, scored against the label's own
+captions (a person's timing). The lyrics given to it were the caption text.
+
+| Song | Lines | Within 0.4 s of the captions | Within 1 s | Typical miss | Worst | Time on this PC |
+|---|---|---|---|---|---|---|
+| What Kinda Man (80 s skit first) | 46 | 43 (93%) | 45 | 0.13 s | 1.1 s | 528 s (first run, models downloading) |
+| Burn It Down | 42 | 35 (83%) | 41 | 0.30 s | 1.2 s | 374 s (286 separating, 82 listening, 1 fitting) |
+
+- Voice timing lands 0.12 to 0.27 s AFTER the caption on the typical line: captions come up just before the line
+  is sung, so voice timing is probably the closer of the two to the singing itself.
+- Burn It Down was placed with no hints at all (`how: free`).
+- `conf` (letters heard) by bucket, 88 lines: 0.7+: 32 lines, all within 0.6 s. 0.5-0.7: 39 of 40. 0.3-0.5: 12 of 14.
+  Under 0.3: 2 lines, both fine. So far low conf does not mean wrong; the two 1 s misses had conf 0.40 and 0.62.
+- Cost: 6 to 9 minutes a song, nearly all of it Demucs. 113 sing-alongs = roughly 12 to 17 hours. Too slow for one
+  night; fine over a few, and tomorrow's task should look at a faster separation setting.
+- Only two songs, one artist, clean country vocals. Eight more label-captioned videos are queued by hand tonight.
+
+v66: the singing check's whole-song move needs a solid match (>= 0.25; "Lean On" was moved 19 s on 0.17);
+`shift_map` gives up when it sees more than 3 jumps ("Spin You Around" reported 12).
+
 ## Next (recommended to Andrew)
 0. **Tomorrow (Dec 11), with Andrew, at higher effort: the full brief is `TASK-voice-timing.md`.** Andrew will switch Fable 5.2 from medium to extra effort
    for this one conversation, then back. Start by reminding him to switch it. The job: read the voice timing scores

@@ -31,7 +31,10 @@ before it's ever played, or not be offered as a sing along.
 
 Known going in (from Dec 11): the simple singing check matches real singers only weakly (about 0.3 to 0.4), the
 built-in listener (Vosk) hears too little to place lines, and `conf` could not be calibrated on made-up sound.
-Voice timing had not produced a real score yet when this was written.
+**Update 3:35 am: voice timing works on real songs.** Two Parker McCollum videos against the label's captions:
+93% and 83% of lines within 0.4 s, typical miss 0.13 and 0.30 s, worst 1.2 s, about 6 to 9 minutes a song. Low
+`conf` did not pick out the wrong lines in these two. Details and the table are in HANDOFF.md ("FIRST REAL VOICE
+TIMING SCORES"). More songs were queued overnight; read `status?voice=1` for the full set before deciding.
 
 ## Step 2: decide (this is the part worth the extra effort)
 a. **When does voice timing win?** Against label captions, automatic captions, the karaoke version's timing, the

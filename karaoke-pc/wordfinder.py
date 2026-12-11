@@ -480,6 +480,8 @@ def shift_map(pairs, d, bucket=20.0, tol=0.25):
         cur.append((t, sft))
     if cur:
         segs.append(cur)
+    if len(segs) > 3:
+        return None                                           # "jumps" all over the song are misreads, not a real change
     out, moving = [], False
     for sn, seg in enumerate(segs):
         if len(seg) < 2:
@@ -1294,7 +1296,7 @@ def vocal_check(path, res, rate=10, move=True):
         whole = "unclear"
     elif abs(shift) <= 0.6:
         whole = "ok"
-    elif r_best - r0 > 0.06 and move:                         # clearly better somewhere else: move the words there
+    elif r_best - r0 > 0.06 and r_best >= 0.25 and move:      # clearly better somewhere else, on a solid match: move the words there
         lines = [[round(t + shift, 2), x] for t, x in lines]
         whole = "moved"
         log(f"{base}: words were {shift:+.1f} s off from the singing in this video, moved (match {r0:.2f} -> {r_best:.2f})")
