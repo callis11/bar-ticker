@@ -2407,6 +2407,15 @@ def worker():
         log("OCR test failed:", e)
     while True:
         job = None
+        if VA_FIRST and idle():                               # a voice timing test asked for by hand: before anything else
+            try:                                              # (new songs arriving overnight would keep it waiting for hours)
+                if not voice_one():
+                    del VA_FIRST[:1]
+            except Exception as e:
+                VA["running"] = ""
+                log("voice timing:", e)
+                del VA_FIRST[:]
+            continue
         with LOCK:
             todo = [b for b, s in STATE["files"].items() if s == "queued"]
             if todo:

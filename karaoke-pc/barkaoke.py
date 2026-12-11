@@ -297,7 +297,7 @@ def add(who, yt, title, kind, channel="", dur=0):
 def find_alt(e):
     """Line up the other version of this song (music video <-> karaoke) in the background, so a switch is quick."""
     try:
-        res = [r for r in search(e["song"], e["alt_kind"]) if r["score"] >= 0 and r.get("trusted", True)]
+        res = [r for r in search(e["song"], e["alt_kind"]) if r["score"] >= 0 and r.get("trusted", True) and r["yt"] not in TRIES.get("_retired", [])]
         if res:
             e["alt"] = res[0]["yt"]
             # a sing along's karaoke version carries its timing and fill: get it right after the guest's video, not later
@@ -573,7 +573,7 @@ def better_version(base, kind):
     title = (LIB.get(yt) or {}).get("title") or re.sub(r"---[\w-]{6,}\.\w+$", "", base)
     name = song_name(title)
     key = norm(name)
-    tried = set(TRIES.get(key, [])) | {y for y, v in LIB.items() if v.get("kind") == kind and norm(song_name(v.get("title"))) == key}
+    tried = set(TRIES.get(key, [])) | set(TRIES.get("_retired", [])) | {y for y, v in LIB.items() if v.get("kind") == kind and norm(song_name(v.get("title"))) == key}
     if yt:
         tried.add(yt)
     res = [r for r in search(name, kind) if r["yt"] not in tried and not r.get("have") and r["score"] >= 0 and r.get("trusted", True)]
@@ -609,6 +609,14 @@ def retire(base):
         return False
     if (STATE.get("now") or {}).get("yt") == yt or any(e.get("yt") == yt for e in STATE.get("queue", [])):
         return False                                          # someone's about to sing it: leave it alone
+    TRIES.setdefault("_retired", [])
+    if yt not in TRIES["_retired"]:                           # never fetch this upload again by itself (it kept coming back:
+        TRIES["_retired"].append(yt)                          # retired, picked again as the "next best", graded, retired...)
+        try:
+            with open(TRIES_FILE, "w", encoding="utf-8") as f:
+                json.dump(TRIES, f)
+        except Exception:
+            pass
     dest = os.path.join(CFG["songs"], "retired")
     os.makedirs(dest, exist_ok=True)
     os.replace(x["file"], os.path.join(dest, os.path.basename(x["file"])))
@@ -640,7 +648,7 @@ def fill_twins():
                 name = song_name(v.get("title"))
                 if not name or have_song(name, "karaoke"):
                     continue
-                res = [r for r in search(name, "karaoke") if r.get("score", 0) >= 1 and not r.get("have")]
+                res = [r for r in search(name, "karaoke") if r.get("score", 0) >= 1 and not r.get("have") and r["yt"] not in TRIES.get("_retired", [])]
                 if res:
                     r = res[0]
                     DL.want(r["yt"], r["title"], "karaoke", r.get("channel", ""), r.get("dur", 0), low=True)
@@ -699,7 +707,7 @@ def prep(songs):
                     res = [r for r in search(f"{artist} {track}".strip(), kind) if not r["have"]
                            and all(w in norm(r["title"]) for w in want)     # the song itself, not just the same artist
                            and (r["score"] >= (6 if kind == "video" else 2) or (kind != "video" and r["score"] >= 0 and by_artist(r)))
-                           and r.get("trusted", True)]
+                           and r.get("trusted", True) and r["yt"] not in TRIES.get("_retired", [])]
                 except Exception:
                     res = []
                 if res:

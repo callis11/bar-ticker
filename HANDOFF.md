@@ -153,6 +153,13 @@ captions (a person's timing). The lyrics given to it were the caption text.
 v66: the singing check's whole-song move needs a solid match (>= 0.25; "Lean On" was moved 19 s on 0.17);
 `shift_map` gives up when it sees more than 3 jumps ("Spin You Around" reported 12).
 
+- **v67 (4:05 am):** a retired upload was being fetched again as the "next best" (21 replacement fetches in half an
+  hour, e.g. "Last Night" u-AR6JBjj3M retired at 1:51 and back by 3:57). `retire()` now remembers it in `tries.json`
+  under `_retired` and nothing fetches it automatically again. Voice timing tests asked for by hand now run before
+  the queue (the 4 am prep batch would have kept them waiting for hours). Eight more label-captioned videos queued.
+  Seen but not fixed: the karaoke-version picker takes odd uploads as replacements ("Ukulele Karaoke", "Stripped
+  Version", "with backing vocals"); it needs the same kind of rules the sing-along picker got.
+
 ## Next (recommended to Andrew)
 0. **Tomorrow (Dec 11), with Andrew, at higher effort: the full brief is `TASK-voice-timing.md`.** Andrew will switch Fable 5.2 from medium to extra effort
    for this one conversation, then back. Start by reminding him to switch it. The job: read the voice timing scores
