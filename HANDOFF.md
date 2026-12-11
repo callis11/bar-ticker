@@ -3,6 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
+- **Version 84 (~3:25 pm by Andrew's clock, item 22): the fast job no longer crawls at idle priority when nothing is on the TV, and the scorecard shows where its seconds go (`voice.fast.steps`). Check that first, then decide between keeping it loaded and the gaming-PC helper.**
 - **Main = karaoke PC version 83 (merged ~2:50 pm Dec 11 by Andrew's clock; the first chat's afternoon times in this file run about an hour ahead of it; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-21 below for today's changes; each item says how far it's been confirmed.
 - **NEW in 83: fast voice timing (item 21).** About 17 s a song on a 2-core cloud machine instead of ~320 s on the PC, 95% of lines within 0.4 s on 20 real test songs. It tests itself on the PC first and only then changes what plays. **SEEN ON THE PC Dec 11 3:05 pm (checked from the first chat): v83 installed 2:59 pm, no failures, 42-77 s a song (about 60; not the 17 s of the cloud machine, still 5x quicker than the slow way's 322 s). Passed its own test at 3:04 pm: 61% of lines within 0.4 s of the label's captions vs 53% for the slow way on the same 5 songs / 216 lines (bar is 60%, so it passed narrowly: 'Whiskey Glasses' scores 7% for BOTH ways with a steady 0.86 s gap, which looks like that video's captions being late, not the timing). Fast and slow agree with each other on 82-98% of lines. Nothing put to use yet at that moment (`used` all 0). Still to do: Andrew's ear; why 60 s not 17 s on the PC.** **Plan agreed with Andrew 3:08 pm: stay on the PC, RunPod stays parked. Step 1 (other chat): time each step of a fast job on the karaoke PC (start-up/model loading vs taking the music away vs listening) and close the gap; if loading is the cost, keep the models loaded between songs. Step 2, only if the listening itself is the slow part: Andrew has a gaming PC with an NVIDIA card on the same network; a small helper there takes the audio over the LAN and returns the timing, and the karaoke PC does the job itself whenever the gaming PC is off. Card model and memory not asked yet; nothing built.** First check: `http://localhost:5556/status?voice=1` -> `voice.fast` (`off`, `done`, `secs_a_song`, `same_songs`, `trusted`, `why`).
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
@@ -565,6 +566,44 @@ wordfinder.log lines "fast voice timing worked out in N s" and "fast voice timin
 songs where `sure` is low; (b) hold a NEW sing-along the ~20 s until its fast timing is in, so first plays are
 voice-timed from the first line (add "no fast timing yet" to `fixable()`); (c) keep `fastvoice.py` loaded between
 songs to save the 3-4 s start-up; (d) numbers in lyrics ("24", "1999") are skipped, spell them out.
+
+**22. WHY FAST VOICE TIMING TOOK A MINUTE ON THE PC, first move (PC version 84, Dec 11 ~3:25 pm by Andrew's clock;
+second chat). Step 1 of the plan in the line at the top. NOT yet seen on the PC.**
+The 17 s was measured on a 2-core cloud machine at normal priority. On the PC the job ran with three brakes on, all of
+them there to protect the TV's video and none of them needed when nothing is on the TV:
+- `LOW` = Windows' idle priority class (set twice: by the word finder and inside `fastvoice.py`);
+- the word finder is a Scheduled Task registered without `-Priority`, so it runs at task priority 7, and Windows
+  hands that down to everything it starts: below-normal CPU, LOW disk priority, LOW memory priority
+  (Microsoft's table: learn.microsoft.com/windows/win32/taskschd/taskschedulerschema-priority-settingstype-element);
+- 7 threads on a 4-core chip (`cpu_count() - 1`), which stalls whenever anything else needs a core.
+Which of these matters, and how much, is NOT known yet: nobody has looked at the per-step times on the PC.
+
+*Changed in 84:*
+- `fastvoice.py --priority=below` + `unthrottle()`: below-normal priority instead of idle, memory priority and disk
+  priority back to normal, Windows 11's power throttling for background work switched off for this one program. Each
+  result's `mode.set` says which of those Windows accepted (`cpu`, `mem`, `qos`, `io`). Written without a Windows
+  machine: the calls are standard (SetPriorityClass, SetProcessInformation, NtSetInformationProcess) but UNTESTED;
+  if one fails the job still runs and `mode.set` shows it.
+- `wordfinder.py` `fast_one`: nothing on the TV -> `--priority=below`, threads = half the logical cores (4 on this
+  PC; `"fast_threads"` in wordfinder.json to change). A song on the TV -> exactly as before (idle priority, 2
+  threads). `"fast_gentle": true` = always the old way.
+- The scorecard now says where the seconds go: `status?voice=1` -> `voice.fast.steps` = `{"gentle": {...}, "quick":
+  {...}}`, each `{n, total, start, sep, listen}` (typical song; start = program start + PyTorch + loading models,
+  sep = reading the sound + taking the music away, listen = listening + fitting). "gentle" covers every job run
+  before 84 (their step times were already saved in each song's `fa.secs`), "quick" the new way. The phone app's
+  Fast voice timing box shows both lines. `secs_a_song` follows the quick way once 3 songs have been through it.
+- Results are identical to 83's (same timings line for line on the test song); only how the program is run changed.
+
+*Read it like this:*
+- quick is clearly faster than gentle -> the brakes were the problem; see how far it got.
+- "getting started" is a big share (say 10 s or more) -> keep `fastvoice.py` loaded between songs (one long-lived
+  helper that takes songs one after another): that removes it almost entirely. Not built.
+- "taking the music away" + "listening" still dominate at 30 s or more -> that's this chip's real speed, and step 2
+  (the gaming PC with the NVIDIA card as a helper on the home network, karaoke PC as the fallback) is worth
+  building: expect roughly 5-10 s a song there. Needs the card's model and memory. Not built.
+- Not touched: the Scheduled Task's own priority (`New-ScheduledTaskSettingsSet -Priority 4` in apply.ps1 would lift
+  the word finder and everything it starts to normal disk and memory priority). Worth trying if `mode.set.io` comes
+  back false or "getting started" stays slow.
 
 **First check by ear (Dec 11, 12:47 pm):** Andrew sang Zach Bryan "Nine Ball" (voice-timed 7:45 am, every line
 kept): "almost perfect". Same hour, "Sweet Caroline" (still quick timing, not voice-timed) was two lines ahead at the

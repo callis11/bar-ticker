@@ -2877,7 +2877,10 @@ def fast_summary():
     tests = fast_tests({b: {"fast": fa["vs_caps"], "slow": va["vs_caps"]} for b, fa, va in rows if fa.get("vs_caps") and va.get("vs_caps")})
     both = [(x["fast"], x["slow"]) for x in tests.values()]
     took = [fa["took"] for _, fa, _ in rows if fa.get("took")]
-    s = {"done": len(rows), "left": left, "failed": errs, "secs_a_song": _median(took) if took else None,
+    steps = fast_steps([fa for _, fa, _ in rows])
+    if (steps.get("quick") or {}).get("n", 0) >= 3:           # the way it runs now, once a few songs have been through it
+        took = [steps["quick"]["total"]]
+    s = {"done": len(rows), "left": left, "failed": errs, "secs_a_song": _median(took) if took else None, "steps": steps,
          "sure": _median([fa.get("sure") or 0 for _, fa, _ in rows]) if rows else None,
          "used": {k: sum(1 for _, fa, _ in rows if fa.get("use") == k) for k in ("lines", "fill", "")},
          "vs_captions": pool([fa["vs_caps"] for _, fa, _ in rows if fa.get("vs_caps")]),
@@ -2888,6 +2891,31 @@ def fast_summary():
     s["trusted"], s["why"] = fast_verdict(s)
     FA_SUM.update(at=time.time(), sum=s)
     return dict(s, running=FA["running"], off=FA["off"])
+
+
+def fast_steps(fas):
+    """Where a fast job's seconds go on this PC, typical song: {"gentle": {...}, "quick": {...}} (gentle = Windows'
+    lowest priority, as every job ran before PC version 84 and still does while a song is on the TV; quick = the way
+    it runs when nothing's on the TV). start = getting going (the program starting, PyTorch, loading the models),
+    sep = reading the video's sound and taking the music away, listen = listening and fitting the words."""
+    groups = {"gentle": [], "quick": []}
+    for fa in fas:
+        secs, took = fa.get("secs") or {}, fa.get("took")
+        if not took or not secs.get("separate"):
+            continue
+        work = sum(v for v in secs.values() if isinstance(v, (int, float)))
+        sep, listen = secs.get("decode", 0) + secs["separate"], secs.get("listen", 0) + secs.get("align", 0)
+        key = "quick" if ((fa.get("mode") or {}).get("pri") == "below") else "gentle"
+        groups[key].append((took, max(0.0, took - work) + secs.get("torch", 0) + secs.get("load", 0), sep, listen,
+                            (fa.get("mode") or {}).get("set")))
+    out = {}
+    for key, g in groups.items():
+        if g:
+            out[key] = {"n": len(g), "total": round(_median([x[0] for x in g])), "start": round(_median([x[1] for x in g])),
+                        "sep": round(_median([x[2] for x in g])), "listen": round(_median([x[3] for x in g]))}
+            if key == "quick":
+                out[key]["set"] = g[-1][4]                    # did Windows take the settings ({"cpu","mem","qos","io"})
+    return out
 
 
 def fast_verdict(s):
@@ -3006,9 +3034,17 @@ def fast_one():
         pass
     models = os.path.join(os.path.dirname(os.path.abspath(CFG["cache"])), "models")
     first_time = not os.path.exists(os.path.join(models, "fast", "checkpoint_BDR"))
-    p = subprocess.Popen([sys.executable, script, path, lyr, out, models, "--ffmpeg=" + FFMPEG]
-                         + (["--threads=%d" % int(CFG.get("voice_busy_threads", 2))] if playing else []),
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **({"creationflags": LOW} if os.name == "nt" else {}))
+    # A song on the TV: two threads at Windows' lowest priority, so the video never stutters. Nothing on the TV: work
+    # properly (below-normal priority, one thread per real core; fastvoice.py also undoes the slow-lane disk and
+    # power-saving settings a background task hands down). "fast_gentle": true in wordfinder.json = always the gentle way.
+    gentle = playing or bool(CFG.get("fast_gentle"))
+    cores = os.cpu_count() or 4
+    threads = (int(CFG.get("voice_busy_threads", 2)) if playing else max(1, cores - 1) if gentle
+               else int(CFG.get("fast_threads") or max(2, cores // 2)))
+    p = subprocess.Popen([sys.executable, script, path, lyr, out, models, "--ffmpeg=" + FFMPEG, "--threads=%d" % threads]
+                         + ([] if gentle else ["--priority=below"]),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         **({"creationflags": LOW if gentle else 0x08004000} if os.name == "nt" else {}))   # no window + below normal
     limit = int(CFG.get("fast_limit", 240)) + (900 if first_time else 0)      # the first run also downloads the models (200 MB)
     stopped = False
     while p.poll() is None:
@@ -3054,7 +3090,7 @@ def fast_one():
         FA["streak"] = 0
         mine = [(ln.get("t"), x) for ln, (_, x) in zip(r["lines"], c["lines"])]
         fa.update(heard=r.get("heard"), sure=r.get("sure"), how=r.get("how"), lines=sum(1 for t, _ in mine if t is not None),
-                  secs=r.get("secs"), vs_now=compare_lines(mine, c["lines"]))
+                  secs=r.get("secs"), mode=r.get("mode"), vs_now=compare_lines(mine, c["lines"]))
         try:
             cap = captions(path)
         except Exception:
