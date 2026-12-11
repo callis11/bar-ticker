@@ -165,6 +165,10 @@
   .nowchips span { background:#ffffff0d; border:1px solid var(--line, #2a2f3a); border-radius:16px; padding:5px 11px; font-size:14px; }
   .nowchips span.hot { border-color:#ff4b4b; color:#ffb0b0; }
   .ptiles.scenes { grid-template-columns:repeat(2,1fr); }
+  #scenes button[data-sc="closing"] { grid-column:1 / -1; }
+  .scLbl { grid-column:1 / -1; font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:6px 0 -2px; }
+  .scLbl:not(:first-child) { margin-top:14px; }
+  .scLbl small { text-transform:none; letter-spacing:0; font-weight:500; opacity:.7; margin-left:6px; }
   .ptiles.scenes button { padding:14px 6px 12px; }
   .ptiles.scenes .ico { filter:none; opacity:1; font-size:34px; }
   .ptiles.scenes b { font-size:16px; }
@@ -399,14 +403,17 @@
 <div class="card panel" data-panel="home">
   <h2>✨ One tap</h2>
   <div class="ptiles scenes" id="scenes">
+    <div class="scLbl">📺 On the ticker <small>pick one</small></div>
     <button data-sc="gameday"><span class="ico">🏈</span><b>Game day</b><i>Your teams on top, every game below</i></button>
     <button data-sc="live"><span class="ico">🔴</span><b>Live games</b><i>Live games on top, the rest below</i></button>
     <button data-sc="chill"><span class="ico">🛋️</span><b>Chill</b><i>Full-screen scores, trivia, weather</i></button>
     <button data-sc="trivia"><span class="ico">🧠</span><b>Trivia night</b><i>Join screen up</i></button>
+    <button data-sc="closing"><span class="ico">🌙</span><b>Closing time</b><i>Music off, dim, scores</i></button>
+    <div class="scLbl">🎵 Music tonight <small>pick one</small></div>
     <button data-sc="karaoke"><span class="ico">🎤</span><b>Karaoke night</b><i>Words follow Spotify</i></button>
     <button data-sc="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>Guests pick the music</i></button>
     <button data-sc="pikaraoke"><span class="ico">📺</span><b>Karaoke PC night</b><i>Karaoke or sing along</i></button>
-    <button data-sc="closing"><span class="ico">🌙</span><b>Closing time</b><i>Music off, dim, scores</i></button>
+    <button data-sc="nomusic"><span class="ico">🔇</span><b>No music</b><i>TV sound only</i></button>
   </div>
 </div>
 
@@ -4843,8 +4850,11 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     if (KV && KV.spotify && (KV.spotify.requests || []).length) chips.push(`<span>🙋 ${KV.spotify.requests.length} song${KV.spotify.requests.length === 1 ? "" : "s"} in line</span>`);
     $("#nowChips").innerHTML = chips.join("");
     const act = activeScene();
-    const mus = musicScene();         // a music night and a screen setup can both be on: light both
-    document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.sc === act || (b.dataset.sc === mus && act !== "trivia" && act !== "closing")));
+    const TICK = new Set(["gameday", "live", "chill", "trivia", "closing"]);   // two groups, one lit in each
+    const tk = TICK.has(act) ? act : (() => { for (const [k, v] of Object.entries(SCENES))
+      if (Object.entries(v).every(([kk, vv]) => kk === "pin_last" || (S[kk] ?? (kk === "chill" ? false : kk.endsWith("_on") ? true : undefined)) === vv)) return k; return null; })();
+    const mus = musicScene() || "nomusic";
+    document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.sc === (TICK.has(b.dataset.sc) ? tk : mus)));
     paintRows();
     const lobby = GV && GV.state === "lobby";                    // trivia join screen is up: start it from right here
     $("#nowChips").insertAdjacentHTML("beforeend", lobby ? `<button class="btn" id="homeTriviaGo" style="width:100%;margin-top:8px;padding:14px;font-size:18px">▶️ Start the trivia game${GV.players ? ` (${GV.players} playing)` : ""}</button>` : "");
@@ -4889,6 +4899,10 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
       try { await post("/api/karaoke", {action: "mode", mode: sc}); } catch (x) {}
       if (KV) { KV.spotify = {...(KV.spotify || {}), mode: sc, music_on: true}; paint(); }
       toast(sc === "karaoke" ? "🎤 Karaoke on: play something on Spotify" : sc === "pikaraoke" ? "📺 Karaoke PC on: guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
+    } else if (sc === "nomusic") {                 // the music half off; the ticker stays as it is
+      try { await post("/api/karaoke", {action: "mode", mode: "off"}); } catch (x) {}
+      if (KV) { KV.spotify = {...(KV.spotify || {}), music_on: false}; KV.pikaraoke = {...(KV.pikaraoke || {}), on: false}; paint(); }
+      toast("🔇 Music off");
     } else if (sc === "closing") {                 // one tap at the end of the night
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"});
       try { await post("/api/karaoke", {action: "mode", mode: "off"}); } catch (x) {}
