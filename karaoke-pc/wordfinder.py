@@ -580,7 +580,7 @@ def best_lag(a, b, lags, step=1, start=0, stop=None):
     return best, top, mean
 
 
-def video_from_karaoke(path):
+def video_from_karaoke(path, careful=False):
     """Music video words = the karaoke version's lined-up words, moved to where the music video plays the same music.
     The two recordings are matched by their sound (beats and notes), in pieces along the song, so a longer intro or a
     slightly different speed is handled."""
@@ -606,7 +606,8 @@ def video_from_karaoke(path):
         return None
     glob_lag = lag10 * 5
     pts = []                                                  # (karaoke time, shift) along the song
-    for c in range(750, len(ea) - 750, 1500):                 # every 30 s, a 30 s piece
+    step = 500 if careful else 1500                           # careful: a piece every 10 s instead of every 30 s
+    for c in range(750, len(ea) - 750, step):                 # 30 s pieces
         lag, tp, mn = best_lag(ea, eb, range(glob_lag - 100, glob_lag + 101), start=c - 750, stop=c + 750)
         if tp > 4 * abs(mn) + 30:
             pts.append((c / 50.0, lag / 50.0))
@@ -644,6 +645,7 @@ def video_from_karaoke(path):
         return None
     log(f"{os.path.basename(path)}: words from the karaoke version, shifted {pts[0][1]:+.2f} s ({len(pts)} pieces), {time.time() - t0:.0f} s")
     res = {"v": VERSION, "status": "ready", "source": "timed", "via": "karaoke version", "title": k.get("title"),
+           "depth": "careful" if careful else "quick",
            "artist": k.get("artist"), "shift": pts[0][1], "agree": len(pts), "lines": lines}
     if k.get("check"):
         res["check"] = dict(k["check"])
@@ -1321,16 +1323,25 @@ def careful_one():
         paths = dict(STATE["paths"])
     for base in bases:
         path = paths.get(base)
-        if base in CAREFUL_SKIP or not path or not os.path.exists(path) or is_video(path):
+        if base in CAREFUL_SKIP or not path or not os.path.exists(path):
             continue
         c = cached(base)
-        if not c or c.get("depth") == "careful" or c.get("source") not in ("timed", "screen"):
+        vid = is_video(path)
+        if not c or c.get("depth") == "careful" or (not vid and c.get("source") not in ("timed", "screen")):
             CAREFUL_SKIP.add(base)
             continue
+        if vid:                                               # sing alongs: after their karaoke version is careful
+            tw = karaoke_twin(path)
+            tc = cached(os.path.basename(tw)) if tw else None
+            if tc and tc.get("depth") != "careful" and os.path.basename(tw) not in CAREFUL_SKIP:
+                continue
         CAREFUL_SKIP.add(base)
         t0 = time.time()
         try:
-            new = words_for_file(path, deep=True)
+            if vid:
+                new = video_from_karaoke(path, careful=True) or words_for_file(path)
+            else:
+                new = words_for_file(path, deep=True)
         except Busy:
             CAREFUL_SKIP.discard(base)                        # try again later
             return False

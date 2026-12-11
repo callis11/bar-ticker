@@ -201,7 +201,20 @@ function drawWords() {
   const t = v.currentTime + 0.15;
   let i = -1;
   for (let k = 0; k < W.lines.length; k++) { if (W.lines[k][0] <= t) i = k; else break; }
-  const cur = i >= 0 ? W.lines[i][1] : "", nxt = W.lines[i + 1] ? W.lines[i + 1][1] : "";
+  let cur = i >= 0 ? W.lines[i][1] : "", nxt = W.lines[i + 1] ? W.lines[i + 1][1] : "";
+  // on/off times: a line goes off 1.5 s after its wipe ends when a long break follows (guitar solo, outro), and the
+  // next line shows dim 4 s before it's sung; the long intro stays clear until the first line is close
+  const wipeEnd = k => { const f = W.fills && W.fills[k], s0 = W.lines[k][0];
+    if (f && f.length) return s0 + f[f.length - 1][0];
+    const g = W.lines[k + 1] ? W.lines[k + 1][0] - s0 : 4; return s0 + Math.max(0.8, Math.min(8, g * 0.85)); };
+  const nextAt = W.lines[i + 1] ? W.lines[i + 1][0] : Infinity;
+  let blank = false;
+  if (i < 0 && nextAt - t > 4) blank = true;                                   // intro
+  else if (i >= 0 && t > wipeEnd(i) + 1.5 && nextAt - (wipeEnd(i) + 1.5) > 5) { // break after this line
+    if (nextAt - t > 4) blank = true; else cur = "";
+  }
+  $("#words").classList.toggle("hidden", blank);
+  if (blank) return;
   if ($("#w1s").textContent !== cur) $("#w1s").textContent = cur;
   if ($("#w2").textContent !== nxt) $("#w2").textContent = nxt;
   // blue sweep: the line takes most of the time until the next one starts (singers rest a beat), at most 8 s
