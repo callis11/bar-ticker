@@ -709,6 +709,16 @@ $("#pkGames").onclick = async e => {
   pickPoll();
 };
 setView(view);
+// a newer guest page on the ticker: reload quietly when nobody's typing (phones keep old tabs open for days)
+let pageLen = 0;
+setInterval(async () => {
+  try {
+    const n = (await (await fetch("/play", {cache: "no-store"})).text()).length;
+    if (!pageLen) { pageLen = n; return; }
+    const busy = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) || document.querySelector("[data-armed='1']");
+    if (n !== pageLen && !busy) location.reload();
+  } catch (e) {}
+}, 60000);
 </script>
 </body>
 </html>
