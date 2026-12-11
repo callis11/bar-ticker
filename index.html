@@ -4886,6 +4886,8 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const wake = sc !== "closing" && (S.brightness || 0) <= 20 ? {brightness: 60} : {};
     if (!SCENES[sc] && wake.brightness) await save(wake);
     if (SCENES[sc]) {
+      // the karaoke PC keeps playing on the TV; the LEDs go back to sports (words off the ticker until Karaoke PC is tapped again)
+      if (musicScene() === "pikaraoke") await post("/api/karaoke", {action: "pk_where", where: "tv"}).catch(() => {});
       if (KV && KV.on) await post("/api/karaoke", {action: "stop"});
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"});
       // Chill always includes trivia and standings
@@ -4897,6 +4899,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     } else if (sc === "karaoke" || sc === "jukebox" || sc === "pikaraoke") {
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"}).catch(() => {});
       try { await post("/api/karaoke", {action: "mode", mode: sc}); } catch (x) {}
+      if (sc === "pikaraoke") await post("/api/karaoke", {action: "pk_where", where: "both"}).catch(() => {});   // words back on the LEDs
       if (KV) { KV.spotify = {...(KV.spotify || {}), mode: sc, music_on: true}; paint(); }
       toast(sc === "karaoke" ? "🎤 Karaoke on: play something on Spotify" : sc === "pikaraoke" ? "📺 Karaoke PC on: guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
     } else if (sc === "nomusic") {                 // the music half off; the ticker stays as it is
