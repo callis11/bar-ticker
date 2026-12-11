@@ -113,7 +113,7 @@ BIN = r"C:\ProgramData\karaoke\bin"
 YTDLP = os.path.join(BIN, "yt-dlp.exe") if os.path.exists(os.path.join(BIN, "yt-dlp.exe")) else (shutil.which("yt-dlp") or "")
 if os.path.isdir(BIN):
     os.environ["PATH"] = BIN + os.pathsep + os.environ.get("PATH", "")      # yt-dlp needs deno from here
-RETRY = 3                                    # bump to redo only the weak songs (read off the screen / not lined up)
+RETRY = 4                                    # bump to redo only the weak songs (read off the screen / not lined up)
 VERSION = 3                                  # bump to redo every cached song when the method changes
 
 
