@@ -6660,6 +6660,68 @@ class PiKaraoke:
 PIKARAOKE = PiKaraoke()
 
 
+# The songs bars sing most, by style. Each night the karaoke PC gets the next batch ready (karaoke version + sing along),
+# so they start instantly with their words already lined up and graded. Order inside a style = most sung first.
+KARAOKE_FAVES = {
+    "newcountry": [("Morgan Wallen", "Last Night"), ("Luke Combs", "Fast Car"), ("Zach Bryan", "Something in the Orange"),
+                   ("Chris Stapleton", "Tennessee Whiskey"), ("Morgan Wallen", "Whiskey Glasses"), ("Luke Combs", "Beautiful Crazy"),
+                   ("Jelly Roll", "Save Me"), ("Bailey Zimmerman", "Rock and A Hard Place"), ("Lainey Wilson", "Watermelon Moonshine"),
+                   ("Luke Combs", "When It Rains It Pours"), ("Morgan Wallen", "Wasted On You"), ("Zach Bryan", "I Remember Everything"),
+                   ("Cody Johnson", "'Til You Can't"), ("Shaboozey", "A Bar Song (Tipsy)"), ("Post Malone", "I Had Some Help"),
+                   ("Jason Aldean", "Try That In A Small Town"), ("Kane Brown", "Heaven"), ("Luke Bryan", "Country Girl (Shake It for Me)"),
+                   ("Riley Green", "There Was This Girl"), ("Megan Moroney", "Tennessee Orange")],
+    "country": [("Garth Brooks", "Friends in Low Places"), ("Shania Twain", "Man! I Feel Like a Woman!"), ("Carrie Underwood", "Before He Cheats"),
+                ("Brooks & Dunn", "Boot Scootin' Boogie"), ("Toby Keith", "Should've Been a Cowboy"), ("Billy Ray Cyrus", "Achy Breaky Heart"),
+                ("Tim McGraw", "Something Like That"), ("Kenny Chesney", "She Thinks My Tractor's Sexy"), ("Big & Rich", "Save a Horse (Ride a Cowboy)"),
+                ("Alan Jackson", "Chattahoochee"), ("Dixie Chicks", "Goodbye Earl"), ("Rascal Flatts", "Life is a Highway"),
+                ("Trace Adkins", "Honky Tonk Badonkadonk"), ("Brad Paisley", "Alcohol"), ("Montgomery Gentry", "Hell Yeah"),
+                ("Gretchen Wilson", "Redneck Woman"), ("Joe Diffie", "Pickup Man"), ("Keith Urban", "Somebody Like You")],
+    "oldcountry": [("John Denver", "Take Me Home, Country Roads"), ("Patsy Cline", "Crazy"), ("Dolly Parton", "Jolene"),
+                   ("Johnny Cash", "Ring of Fire"), ("Kenny Rogers", "The Gambler"), ("Dolly Parton", "9 to 5"),
+                   ("Willie Nelson", "On the Road Again"), ("Hank Williams Jr.", "A Country Boy Can Survive"), ("George Strait", "Amarillo by Morning"),
+                   ("Tammy Wynette", "Stand by Your Man"), ("Alabama", "Mountain Music"), ("David Allan Coe", "You Never Even Called Me by My Name"),
+                   ("Waylon Jennings", "Mammas Don't Let Your Babies Grow Up to Be Cowboys"), ("Charlie Daniels Band", "The Devil Went Down to Georgia"),
+                   ("Randy Travis", "Forever and Ever, Amen")],
+    "90s": [("Backstreet Boys", "I Want It That Way"), ("Spice Girls", "Wannabe"), ("Whitney Houston", "I Wanna Dance with Somebody"),
+            ("TLC", "No Scrubs"), ("Celine Dion", "My Heart Will Go On"), ("Hootie & the Blowfish", "Only Wanna Be with You"),
+            ("Sir Mix-a-Lot", "Baby Got Back"), ("Alanis Morissette", "You Oughta Know"), ("Third Eye Blind", "Semi-Charmed Life"),
+            ("Sugar Ray", "Every Morning"), ("Goo Goo Dolls", "Iris"), ("No Doubt", "Don't Speak"), ("Britney Spears", "...Baby One More Time"),
+            ("Natalie Imbruglia", "Torn"), ("Smash Mouth", "All Star"), ("Vanilla Ice", "Ice Ice Baby"), ("4 Non Blondes", "What's Up")],
+    "grunge": [("Nirvana", "Smells Like Teen Spirit"), ("Pearl Jam", "Alive"), ("Stone Temple Pilots", "Plush"), ("Bush", "Glycerine"),
+               ("Alice in Chains", "Man in the Box"), ("Soundgarden", "Black Hole Sun"), ("Live", "Lightning Crashes"),
+               ("Nirvana", "Come as You Are"), ("Pearl Jam", "Black"), ("Collective Soul", "Shine"), ("Candlebox", "Far Behind"),
+               ("Creed", "Higher"), ("Matchbox Twenty", "3AM"), ("Everclear", "Santa Monica"), ("Foo Fighters", "Everlong")],
+    "rap": [("Eminem", "Lose Yourself"), ("Notorious B.I.G.", "Juicy"), ("Coolio", "Gangsta's Paradise"), ("Nelly", "Hot in Herre"),
+            ("Outkast", "Hey Ya!"), ("Will Smith", "Gettin' Jiggy wit It"), ("Salt-N-Pepa", "Push It"), ("Beastie Boys", "(You Gotta) Fight for Your Right (To Party!)"),
+            ("Kanye West", "Gold Digger"), ("50 Cent", "In Da Club"), ("House of Pain", "Jump Around"), ("Eminem", "The Real Slim Shady"),
+            ("Missy Elliott", "Work It"), ("Run-D.M.C.", "It's Tricky"), ("Naughty by Nature", "Hip Hop Hooray")],
+    "classics": [("Journey", "Don't Stop Believin'"), ("Bon Jovi", "Livin' on a Prayer"), ("Queen", "Bohemian Rhapsody"),
+                 ("Neil Diamond", "Sweet Caroline"), ("Lynyrd Skynyrd", "Sweet Home Alabama"), ("Toto", "Africa"),
+                 ("Billy Joel", "Piano Man"), ("Whitney Houston", "I Will Always Love You"), ("Cyndi Lauper", "Girls Just Want to Have Fun"),
+                 ("Bryan Adams", "Summer of '69"), ("The Killers", "Mr. Brightside"), ("Gloria Gaynor", "I Will Survive"),
+                 ("Bonnie Tyler", "Total Eclipse of the Heart"), ("Tina Turner", "What's Love Got to Do with It"), ("Creedence Clearwater Revival", "Proud Mary"),
+                 ("Def Leppard", "Pour Some Sugar on Me"), ("Guns N' Roses", "Sweet Child O' Mine"), ("Bob Seger", "Old Time Rock and Roll"),
+                 ("The Proclaimers", "I'm Gonna Be (500 Miles)"), ("Pat Benatar", "Hit Me with Your Best Shot")],
+    "pop": [("Taylor Swift", "Shake It Off"), ("Adele", "Rolling in the Deep"), ("Lizzo", "Truth Hurts"), ("Miley Cyrus", "Party in the U.S.A."),
+            ("Katy Perry", "Firework"), ("Bruno Mars", "Uptown Funk"), ("Dua Lipa", "Levitating"), ("Lady Gaga", "Shallow"),
+            ("Sabrina Carpenter", "Espresso"), ("Chappell Roan", "Pink Pony Club"), ("Kelly Clarkson", "Since U Been Gone"),
+            ("Olivia Rodrigo", "drivers license"), ("Pink", "So What"), ("Lady Gaga", "Bad Romance"), ("Harry Styles", "As It Was")],
+}
+
+
+def faves_batch(n):
+    """The next n favorites, taking turns through the styles; remembers where it got to."""
+    order = [g for g in ("newcountry", "country", "classics", "90s", "oldcountry", "grunge", "rap", "pop") if g in KARAOKE_FAVES]
+    flat = []
+    for i in range(max(len(v) for v in KARAOKE_FAVES.values())):
+        flat += [KARAOKE_FAVES[g][i] for g in order if i < len(KARAOKE_FAVES[g])]
+    at = int(PIKARAOKE.cfg.get("faves_at", 0)) % len(flat)
+    batch = (flat + flat)[at:at + n]
+    PIKARAOKE.cfg["faves_at"] = (at + n) % len(flat)
+    PIKARAOKE.save()
+    return [{"artist": a, "track": t} for a, t in batch]
+
+
 def prep_popular():
     """Send the karaoke PC the songs people sing most (Basement Top 10, guests' requests and everything played in
     the last week) so it gets both versions ready.
@@ -6676,8 +6738,11 @@ def prep_popular():
         if k not in seen:
             seen.add(k)
             songs.append({"track": x["track"], "artist": x["artist"]})
-    PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:60]}).encode(), "application/json", timeout=5)
-    return len(songs[:60])
+    songs = songs[:40]
+    have = {(x["track"].lower(), x["artist"].lower()) for x in songs}
+    songs += [x for x in faves_batch(30) if (x["track"].lower(), x["artist"].lower()) not in have]   # the bar favorites, by style
+    PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:70]}).encode(), "application/json", timeout=5)
+    return len(songs[:70])
 
 
 def prep_loop():

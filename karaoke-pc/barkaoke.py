@@ -404,6 +404,7 @@ class Downloader:
                 self.active = None
 
     def fetch(self, j):
+        t_dl = time.time()
         folder = os.path.join(CFG["songs"], j["kind"])
         os.makedirs(folder, exist_ok=True)
         safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", j["title"])[:90].strip() or j["yt"]
@@ -432,7 +433,8 @@ class Downloader:
             raise RuntimeError("no mp4 came out")
         with LOCK:
             LIB[j["yt"]] = {"title": j["title"], "channel": j["channel"], "kind": j["kind"], "dur": j["dur"],
-                            "file": os.path.join(folder, hits[0]), "added": time.time()}
+                            "file": os.path.join(folder, hits[0]), "added": time.time(),
+                            "dl_secs": round(time.time() - t_dl, 1)}     # for the song's report card (speed)
             save_lib()
         log("got", j["title"])
 
@@ -451,6 +453,37 @@ DL = Downloader()
 # ---------------- getting popular songs ready ahead of time ----------------
 PREP = {"running": False, "at": None, "asked": 0, "queued": 0, "done": 0, "now": "", "missed": []}
 MIN_FREE_GB = 5.0                                             # background downloads stop when the disk gets this low
+
+
+TWIN_TRIED = set()
+
+
+def fill_twins():
+    """Sing-alongs whose karaoke version isn't on the PC: get it quietly in the background (a few each time, only
+    while nothing is playing), so the word finder can line the video up by its sound and copy its word-by-word fill."""
+    while True:
+        time.sleep(600)
+        try:
+            if STATE.get("now") or STATE.get("queue") or free_gb() < 5:
+                continue
+            got = 0
+            for yt, v in list(LIB.items()):
+                if got >= 3:
+                    break
+                if v.get("kind") != "video" or yt in TWIN_TRIED or not have(yt):
+                    continue
+                TWIN_TRIED.add(yt)
+                name = song_name(v.get("title"))
+                if not name or have_song(name, "karaoke"):
+                    continue
+                res = [r for r in search(name, "karaoke") if r.get("score", 0) >= 1 and not r.get("have")]
+                if res:
+                    r = res[0]
+                    DL.want(r["yt"], r["title"], "karaoke", r.get("channel", ""), r.get("dur", 0), low=True)
+                    log("twin: getting the karaoke version of", name)
+                    got += 1
+        except Exception as e:
+            log("fill_twins:", e)
 
 
 def free_gb():
@@ -854,6 +887,7 @@ def main():
     log(f"Bar Karaoke on port {CFG['port']} (songs: {CFG['songs']}, yt-dlp: {YTDLP})")
     threading.Thread(target=lambda: (time.sleep(2), open_tv()), daemon=True).start()
     threading.Thread(target=keep_tv, daemon=True).start()
+    threading.Thread(target=fill_twins, daemon=True).start()
     threading.Thread(target=lambda: [(scan_library(), time.sleep(600)) for _ in iter(int, 1)], daemon=True).start()
     srv.serve_forever()
 

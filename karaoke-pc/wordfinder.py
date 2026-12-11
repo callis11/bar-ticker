@@ -645,6 +645,8 @@ def video_from_karaoke(path):
     log(f"{os.path.basename(path)}: words from the karaoke version, shifted {pts[0][1]:+.2f} s ({len(pts)} pieces), {time.time() - t0:.0f} s")
     res = {"v": VERSION, "status": "ready", "source": "timed", "via": "karaoke version", "title": k.get("title"),
            "artist": k.get("artist"), "shift": pts[0][1], "agree": len(pts), "lines": lines}
+    if k.get("check"):
+        res["check"] = dict(k["check"])
     if k.get("fills_v") == FILL_V:                            # the blue fill follows the karaoke version's wipe
         res["fills"], res["fills_v"] = dict(k.get("fills") or {}), FILL_V
     return res
@@ -816,9 +818,19 @@ def words_for_file(path):
     if best:
         d, n, sc, r, lrc = best
         lines = [[round(t + d, 2), x] for t, x in lrc]
+        errs = []                                             # each line vs the moment its wipe starts on the video
+        for t, x in lines:
+            nx = norm(x)
+            if len(nx.split()) < 3:
+                continue
+            m = [s_ for s_ in shown if s_.get("s") is not None and similar(nx, s_["t"]) >= 0.7 and abs(s_["s"] - t) < 4]
+            if m:
+                errs.append(min(abs(s_["s"] - t) for s_ in m))
+        errs.sort()
+        check = {"text": round(sc, 2), "line_err": round(errs[len(errs) // 2], 2) if errs else None, "lines_checked": len(errs)}
         log(f"{base}: timed words from LRCLIB, video is {d:+.2f} s from them ({n} lines agree)")
         return {"v": VERSION, "status": "ready", "source": "timed", "title": r.get("trackName") or track,
-                "artist": r.get("artistName") or artist, "shift": d, "agree": n, "lines": lines}
+                "artist": r.get("artistName") or artist, "shift": d, "agree": n, "lines": lines, "check": check}
     # no timed words that fit: use what's on the screen, whole song -- unless the first part had hardly any words
     if pieces and len(merge(pieces)) < 4:
         log(f"{base}: hardly any words on the screen, giving up")
@@ -998,6 +1010,20 @@ def fill_one():
             json.dump(c, f)
         return True
     for base, path, c in vids:                                # karaoke versions are done: copy to the videos
+        if c.get("via") != "karaoke version":                 # its karaoke version arrived later: line it up by sound
+            tw = karaoke_twin(path)
+            tc = cached(os.path.basename(tw)) if tw else None
+            if tc and tc.get("source") == "timed" and base not in TWIN_REDONE:
+                TWIN_REDONE.add(base)                         # once per run, so a weak match doesn't loop
+                try:
+                    os.remove(cache_path(base))               # redo it (the new result replaces this one)
+                except Exception:
+                    pass
+                with LOCK:
+                    STATE["files"].pop(base, None)
+                    STATE["files"] = {**STATE["files"], base: "queued"}
+                log(f"{base}: its karaoke version is here now, lining it up again")
+                return True
         twin = karaoke_twin(path) if c.get("via") == "karaoke version" else None
         k = cached(os.path.basename(twin)) if twin else None
         if twin and (not k or k.get("fills_v") != FILL_V):
@@ -1009,9 +1035,89 @@ def fill_one():
         return True
     return False
 
+
+# ---------- 3d. each song's report card: speed, right words, on time ----------
+def _lib():
+    try:
+        d = CFG.get("songs_dir")
+        with open(os.path.join(d, "library.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def grade(c, base, lib=None):
+    """{"speed", "words", "on_time", "fill", "overall"} as letters, plus the numbers behind them."""
+    def L(v, cuts):                                           # cuts: (A if <=, B if <=, C if <=) else D
+        if v is None:
+            return None
+        return "A" if v <= cuts[0] else "B" if v <= cuts[1] else "C" if v <= cuts[2] else "D"
+    src, via, chk = c.get("source"), c.get("via"), c.get("check") or {}
+    lines = c.get("lines") or []
+    g = {}
+    if c.get("status") != "ready" or not lines:
+        g.update(words="F", on_time="F")
+    elif src == "timed" and chk.get("text") is not None:
+        t = chk["text"]
+        g["words"] = "A" if t >= 0.9 else "B" if t >= 0.75 else "C" if t >= 0.5 else "D"
+        if via == "karaoke version":
+            ag = c.get("agree", 0)
+            g["on_time"] = "A" if ag >= 5 else "B" if ag >= 3 else "C"
+        else:
+            g["on_time"] = L(chk.get("line_err"), (0.3, 0.6, 1.0)) or "B"
+    elif src == "timed":                                      # matched by sound / older result without the check
+        g["words"], g["on_time"] = "B", ("A" if c.get("agree", 0) >= 5 else "B")
+    elif src == "screen":
+        g["words"], g["on_time"] = "B", "B"                   # read off the video: reading mistakes possible
+    elif via:                                                 # YouTube captions
+        g["words"], g["on_time"] = "B", "B"
+    else:                                                     # the lyrics site's timing as it is: not checked
+        g["words"], g["on_time"] = "B", "C"
+    f = c.get("fills")
+    if c.get("fills_v") == FILL_V and lines:
+        share = len(f or {}) / len(lines)
+        g["fill"] = "A" if share >= 0.7 else "B" if share >= 0.4 else "C" if share > 0 else "D"
+        g["fill_share"] = round(share, 2)
+    yt = re.search(r"---([\w-]{6,})\.\w+$", base)
+    dl = ((lib or {}).get(yt.group(1)) or {}).get("dl_secs") if yt else None
+    took = c.get("took")
+    if took is not None:
+        total = (dl or 0) + took
+        g["speed"] = L(total, (30, 60, 120))
+        g["secs"] = {"download": dl, "words": took, "total": round(total, 1)}
+    rank = "ABCDF"
+    g["overall"] = max((g.get(k) for k in ("words", "on_time") if g.get(k)), key=rank.index, default=None)
+    return g
+
+
+GRADES = {"at": 0, "summary": {}}
+
+
+def grade_summary():
+    """How the whole library grades (counted again at most once a minute)."""
+    if time.time() - GRADES["at"] < 60:
+        return GRADES["summary"]
+    lib, counts, rows = _lib(), {}, []
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st == "ready"]
+    for b in bases:
+        c = cached(b)
+        if not c:
+            continue
+        g = grade(c, b, lib)
+        o = g.get("overall") or "?"
+        counts[o] = counts.get(o, 0) + 1
+        rows.append({"file": b, "title": title_of(b)[:70], **{k: g.get(k) for k in ("overall", "words", "on_time", "fill", "speed")}})
+    rows.sort(key=lambda r: ("ABCDF?".index(r["overall"] or "?"), "ABCD?".index(r["fill"] or "?")), reverse=True)
+    GRADES.update(at=time.time(), summary={"songs": len(rows), "overall": counts, "worst": rows[:12],
+                                           "fill_lines": round(FILL_STATS["filled"] / FILL_STATS["lines"], 2) if FILL_STATS["lines"] else None})
+    return GRADES["summary"]
+
 # ---------- background service ----------
 FILL_STATS = {"done": 0, "lines": 0, "filled": 0}
 FILL_SEEN = set()
+FLAGGED = set()
+TWIN_REDONE = set()                                                # songs someone said were off (redone first)
 STATE = {"files": {}, "paths": {}, "titles": {}, "busy": None, "took": {}}     # base -> status; base -> path; norm title -> base
 LOCK = threading.Lock()
 
@@ -1223,6 +1329,9 @@ def lookup(title):
             STATE["files"] = {base: st, **STATE["files"]}
     c = cached(base)
     if c is not None:
+        c = dict(c)
+        c["grade"] = grade(c, base, _lib())
+        c["file"] = base
         return c
     return {"status": st, "file": base}
 
@@ -1247,6 +1356,24 @@ class H(BaseHTTPRequestHandler):
                         "order": [b for b, st in STATE["files"].items() if st == "queued"],
                         "songs_dir": CFG.get("songs_dir"), "took": dict(STATE["took"]), "ocr": OCR_PICK,
                         "fills": dict(FILL_STATS), "lrclib": dict(LRC_STATS)}
+            if q.get("grades"):
+                body["grades"] = grade_summary()
+        elif u.path == "/redo":                                # "words were off": do this song again, first in line
+            base = q.get("file", [""])[0]
+            with LOCK:
+                ok = base in STATE["files"]
+                if ok:
+                    STATE["files"].pop(base)
+                    STATE["files"] = {base: "queued", **STATE["files"]}
+                    FLAGGED.add(base)
+            if ok:
+                try:
+                    os.remove(cache_path(base))
+                except Exception:
+                    pass
+                FILL_SEEN.discard(base)
+                GRADES["at"] = 0
+            body = {"ok": ok}
         else:
             self.send_response(404)
             self.end_headers()

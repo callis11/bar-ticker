@@ -123,6 +123,15 @@
   .pkb:active i { transform:scale(.9); }
   .pkb:disabled { opacity:.5; }
   .pkb b { font-size:12px; font-weight:600; color:var(--dim); white-space:nowrap; }
+  /* song report cards */
+  .grades { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .grades span { font-size:12px; padding:3px 8px; border-radius:999px; background:#ffffff10; }
+  .grades b { font-weight:800; margin-left:3px; }
+  .gA b { color:#2ecc71; } .gB b { color:#a3e635; } .gC b { color:#facc15; } .gD b, .gF b { color:#f87171; }
+  .cardRow { display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:8px; padding:6px 0; border-top:1px solid #ffffff10; }
+  .cardRow .crT { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+  .cardRow .grades { margin:0; flex-wrap:nowrap; }
+  .cardRow button { width:auto; padding:4px 10px; font-size:13px; }
   .ptiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
   .ptiles button { background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:14px; color:inherit; font:inherit;
                   padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center; gap:3px; }
@@ -725,6 +734,7 @@
       <div style="font-weight:700" id="pkTitle"></div>
       <div class="dim" id="pkWhoNow" style="font-size:13px"></div>
       <div class="dim" id="pkTime" style="font-size:13px;margin-top:2px"></div>
+      <div id="pkGrade" class="grades"></div>
       <div class="pkCtl">
         <button class="pkb" id="pkRestart" hidden><i>⏮</i><b>Again</b></button>
         <button class="pkb big" id="pkPause"><i>⏸</i><b>Pause</b></button>
@@ -732,8 +742,10 @@
         <button class="pkb swap" id="pkSwitch" hidden><i>🎤</i><b>Karaoke</b></button>
       </div>
       <div id="pkVer" hidden></div>
+      <button class="linkBtn" id="pkOff" style="text-align:center;padding-top:8px">👎 Words were off on this one</button>
       <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span>🔉</span><input type="range" id="pkVol" min="0" max="100" step="5" style="flex:1"><span>🔊</span><b id="pkVolN" style="min-width:3.2em;text-align:right"></b></div>
     </div>
+    <details class="help" id="pkCards"><summary>📊 Song report cards</summary><div id="pkCardsBody" class="hint">Loading…</div></details>
     <div class="switch" id="pkWordsRow" hidden style="margin:0 0 6px"><span>📝 Words on the ticker <small class="dim">(sing along on the LEDs; the video always goes to the TV)</small></span><input type="checkbox" id="pkWords"></div>
     <p class="hint" id="pkNote" style="margin:0 0 8px"></p>
     <div id="pkSync" hidden>
@@ -4160,12 +4172,47 @@ $("#panelCheckBtn").onclick = async () => {
     : `Timing now: words ${Math.abs(v).toFixed(1)} s ${v > 0 ? "sooner" : "later"}`;
   let pkKind = "video";                                // Sing along unless you pick Karaoke
   try { pkKind = localStorage.getItem("pk_kind2") || "video"; } catch (e) {}
+  const WF = () => ((kv.pikaraoke || {}).url || "http://karaoke.local:5555").replace(/:\d+.*$/, ":5556");
+  const chip = (name, g) => g ? `<span class="g${g}">${name}<b>${g}</b></span>` : "";
+  let gradeFor = null, gradeAt = 0, gradeFile = null;
+  async function loadGrade(title) {
+    gradeFor = title; gradeAt = Date.now();
+    try {
+      const r = await (await fetch(`${WF()}/words?title=` + encodeURIComponent(title))).json();
+      const g = r.grade || {};
+      gradeFile = r.file || null;
+      const secs = g.secs ? ` <small class="dim">(${g.secs.download != null ? Math.round(g.secs.download) + " s download + " : ""}${Math.round(g.secs.words)} s words)</small>` : "";
+      $("#pkGrade").innerHTML = r.status === "ready"
+        ? chip("Speed", g.speed) + chip("Words", g.words) + chip("On time", g.on_time) + chip("Fill", g.fill) + secs
+        : `<span>Words: ${esc(r.status || "…")}</span>`;
+    } catch (e) { $("#pkGrade").innerHTML = ""; }
+  }
+  $("#pkOff").onclick = async () => {
+    if (!gradeFile) return toast("Can't find this song on the karaoke PC");
+    try { await fetch(`${WF()}/redo?file=` + encodeURIComponent(gradeFile)); toast("Thanks: the karaoke PC will redo this song's words next"); gradeFor = null; }
+    catch (e) { toast("Couldn't reach the karaoke PC"); }
+  };
+  $("#pkCards").addEventListener("toggle", async () => {
+    if (!$("#pkCards").open) return;
+    try {
+      const j = await (await fetch(`${WF()}/status?grades=1`)).json(), g = j.grades || {};
+      const counts = "ABCDF".split("").map(k => g.overall && g.overall[k] ? chip(k === "A" ? "Great" : k === "B" ? "Good" : k === "C" ? "OK" : "Poor", k) + `<small class="dim">${g.overall[k]}</small>` : "").join(" ");
+      $("#pkCardsBody").innerHTML = `<p>${g.songs || 0} songs graded. Measured word-by-word fill on ${Math.round(100 * (g.fill_lines || 0))}% of lines so far.</p><div class="grades">${counts}</div>
+        <p style="margin:10px 0 4px"><b>Weakest songs</b></p>` + (g.worst || []).map(r =>
+        `<div class="cardRow"><span class="crT">${esc(r.title)}</span><span class="grades">${chip("", r.overall)}${chip("Fill", r.fill)}</span><button class="btn ghost" data-redo="${esc(r.file)}">Redo</button></div>`).join("");
+    } catch (e) { $("#pkCardsBody").textContent = "Couldn't reach the karaoke PC."; }
+  });
+  $("#pkCardsBody").onclick = async e => {
+    const b = e.target.closest("button[data-redo]"); if (!b) return;
+    try { await fetch(`${WF()}/redo?file=` + encodeURIComponent(b.dataset.redo)); b.textContent = "Queued"; b.disabled = true; } catch (x) {}
+  };
   const pkPaint = () => {
     const pk = kv.pikaraoke || {};
     $("#pkStat").textContent = !pk.up ? `⚠️ Can't reach the karaoke PC at ${pk.url || "?"}. Is it on and the player running?` : (pk.app === "barkaoke" ? "✅ Connected to the karaoke PC" : "✅ Connected to PiKaraoke");
     const n = pk.now;
     $("#pkNow").hidden = !n;
     if (n) {
+      if (n.title !== gradeFor || Date.now() - gradeAt > 30000) loadGrade(n.title);
       $("#pkTitle").textContent = n.title; $("#pkWhoNow").textContent = (n.kind === "video" ? "🎶 Sing along" : "🎤 Karaoke") + (n.user ? " · " + n.user : "");
       $("#pkTime").textContent = `${n.paused ? "⏸ Paused" : "▶️ Playing"} · ${mmssP(n.pos)} / ${mmssP(n.secs)}`;
       $("#pkPause").innerHTML = n.paused ? "<i>▶️</i><b>Play</b>" : "<i>⏸</i><b>Pause</b>";
