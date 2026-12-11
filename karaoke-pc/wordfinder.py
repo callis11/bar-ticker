@@ -1192,7 +1192,8 @@ def vocal_parts(v, lines, rate=10, part=30.0, reach=10.0):
         clear = sc[best] >= 0.2 and sc[best] - (max(away) if away else 0.0) >= 0.04
         if abs(best) <= 4 and sc[best] - r0 < 0.05:           # no better than where they are: call it on time
             best = 0
-        out.append({"at": round((a + b) / 2 / rate), "off": round(best / rate, 1), "r": round(sc[best], 2), "clear": bool(clear)})
+        out.append({"at": round((a + b) / 2 / rate), "off": round(best / rate, 1), "r": round(sc[best], 2), "clear": bool(clear),
+                    "gain": round(sc[best] - r0, 2)})
     return out
 
 
@@ -1262,7 +1263,7 @@ def voice_of(path, rate=10):
     return VOICE[path]
 
 
-def vocal_check(path, res, rate=10):
+def vocal_check(path, res, rate=10, move=True):
     """Do the words sit where the singing is, in THIS video? First the whole song: the words slide up to 20 s each way
     against the singing; clearly somewhere else = they're moved there. Then part by part (every 30 seconds): a part
     that's off while its neighbors agree gets moved on its own. The result is only "ok" when the parts say so:
@@ -1293,7 +1294,7 @@ def vocal_check(path, res, rate=10):
         whole = "unclear"
     elif abs(shift) <= 0.6:
         whole = "ok"
-    elif r_best - r0 > 0.06:                                  # clearly better somewhere else: move the words there
+    elif r_best - r0 > 0.06 and move:                         # clearly better somewhere else: move the words there
         lines = [[round(t + shift, 2), x] for t, x in lines]
         whole = "moved"
         log(f"{base}: words were {shift:+.1f} s off from the singing in this video, moved (match {r0:.2f} -> {r_best:.2f})")
@@ -1302,11 +1303,14 @@ def vocal_check(path, res, rate=10):
     parts = vocal_parts(v, lines, rate)
     clear = [p for p in parts if p["clear"]]
     off = [p for p in clear if abs(p["off"]) > 0.4]
-    if off and len(clear) >= 3:
+    # On real songs this check hears the singer far less clearly than on test sound (matches around 0.3-0.4), so a
+    # part is only moved when the evidence is strong: a solid match there, and clearly better than where the words are.
+    strong = lambda p: p["r"] >= 0.3 and p.get("gain", 0) >= 0.1
+    if move and off and len(clear) >= 3:
         pts = []
         for k, p in enumerate(clear):
             near = [q for q in (clear[k - 1] if k else None, clear[k + 1] if k + 1 < len(clear) else None) if q]
-            agree = abs(p["off"]) <= 0.4 or any(abs(q["off"] - p["off"]) <= 0.5 for q in near)
+            agree = abs(p["off"]) <= 0.4 or (strong(p) and any(abs(q["off"] - p["off"]) <= 0.5 for q in near))
             pts.append((float(p["at"]), p["off"] if agree else 0.0))   # a lone part that disagrees isn't believed
         if any(abs(x) > 0.4 for _, x in pts):
             trial = move_parts(v, lines, pts, rate)
@@ -1328,6 +1332,12 @@ def vocal_check(path, res, rate=10):
         chk["thin"] = True
     else:
         chk["result"] = "off" if off else "unclear"
+    if not move:                                              # a person timed these (the label's captions): they stand as they are.
+        chk["by"] = "label captions"                          # The check is only a second opinion: agreeing makes it an A.
+        agree = len(clear) >= 3 and ok >= 0.7 * len(clear)
+        chk["result"] = "ok"
+        if not agree:
+            chk["thin"] = True
     res["lines"] = lines
     res["vcheck"] = chk
     if chk["result"] in ("ok", "moved", "fixed"):
@@ -1401,7 +1411,7 @@ def video_words(path, deep=False):
             r = None
         if not r or not r.get("lines"):
             continue
-        r = vocal_check(path, r)
+        r = vocal_check(path, r, move=r.get("via") != "captions")   # the label's own captions are never moved
         r.update({k: v for k, v in name.items() if not r.get(k)})
         tried.append(r)
         res_ = (r.get("vcheck") or {}).get("result")
@@ -1757,8 +1767,8 @@ def grade(c, base, lib=None):
                 g["on_time"] = "B"                            # on time where we looked, but most of the song wasn't looked at
     elif src == "timed":                                      # matched by sound / older result without the check
         g["words"], g["on_time"] = "B", ("A" if c.get("agree", 0) >= 5 else "B")
-    elif src == "screen":
-        g["words"], g["on_time"] = "B", "B"                   # read off the video: reading mistakes possible
+    elif src == "screen":                                     # read off the video: reading mistakes likely, nothing to check against
+        g["words"], g["on_time"] = ("C", "B") if len(lines) >= 12 else ("D", "C")   # a handful of lines isn't a song
     elif via:                                                 # YouTube captions
         g["words"], g["on_time"] = "B", "B"
     else:                                                     # the lyrics site's timing as it is: not checked
@@ -1897,7 +1907,11 @@ def settle_versions(base):
         if not c:
             continue
         g = grade(c, b, lib)
-        worse = b if g_rank(gme) < g_rank(g) else base if g_rank(g) < g_rank(gme) else None
+        rk = lambda x: "ABCDF".index(x.get("overall")) if x.get("overall") in list("ABCDF") else 5
+        worse = b if rk(gme) < rk(g) else base if rk(g) < rk(gme) else None   # a whole grade apart, not just the fill
+        keep_g = g if worse == base else gme
+        if worse and not (keep_g.get("words") in ("A", "B") and keep_g.get("on_time") in ("A", "B")):
+            worse = None                                      # the one we'd keep isn't good itself: keep both for now
         if worse and vid and acceptable(grade(cached(worse), worse, lib), True):
             worse = None                                      # two good videos of a song: keep both (a guest may have picked it)
         if worse:
@@ -2225,6 +2239,7 @@ def careful_one():
 VA_V = 1
 VA_SKIP = set()
 VA = {"off": "", "running": "", "done": 0, "failed": 0}
+VA_FIRST = []                                 # songs asked for by hand (/voice?file=...): these go before everything else
 
 
 def voice_dir():
@@ -2276,7 +2291,10 @@ def voice_one():
         todo.append((not has_caps, base, path, c))            # videos with captions first: they can be scored against a person's timing
     if not todo:
         return False
-    _, base, path, c = sorted(todo, key=lambda x: x[0])[0]
+    first = [x for x in todo if x[1] in VA_FIRST]
+    _, base, path, c = first[0] if first else sorted(todo, key=lambda x: x[0])[0]
+    if base in VA_FIRST:
+        VA_FIRST.remove(base)
     VA_SKIP.add(base)
     VA["running"] = base
     t0 = time.time()
@@ -2394,6 +2412,14 @@ def worker():
                 STATE["files"][todo[0]] = "working" if job else "missing"
                 STATE["busy"], STATE["busy_at"] = todo[0], time.time()
         if not job:
+            if VA_FIRST:                                      # asked for by hand: before the fill and the review
+                try:
+                    voice_one()
+                except Exception as e:
+                    VA["running"] = ""
+                    log("voice timing:", e)
+                    del VA_FIRST[:]
+                continue
             try:
                 if fill_one():
                     continue
@@ -2493,6 +2519,19 @@ class H(BaseHTTPRequestHandler):
                 body["grades"] = grade_summary()
             if q.get("grades") or q.get("voice"):
                 body["voice"] = voice_summary()
+        elif u.path == "/voice":                               # work out this song's voice timing next (a test by hand)
+            base = q.get("file", [""])[0]
+            c = cached(base)
+            ok = bool(c) and base in STATE["files"] and is_video_name(base)
+            if ok:
+                if c.get("va"):
+                    c.pop("va")
+                    with open(cache_path(base), "w", encoding="utf-8") as f:
+                        json.dump(c, f)
+                VA_SKIP.discard(base)
+                VA["off"] = ""
+                VA_FIRST.append(base)
+            body = {"ok": ok, "va": (c or {}).get("va") if not ok else None}
         elif u.path == "/redo":                                # "words were off": do this song again, first in line
             base = q.get("file", [""])[0]
             with LOCK:

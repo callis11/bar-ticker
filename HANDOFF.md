@@ -106,6 +106,32 @@ and `C:\ProgramData\karaoke` is readable (logs, cache). No shell on the PC from 
   kids, remix/sped-up. Only VEVO / own-channel uploads are fetched ahead of time or auto-picked as the other
   version. New downloads are marked `auto` (fetched ahead) or not (a guest's pick); guests' picks are never retired.
 
+## Dec 11, 2 am: first real results on the karaoke PC, and the overnight watch (PC version 65)
+Andrew asked Claude to watch tonight's run, change what's needed, say what was done and keep this file current.
+This chat is linked to the PC: status pages via the built-in browser (`localhost:5555/api/info`,
+`localhost:5556/status?grades=1`, `/redo?file=`, `/voice?file=`), log via staging `C:\ProgramData\karaoke\wordfinder.log`.
+
+**Seen on real songs (v64):**
+- Real YouTube search, "parker mccollum burn it down": official video first, artist's official audio second, live
+  and acoustic versions at the bottom. Order works.
+- Drift is real: "Last Night" karaoke version changes 1.84 s along the song, "Lean On" 2.16 s, "I'm Gonna Love You"
+  0.9 s. The old single shift would have been that far off by the end.
+- Replacement uploads now get fetched (the `better:` fix) and the review finishes whole songs (the past-the-end fix).
+- The singing check hears real singers much less clearly than test sound (matches about 0.3-0.4, not 0.6-0.8).
+  It moved parts of Burn It Down's label captions, which it has no business doing.
+- "What Kinda Man" (80 s skit): captions 6 of 7 parts agree; karaoke-version transfer and lyrics-site timing both
+  fail on it. Listening (Vosk) runs but hears too little (26 and 58 words).
+- Library went 317 -> 303: junk videos retired, and `settle` (working for the first time) retired karaoke versions,
+  some of them wrongly (see fixes). Retired files are in `karaoke-songs\retired`, nothing is deleted.
+
+**Fixed in v65:**
+- Label captions are never moved by the singing check (second opinion only; grade B, A when the check agrees).
+- Moving a part of a song now needs strong evidence (match >= 0.3 and 0.1 better than where the words are).
+- Grading: words read off the screen are C/B (D/C under 12 lines), not B/B. `settle` only retires a version that is
+  a whole grade worse than one that is itself good; a missing fill no longer decides it.
+- The artist's own channel counts as trusted when its name is in the search (not just the title).
+- `/voice?file=<video file>`: work out that song's voice timing next (for testing by hand).
+
 ## Next (recommended to Andrew)
 1. **Line-by-line listening for sing-alongs.** Vosk is installed on the PC but unused. Isolate the singer (middle of the mix, voice range), recognize sung words with times, match to the lyrics, place every line where it's sung, grade on-time from that, run overnight on every sing-along, redo failures. Tonight's check only catches a constant offset.
 2. Confirm on real hardware: v56 installed; Plastic Cigarette redone ("words are off" on its Music tab report card); TV crawl, countdown and version label look right.
