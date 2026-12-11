@@ -86,7 +86,7 @@
   .pager button:disabled { opacity:.3; }
   .idea button.wait { background:#262c38; color:var(--dim); }
   .song img { width:44px; height:44px; border-radius:6px; flex:none; background:#222; }
-  .song b { display:block; font-size:16px; } .song small { color:var(--dim); font-size:14px; }
+  .song b { display:block; font-size:16px; } .song small { display:block; color:var(--dim); font-size:14px; } .song small.ver { color:var(--ok); font-weight:600; }
   .pg { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px; margin-bottom:10px; }
   .pg .meta { display:flex; justify-content:space-between; font-size:13px; color:var(--dim); margin-bottom:8px; }
   .pg .tm { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
@@ -442,6 +442,17 @@ $("#sgSave").onclick = () => { const n = $("#sgNm").value.trim(); if (!n) return
   name = n; try { localStorage.setItem("trivia_name", n); } catch (e) {} singPaint(); };
 $("#sgNm").onkeydown = e => { if (e.key === "Enter") $("#sgSave").onclick(); };
 $("#sgChg").onclick = e => { e.preventDefault(); name = ""; $("#sgNm").value = ""; singPaint(); };
+// which version this is, so guests can pick the right one before it downloads
+function verTag(s, i, all) {
+  const t = (s.title || s.track || "").toLowerCase(), ch = (s.channel || "").toLowerCase();
+  const kind = s.kind === "karaoke" ? "🎤 Karaoke version"
+    : /official.*video/.test(t) || ch.endsWith("vevo") ? "⭐ Official music video"
+    : ch.endsWith(" - topic") ? "💿 Album version (song + cover art)"
+    : /\blive\b/.test(t) ? "🎸 Live" : /lyric/.test(t) ? "📝 Lyric video" : "📹 Video";
+  const best = !s.ready && i === all.findIndex(x => !x.ready) && all.length > 1 ? " · 👍 Best match" : "";
+  const who = s.channel ? " · by " + esc(s.channel.replace(/ - topic$/i, "")) : "";
+  return kind + who + best;
+}
 // tap once: the button asks "Tap again"; tap again within 4 s to go (no pop-up)
 function tapTwice(btn, label) {
   if (btn.dataset.armed === "1") { btn.dataset.armed = ""; clearTimeout(btn._arm); return true; }
@@ -458,7 +469,7 @@ async function singFind() {
   const r = await (await fetch("/api/songs?kind=" + sgKind + "&q=" + encodeURIComponent(q))).json();
   if (r.error) { $("#sgRes").innerHTML = ""; $("#sgMsg").textContent = r.error; return; }
   $("#sgRes").innerHTML = r.results.map((s, i) => `<button class="song" data-i="${i}">${s.art ? `<img src="${esc(s.art)}" alt="">` : "<img alt=''>"}
-      <span><b>${esc(s.track)}</b><small>${r.pk ? (s.ready ? "✅ Ready to sing" : "⏬ New: about a minute to get it ready") + (s.dur ? " · " + esc(s.dur) : "") + (s.kind === "video" ? " · 🎶" : "")
+      <span><b>${esc(s.track)}</b>${r.pk ? `<small class="ver">${verTag(s, i, r.results)}</small>` : ""}<small>${r.pk ? (s.ready ? "✅ Ready to sing" : "⏬ New: about a minute to get it ready") + (s.dur ? " · " + esc(s.dur) : "")
         : `${esc(s.artist)} · ${fmt(s.secs)}`}</small></span></button>`).join("") || '<p class="dim">No songs found.</p>';
   $("#sgRes").onclick = async e => {
     const b = e.target.closest(".song"); if (!b) return;
