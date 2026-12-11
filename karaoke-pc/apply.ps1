@@ -12,9 +12,19 @@ function Get-File($url, $out) {   # a file that's in use is skipped (logged), ne
 Write-Host "apply: basics"
 powercfg /change standby-timeout-ac 0
 powercfg /change monitor-timeout-ac 0
+# Version 91: these three hold on ANY network setting (Private or Public), for devices on the home network only
+# (-RemoteAddress LocalSubnet). They used to be Private/Domain only: on Dec 11 Windows had this PC's network set to
+# Public and silently dropped everything asking the word finder (the app's report cards hung, the helper on the
+# gaming PC couldn't call in). The new rule is made first and the old one removed after, so a failure leaves the
+# old rule in place.
+try { Get-NetConnectionProfile | ForEach-Object { Write-Host "  network '$($_.Name)' is set to $($_.NetworkCategory)" } } catch { }
 foreach ($r in @(@{n="PiKaraoke"; p=5555}, @{n="Karaoke word finder"; p=5556}, @{n="Karaoke Spotify words"; p=5557})) {
-  if (-not (Get-NetFirewallRule -DisplayName $r.n -ErrorAction SilentlyContinue)) {
-    New-NetFirewallRule -DisplayName $r.n -Direction Inbound -Protocol TCP -LocalPort $r.p -Action Allow -Profile Private,Domain | Out-Null } }
+  try {
+    $old = @(Get-NetFirewallRule -DisplayName $r.n -ErrorAction SilentlyContinue)
+    New-NetFirewallRule -DisplayName $r.n -Direction Inbound -Protocol TCP -LocalPort $r.p -Action Allow -Profile Any -RemoteAddress LocalSubnet -ErrorAction Stop | Out-Null
+    foreach ($o in $old) { Remove-NetFirewallRule -Name $o.Name -ErrorAction SilentlyContinue }
+    Write-Host "  firewall: '$($r.n)' (port $($r.p)) allowed on any network setting, home network only"
+  } catch { Write-Host "  firewall: '$($r.n)' left as it was: $($_.Exception.Message)" } }
 
 Write-Host "apply: Python"
 $py = "C:\Program Files\Python312\python.exe"

@@ -9,7 +9,7 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 Write-Host "1/8 Network profile Private + the karaoke player allowed through the firewall"
 Get-NetConnectionProfile | ForEach-Object { Set-NetConnectionProfile -InterfaceIndex $_.InterfaceIndex -NetworkCategory Private }
 if (-not (Get-NetFirewallRule -DisplayName "PiKaraoke" -ErrorAction SilentlyContinue)) {
-  New-NetFirewallRule -DisplayName "PiKaraoke" -Direction Inbound -Protocol TCP -LocalPort 5555 -Action Allow -Profile Private,Domain | Out-Null }
+  New-NetFirewallRule -DisplayName "PiKaraoke" -Direction Inbound -Protocol TCP -LocalPort 5555 -Action Allow -Profile Any -RemoteAddress LocalSubnet | Out-Null }
 
 Write-Host "2/8 Remote Desktop (control this PC from your phone or another computer)"
 Set-ItemProperty "HKLM:\System\CurrentControlSet\Control\Terminal Server" -Name fDenyTSConnections -Value 0
