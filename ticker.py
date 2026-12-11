@@ -85,6 +85,12 @@ if CUSTOM_MAP:                                      # set on the phone page (Wir
 if PANELS_FLIPPED:
     PANEL_MAP = [(o, sp, not fl) for o, sp, fl in PANEL_MAP]
 FONT_PATH     = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+if not os.path.exists(FONT_PATH):                    # not the Pi (the karaoke PC standing in, a laptop): any bold face will do,
+    FONT_PATH = next((f for f in (                   # nothing is drawn on LEDs there, but the program must still start
+        os.path.join(HERE, "fonts", "Oswald-SemiBold.ttf"), os.path.join(HERE, "fonts", "BarlowCondensed-Bold.ttf"),
+        os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "arialbd.ttf"),
+        os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "segoeuib.ttf"),
+        "/Library/Fonts/Arial Bold.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf") if os.path.exists(f)), FONT_PATH)
 os.environ["TZ"] = TIMEZONE
 if hasattr(time, "tzset"):
     time.tzset()
@@ -1792,9 +1798,19 @@ def font(size):
         try:
             _fonts[key] = ImageFont.truetype(path, size)
         except OSError:
-            _fonts[key] = ImageFont.truetype(FONT_PATH, size)
+            _fonts[key] = _any_font(size)
     return _fonts[key]
-FONT = ImageFont.truetype(FONT_PATH, FONT_SIZE)
+
+def _any_font(size):
+    """The usual face, or whatever this machine has: a missing font must never stop the program from starting."""
+    try:
+        return ImageFont.truetype(FONT_PATH, size)
+    except OSError:
+        try:
+            return ImageFont.load_default(size)
+        except TypeError:                                # an older Pillow: its one small built-in face
+            return ImageFont.load_default()
+FONT = _any_font(FONT_SIZE)
 
 def fit_font(text, max_w=W - 8, start=28 * K):
     for size in range(start, 9, -1):
@@ -8244,7 +8260,7 @@ def make_handler(ctl, feed):
                     info["usb"] = subprocess.run(["lsusb"], capture_output=True, text=True, timeout=5).stdout.strip() if shutil.which("lsusb") else ""
                 except Exception:
                     info["usb"] = ""
-                info["user"] = os.environ.get("USER") or str(os.getuid())
+                info["user"] = os.environ.get("USER") or os.environ.get("USERNAME") or (str(os.getuid()) if hasattr(os, "getuid") else "")
                 self.send(200, info)
             elif path == "/api/synclog":                  # how well karaoke lined up (Music tab report)
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
