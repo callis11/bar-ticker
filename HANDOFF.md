@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 71 (72 is on branch `claude/hear-the-words` until Andrew says merge).** Everything below is merged. No open branches with unmerged work.
+- **Main = karaoke PC version 72 (73, the Update Karaoke button, is on branch `claude/update-button` until Andrew says merge).** Everything below is merged. No open branches with unmerged work.
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -304,6 +304,12 @@ v71 is merged (8:20 am).
   (model can't be downloaded in the cloud workspace). CHECK ON THE PC: log lines "written down from the singing" /
   "tried to write the words down"; first test case is Ashley Wineland "Heartbreak Boots" (`EYJIZVvsP4w`). If the
   pipeline call errors, the error text is in `hear_error` in that song's cache JSON and in the log.
+
+**9. "Update Karaoke" button on the PC's desktop (PC version 73, branch `claude/update-button`).** `apply.ps1` saves
+`C:\ProgramData\karaoke\update-now.ps1` and makes `C:\Users\Public\Desktop\Update Karaoke.lnk` (runs as admin: one
+"Yes" on the Windows prompt). It shows installed vs latest version, starts the "Karaoke PC sync" task if they differ,
+waits for it, then shows player version / songs / free space and what the word finder is doing. To pin it: right-click
+-> Show more options -> Pin to taskbar. NOT tested on Windows (written and syntax-read only; no PowerShell here).
 
 Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
 

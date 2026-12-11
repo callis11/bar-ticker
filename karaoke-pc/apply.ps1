@@ -143,4 +143,18 @@ Register-ScheduledTask -TaskName "yt-dlp weekly update" -Action $yact -Trigger (
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*player_start.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like "*localhost:5555/tv*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-ScheduledTask -TaskName "Bar Karaoke player"
+Write-Host "apply: Update Karaoke button on the desktop"
+Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/update-now.ps1?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\update-now.ps1"
+try {
+  $lnk = "C:\Users\Public\Desktop\Update Karaoke.lnk"
+  $sh = New-Object -ComObject WScript.Shell
+  $sc = $sh.CreateShortcut($lnk)
+  $sc.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+  $sc.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$K\update-now.ps1`""
+  $sc.WorkingDirectory = $K
+  $sc.IconLocation = "$env:SystemRoot\System32\shell32.dll,238"
+  $sc.Description = "Get the newest karaoke software now and show the version"
+  $sc.Save()
+  $b = [IO.File]::ReadAllBytes($lnk); $b[0x15] = $b[0x15] -bor 0x20; [IO.File]::WriteAllBytes($lnk, $b)   # "Run as administrator"
+} catch { Write-Host "  couldn't make the desktop button: $($_.Exception.Message)" }
 Write-Host "apply: ok (player: http://localhost:5555/tv, word finder: http://localhost:5556/status, Spotify words: http://localhost:5557/engine/state)"
