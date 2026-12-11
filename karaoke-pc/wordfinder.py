@@ -1087,12 +1087,12 @@ def grade(c, base, lib=None):
         g.update(words="F", on_time="F")
     elif src == "timed" and chk.get("text") is not None:
         t = chk["text"]
-        g["words"] = "A" if t >= 0.9 else "B" if t >= 0.75 else "C" if t >= 0.5 else "D"
+        g["words"] = "A" if t >= 0.95 else "B" if t >= 0.9 else "C" if t >= 0.75 else "D"
         if via == "karaoke version":
             ag = c.get("agree", 0)
             g["on_time"] = "A" if ag >= 5 else "B" if ag >= 3 else "C"
         else:
-            g["on_time"] = L(chk.get("line_err"), (0.3, 0.6, 1.0)) or "B"
+            g["on_time"] = L(chk.get("line_err"), (0.15, 0.3, 0.6)) or "B"
     elif src == "timed":                                      # matched by sound / older result without the check
         g["words"], g["on_time"] = "B", ("A" if c.get("agree", 0) >= 5 else "B")
     elif src == "screen":
@@ -1104,7 +1104,7 @@ def grade(c, base, lib=None):
     f = c.get("fills")
     if c.get("fills_v") == FILL_V and lines:
         share = len(f or {}) / len(lines)
-        g["fill"] = "A" if share >= 0.7 else "B" if share >= 0.4 else "C" if share > 0 else "D"
+        g["fill"] = "A" if share >= 0.9 else "B" if share >= 0.8 else "C" if share >= 0.5 else "D"
         g["fill_share"] = round(share, 2)
     yt = re.search(r"---([\w-]{6,})\.\w+$", base)
     dl = ((lib or {}).get(yt.group(1)) or {}).get("dl_secs") if yt else None
@@ -1149,9 +1149,11 @@ def grade_summary():
 
 
 # ---------- 3e. keep at it until each song is acceptable ----------
-ACCEPT = {"line_err": 0.5,      # each line starts within half a second of the karaoke video's own wipe (median)
-          "text": 0.85,         # 85% of the lines match the words printed in the karaoke video
-          "fill": 0.7}          # 70% of lines have a measured word-by-word fill (those land within ~0.2 s)
+# People spot sound and picture out of step at about 0.1 s (lip sync); words to sing along to are more forgiving because
+# you read slightly ahead, so a quarter to a third of a second is the line. The fill is measured 8-12 times a second.
+ACCEPT = {"line_err": 0.3,      # each line starts within 0.3 s of the karaoke video's own wipe (median of all lines)
+          "text": 0.9,          # 90% of the lines match the words printed in the karaoke video
+          "fill": 0.8}          # 80% of lines have a measured word-by-word fill (those land within ~0.1-0.2 s)
 
 
 def acceptable(g, video=False):
