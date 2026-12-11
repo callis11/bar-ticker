@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 79 (merged ~1:30 pm Dec 11; the PC was confirmed on 78 at 12:58 pm).** 438 songs. Voice timing and the Whisper step run for real (item 10). Memory 16 GB. Stand-in when the ticker is off (item 11, unconfirmed). Guest page one-tap + Remove + confirmation bar (12). Picked songs first for voice timing (13). Top 10 merges copies (14). Other-singer uploads pushed out (15).
+- **Main = karaoke PC version 80 (merged ~1:55 pm Dec 11; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-17 below for today's changes; everything from 11 on is confirmed only as far as each item says.
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -395,6 +395,16 @@ result titled "Artist - Song" became just the artist and was thrown out ("Zach B
 was the only result without " - " in its title. Now the check uses the whole title (`flat` / `whole` in the
 `#sgIdeas` handler). Same push: Top 10 also merges a PC copy whose name is the wrong way round ("Morgan Wallen &
 Jelly Roll" by "Been By Now"; `Plays.copies` swapped rule).
+
+**17. Word finder's scorecard was crashing (PC version 80, merged Dec 11 ~1:55 pm). MY BUG from v72.** Songs whose
+words were written down (Whisper) saved their voice record without "took"; `voice_summary` did `va["took"]` ->
+`KeyError`, so every `/status?grades=1` / `?voice=1` request failed (60 times in the log by 1:16 pm): the app's
+Karaoke report cards and Voice timing box couldn't load. The worker itself was never affected. Fixed (`.get`), the
+written-down count now comes from the saved files (`wrote`, `wrote_failed`; the old `heard` key clashed with the
+median-heard number), and new written-down songs save `took`.
+"Something in the Orange" (`lA8F9sIhGdg`), Andrew 1:19 pm: "wrong after half way". The PC already knew: three
+methods overnight all judged "off" by the singing check, two lines share one time (130.7 s), and the guest page said
+"words still being checked". Queued for voice timing at 1:16 pm by the picked-songs-first rule. Check its result.
 
 **First check by ear (Dec 11, 12:47 pm):** Andrew sang Zach Bryan "Nine Ball" (voice-timed 7:45 am, every line
 kept): "almost perfect". Same hour, "Sweet Caroline" (still quick timing, not voice-timed) was two lines ahead at the

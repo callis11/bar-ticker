@@ -2664,6 +2664,7 @@ def hear_one():
                 if k in c:
                     new[k] = c[k]
             new["hear_v"], new["hear_took"] = HEAR_V, round(time.time() - t0)
+            new["va"]["took"] = new["hear_took"]
             c = new
             HEAR["done"] += 1
             with LOCK:
@@ -2686,7 +2687,7 @@ def hear_one():
 def voice_summary():
     """The scorecard so far, across every sing-along that's been through it (for the phone app and /status?voice=1)."""
     if time.time() - VA_SUM["at"] < 60:
-        return dict(VA_SUM["sum"], running=VA["running"], off=VA["off"])
+        return dict(VA_SUM["sum"], running=VA["running"] or HEAR["running"], off=VA["off"], wrote_failed=HEAR["failed"])
     with LOCK:
         bases = [b for b, st in STATE["files"].items() if st == "ready" and is_video_name(b)]
     rows, left, errs = [], 0, 0
@@ -2704,15 +2705,16 @@ def voice_summary():
         n = sum(x["n"] for x in xs)
         return None if not n else {"songs": len(xs), "lines": n, "med": _median([x["med"] for x in xs]),
                                    "within": round(sum(x["within"] * x["n"] for x in xs) / n, 2)}
-    took = [va["took"] for _, va in rows]
-    s = {"done": len(rows), "left": left, "failed": errs, "secs_a_song": _median(took), "on": voice_on(),
+    took = [va["took"] for _, va in rows if va.get("took")]   # (songs whose words were written down carry no "took")
+    s = {"done": len(rows), "left": left, "failed": errs, "secs_a_song": _median(took) if took else None, "on": voice_on(),
+         "wrote": sum(1 for _, va in rows if va.get("how") == "heard"),   # no words anywhere: written down from the singing
          "used": {k: sum(1 for _, va in rows if va.get("use") == k) for k in ("lines", "fill", "")},
          "heard": _median([va.get("heard") or 0 for _, va in rows]),
          "vs_captions": pool("vs_caps"), "now_vs_captions": pool("now_vs_caps"), "vs_now": pool("vs_now"),
          "weakest": [{"title": title_of(b)[:60], "heard": va.get("heard"), "vs_caps": va.get("vs_caps")}
                      for b, va in sorted(rows, key=lambda x: x[1].get("heard") or 0)[:8]]}
     VA_SUM.update(at=time.time(), sum=s)
-    return dict(s, running=VA["running"] or HEAR["running"], off=VA["off"], heard=dict(HEAR))
+    return dict(s, running=VA["running"] or HEAR["running"], off=VA["off"], wrote_failed=HEAR["failed"])
 
 
 def worker():

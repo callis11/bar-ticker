@@ -1221,7 +1221,7 @@
       }
       return json(gview());
     }
-    if (u.includes(":5556/status")) return json({review: {night: "2026-12-10"}, voice: {on: true, heard: {done: 3, failed: 1}, used: {lines: 22, fill: 7, "": 2}, done: 31, left: 86, failed: 1, secs_a_song: 262, heard: 0.71, running: "x", off: "",
+    if (u.includes(":5556/status")) return json({review: {night: "2026-12-10"}, voice: {on: true, wrote: 3, wrote_failed: 1, used: {lines: 22, fill: 7, "": 2}, done: 31, left: 86, failed: 1, secs_a_song: 262, heard: 0.71, running: "x", off: "",
         vs_captions: {songs: 12, lines: 498, med: 0.14, within: 0.91}, now_vs_captions: {songs: 9, lines: 371, med: 0.31, within: 0.64}}, grades: {songs: 248, acceptable: 231, careful: 240, waiting: 2, to_review: 8, overall: {A: 196, B: 35, C: 11, D: 4, F: 2},
         kinds: {karaoke: {songs: 131, ok: 126}, sing: {songs: 117, ok: 105}}, review: {night: "2026-12-10", last: "12-11 05:40", looked: 42, better: 7, same: 35, swapped: 2, still_off: ["Zach Bryan - Nine Ball", "Linkin Park - Burn It Down"]},
         worst: [{file: "a.mp4", title: "Zach Bryan - Nine Ball (Official Audio)", video: true, overall: "D", fill: null, parts: [3, 7], vcheck: "off"}, {file: "b.mp4", title: "Linkin Park - Burn It Down (Karaoke Version)", video: false, overall: "C", fill: "C", parts: [4, 6]},
@@ -4266,7 +4266,7 @@ $("#panelCheckBtn").onclick = async () => {
         : !vo.done && !vo.running ? `Waiting for a quiet night. ${vo.left || 0} sing alongs to do.`
         : `${vo.done || 0} done, ${vo.left || 0} to go${vo.failed ? `, ${vo.failed} failed` : ""}${vo.secs_a_song ? ` · about ${Math.round(vo.secs_a_song / 60 * 10) / 10} min a song` : ""}${vo.running ? " · working on one now" : ""}<br>
            ${vo.used ? `In use on ${(vo.used.lines || 0) + (vo.used.fill || 0)} sing alongs (${vo.used.lines || 0} fully, ${vo.used.fill || 0} for the blue fill on top of the label's captions)${vo.used[""] ? `, ${vo.used[""]} not clear enough to use` : ""}<br>` : ""}
-           ${vo.heard && (vo.heard.done || vo.heard.failed) ? `✍️ Songs with no words anywhere: written down from the singing for ${vo.heard.done}${vo.heard.failed ? `, ${vo.heard.failed} couldn't be made out` : ""}<br>` : ""}
+           ${vo.wrote || vo.wrote_failed ? `✍️ Songs with no words anywhere: written down from the singing for ${vo.wrote || 0}${vo.wrote_failed ? `, ${vo.wrote_failed} couldn't be made out` : ""}<br>` : ""}
            <small class="dim">Against captions a person timed:</small><br>🎙️ Voice timing: ${pc(vo.vs_captions)}<br>📝 Today's way: ${pc(vo.now_vs_captions)}`) + `</div>`;
       $("#pkCardsBody").innerHTML = `<p><b>${g.acceptable || 0} of ${g.songs || 0} songs good to go</b> (B or better, checked against the video itself).</p>${kline}${rline}${vline}<div class="grades">${counts}</div>
         <p style="margin:10px 0 4px"><b>Weakest songs</b></p>` + (g.worst || []).map(r =>
