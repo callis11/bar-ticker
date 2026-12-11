@@ -786,7 +786,92 @@ def idle():
     return not STATE.get("playing") and not STATE.get("line")
 
 
+def vocal_track(path, rate=10):
+    """How much singing there is, 10 times a second: the middle of the stereo mix (where the voice sits) in the voice's
+    range, minus the sides (guitars, keys and room spread out there). Mono songs just use the voice range."""
+    import array
+    def band(pan):
+        raw = run([FFMPEG, "-v", "error", "-i", path, "-vn", "-af", f"pan=mono|c0={pan},highpass=f=300,lowpass=f=3400",
+                   "-ar", "8000", "-f", "s16le", "-"], capture_output=True, check=True).stdout
+        a = array.array("h"); a.frombytes(raw[: len(raw) // 2 * 2])
+        n = 8000 // rate
+        return [(sum(x * x for x in a[i:i + n:4]) / (n / 4)) ** 0.5 for i in range(0, len(a) - n, n)]
+    mid, side = band("0.5*c0+0.5*c1"), band("0.5*c0-0.5*c1")
+    v = [max(0.0, m - 0.8 * sd) for m, sd in zip(mid, side)]
+    if sum(side) < 0.02 * sum(mid):                           # a mono mix: no sides to take away
+        v = mid
+    import math
+    v = [math.log1p(x / 50.0) for x in v]
+    mean = sum(v) / max(1, len(v))
+    return [x - mean for x in v]
+
+
+def vocal_check(path, res, rate=10):
+    """Do the words sit where the singing is, in THIS video? Slides the words up to 20 s each way against the singing
+    and keeps the best fit. Close to zero = checked and on time. Clearly somewhere else = the words are moved there.
+    No clear answer = marked "not checked" (never graded as on time)."""
+    lines = res.get("lines") or []
+    if len(lines) < 6:
+        return res
+    try:
+        v = vocal_track(path, rate)
+    except Exception as ex:
+        log(f"{os.path.basename(path)}: singing check failed: {ex}")
+        return res
+    n = len(v)
+    mask = [0.0] * n                                          # 1 where a line of words is up
+    for i, (t, x) in enumerate(lines):
+        if not str(x).strip():
+            continue
+        end = lines[i + 1][0] if i + 1 < len(lines) else t + 4
+        end = min(end, t + max(2.0, 0.33 * len(str(x).split())) + 1.0)
+        for k in range(max(0, int(t * rate)), min(n, int(end * rate))):
+            mask[k] = 1.0
+    mm = sum(mask) / max(1, n)
+    mask = [m - mm for m in mask]
+    vv = sum(x * x for x in v) or 1.0
+    msq = sum(m * m for m in mask) or 1.0
+    def score(lag):                                           # how well the words match the singing, moved by lag (-1..1)
+        tot = 0.0
+        for k in range(max(0, -lag), min(n, n - lag)):
+            tot += mask[k] * v[k + lag]
+        return tot / (vv * msq) ** 0.5
+    R = 20 * rate
+    sc = {lag: score(lag) for lag in range(-R, R + 1, 2)}
+    best = max(sc, key=sc.get)
+    for lag in (best - 1, best + 1):
+        if -R <= lag <= R:
+            sc[lag] = score(lag)
+    best = max(sc, key=sc.get)
+    r_best, r0 = sc[best], sc.get(0, score(0))
+    away = [x for lag, x in sc.items() if abs(lag - best) > 2 * rate]   # the best spot more than 2 s from it
+    margin = r_best - (max(away) if away else 0.0)
+    shift = best / rate
+    chk = {"shift": round(shift, 1), "r": round(r_best, 2), "r0": round(r0, 2), "margin": round(margin, 2)}
+    if r_best < 0.12 or margin < 0.03:                        # the singing doesn't clearly point anywhere
+        chk["result"] = "unclear"
+    elif abs(shift) <= 0.6:
+        chk["result"] = "ok"
+    elif r_best - r0 > 0.06:                                  # clearly better somewhere else: move the words there
+        res["lines"] = [[round(t + shift, 2), x] for t, x in lines]
+        chk["result"] = "moved"
+        log(f"{os.path.basename(path)}: words were {shift:+.1f} s off from the singing in this video, moved (match {r0:.2f} -> {r_best:.2f})")
+    else:
+        chk["result"] = "unclear"
+    res["vcheck"] = chk
+    return res
+
+
 def words_for_file(path, deep=False):
+    if is_video(path):                                        # a music video: check the words against its own singing
+        res = _words_for_file(path, deep)
+        if res.get("status") == "ready" and res.get("lines"):
+            res = vocal_check(path, res)
+        return res
+    return _words_for_file(path, deep)
+
+
+def _words_for_file(path, deep=False):
     base = os.path.basename(path)
     title = title_of(base)
     if is_video(path):                                        # a music video: no words on screen to read
@@ -1101,6 +1186,15 @@ def grade(c, base, lib=None):
         g["words"], g["on_time"] = "B", "B"
     else:                                                     # the lyrics site's timing as it is: not checked
         g["words"], g["on_time"] = "B", "C"
+    if lines and c.get("status") == "ready" and is_video_name(base):   # a music video: only its own singing proves the timing
+        vc = c.get("vcheck") or {}
+        if vc.get("result") == "ok":
+            g["on_time"] = g.get("on_time") if g.get("on_time") in ("A", "B") else "B"
+        elif vc.get("result") == "moved":
+            g["on_time"] = "B"                                # was off, moved to the singing
+        else:
+            g["on_time"] = "C"                                # not checked against this video: never shown as on time
+        g["vcheck"] = vc.get("result") or "not checked"
     f = c.get("fills")
     if c.get("fills_v") == FILL_V and lines:
         share = len(f or {}) / len(lines)
@@ -1439,7 +1533,8 @@ def careful_one():
         t0 = time.time()
         try:
             if vid:
-                new = video_from_karaoke(path, careful=True) or words_for_file(path)
+                new = video_from_karaoke(path, careful=True)
+                new = vocal_check(path, new) if new else words_for_file(path)
             else:
                 new = words_for_file(path, deep=True)
         except Busy:
