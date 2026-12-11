@@ -98,7 +98,7 @@ NEVER_RECORD = re.compile(
 COVER = re.compile(r"[\(\[][^)\]]*\bcover\b|\bcover (by|version|song)\b|\bcover\s*$|\bcovers?\s*[-|]|\bcovered by\b", re.I)
 LIVE_TAKE = re.compile(
     r"live\s*@|[\(\[]\s*live\b|\blive\s*[\)\]]|\blive (at|from|in|on|version|performance)\b|-\s*live\s*$|\bperformance\b|\bsessions?\b"
-    r"|\b(stadium|arena|amphitheat\w+|concert|festival|finale|tour)\b|the voice|american idol|tiny desk|opry"
+    r"|\b(stadium|arena|amphitheat\w+|concert|festival|finale|tour)\b|tiny desk|opry"
     r"|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\.? \d{1,2},? ?(19|20)\d\d|\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", re.I)
 ACOUSTIC = re.compile(r"\bacoustic\b|\bunplugged\b|\bstripped\b", re.I)
 ASKS = {"acoustic": ("acoustic", "unplugged", "stripped"), "live": ("live", "concert"), "cover": ("cover",)}
@@ -106,6 +106,24 @@ ASKS = {"acoustic": ("acoustic", "unplugged", "stripped"), "live": ("live", "con
 
 ODD_KARAOKE = re.compile(r"\b(ukulele|piano|acoustic|unplugged|stripped|guitar only|acoustic guitar|slow(?:ed)? version|lower key|higher key|key of [a-g]\b"
                          r"|[+-]\d ?(?:key|semitones?)|melody|guide melody|instrumental only|music box|lullaby|8.?bit|nightcore|sped up|reverb)\b", re.I)
+
+
+# Somebody else singing the song: TV talent shows and "<person> sings "Song" by <the artist>" uploads. These slip past
+# the cover check (nobody writes "cover" on them) and past the live check's low score when nothing else is on the PC.
+SOMEONE_ELSE = re.compile(
+    r"\bthe voice\b\s*(\||:|-|top|season|\d|uk|australia|kids|usa|blind|battles?|knockouts?|finale|live|playoffs?)|american idol|got talent"
+    r"|\bx factor\b|\bagt\b|\bbgt\b|blind auditions?|\bauditions?\b|\bknockouts?\b|battle rounds?"
+    r"|\btop \d{1,2}\b\s*\||\|\s*(nbc|abc|cbs|fox|itv)\b|has everyone on their feet|\bcontestant\b|\bcoach(es)?\b"
+    r"|\b(sings|covers)\s+[\"“‘']|[\"“”'‘’][^\"“”]{2,60}[\"“”'‘’]\s+by\s+\w", re.I)
+SHOW_CHANNELS = ("the voice", "american idol", "got talent", "talent recap", "x factor", "nbc", "abc")
+
+
+def someone_else(title, channel=""):
+    """True when this upload is another person singing the song (a talent show, a "Song" by Artist performance)."""
+    ch = (channel or "").strip().lower()
+    if ch.endswith("vevo") or ch.endswith(" - topic"):        # the label's own upload is the record, whatever the title says
+        return False
+    return bool(SOMEONE_ELSE.search(title or "")) or ch in SHOW_CHANNELS
 
 
 def other_take(title):
@@ -147,6 +165,8 @@ def rank(r, kind, q=""):
         take, asked = other_take(t), norm(q).split()
         if NEVER_RECORD.search(t):
             sc = -10.0                                          # fan video, dance video, remix...: never
+        elif someone_else(t, ch):                               # a talent show, somebody else singing it: last of all,
+            sc = 13.0 if "cover" in asked[-2:] else 0.5         # unless a cover is what was asked for
         elif take:                                              # concert 3, acoustic 2, cover 1; first when asked for
             said = asked if take == "acoustic" else asked[-2:]   # "... live" at the end asks for it; "Live Like You Were Dying" doesn't
             sc = 13.0 if any(w in said for w in ASKS[take]) else {"live": 3.0, "acoustic": 2.0, "cover": 1.0}[take]
@@ -234,7 +254,16 @@ def search(q, kind):
     kind = "video" if kind == "video" else "karaoke"
     want = norm(q)
     local = [dict(v, yt=k, have=True, score=10.0) for k, v in LIB.items()
-             if v.get("kind") == kind and want and all(w in norm(v.get("title")) for w in want.split()) and have(k)][:5]
+             if v.get("kind") == kind and want and all(w in norm(v.get("title")) for w in want.split()) and have(k)][:8]
+    asks_cover = "cover" in want.split()[-2:]
+    for r in local:                                           # a copy on the PC isn't good just because it's here
+        if kind == "video" and not asks_cover and (someone_else(r.get("title"), r.get("channel")) or NEVER_RECORD.search(r.get("title") or "") or COVER.search(r.get("title") or "")):
+            r["score"], r["other"] = 0.5, True                # somebody else singing: after everything YouTube has
+        elif WORDS_OK["ok"].get(r["yt"]):
+            r["score"] = 11.0                                 # words checked: before a copy that isn't
+    local.sort(key=lambda r: -r["score"])
+    poor = [r for r in local if r["score"] < 1]
+    local = [r for r in local if r["score"] >= 1][:5]
     # sing along: the music video first; no good video -> the official audio (album cover) or what YouTube has
     queries = [f"{q} karaoke"] if kind == "karaoke" else [f"{q} official music video", f"{q} official audio"]
     out = ""
@@ -257,7 +286,10 @@ def search(q, kind):
              "dur": int(j.get("duration") or 0), "kind": kind, "have": bool(have(j["id"])),
              "thumb": f"https://i.ytimg.com/vi/{j['id']}/mqdefault.jpg"}
         r["score"] = rank({"title": r["title"], "channel": r["channel"], "duration": r["dur"]}, kind, q)
-        r["trusted"] = kind != "video" or (trusted_channel(r["title"], r["channel"], q) and not not_the_record(r["title"]))
+        r["trusted"] = kind != "video" or (trusted_channel(r["title"], r["channel"], q) and not not_the_record(r["title"])
+                                           and not someone_else(r["title"], r["channel"]))
+        if kind == "video" and someone_else(r["title"], r["channel"]):
+            r["other"] = True
         qw = [w for w in want.split() if len(w) > 2]          # the song and artist asked for must be in it
         if qw:
             hit = sum(w in norm(r["title"] + " " + r["channel"]) for w in qw) / len(qw)
@@ -268,8 +300,8 @@ def search(q, kind):
         uniq.setdefault(r["yt"], r)
     found = list(uniq.values())
     found.sort(key=lambda r: -r["score"])                     # stable: YouTube's order breaks ties
-    seen = {r["yt"] for r in local}
-    res = local + [r for r in found if r["yt"] not in seen and r["score"] > -3][:10]
+    seen = {r["yt"] for r in local + poor}
+    res = local + [r for r in found if r["yt"] not in seen and r["score"] > -3][:10] + poor[:2]
     wait = dl_backlog() + dl_avg()
     for r in res:
         r.setdefault("thumb", f"https://i.ytimg.com/vi/{r['yt']}/mqdefault.jpg")
@@ -611,6 +643,10 @@ def purge_junk():
     """Sing-along videos picked before the stricter check (stock footage, fan uploads): move them out."""
     for yt, x in list(LIB.items()):
         if x.get("kind") != "video":
+            continue
+        if someone_else(x.get("title"), x.get("channel")) and not x.get("asked_cover"):
+            if retire(x.get("file") or ""):                   # a talent show contestant: nobody means to pick these
+                log("somebody else singing it, retired:", x["title"], "/", x.get("channel"))
             continue
         if x.get("auto") is False:
             continue                                          # a guest picked this one on purpose: it stays
@@ -1139,6 +1175,8 @@ class H(BaseHTTPRequestHandler):
             out = {"karaoke": {}, "video": {}}
             for y, v in list(LIB.items()):
                 k = norm(song_name(v.get("title"))).replace(" ", "").replace("'", "")
+                if v.get("kind") == "video" and (someone_else(v.get("title"), v.get("channel")) or not_the_record(v.get("title"))):
+                    continue                                   # somebody else singing it, a concert, a cover: never the one-tap pick
                 if k and v.get("kind") in out and have(y):
                     ok = 1 if WORDS_OK["ok"].get(y) else 0
                     if k not in out[v["kind"]] or ok > out[v["kind"]][k][0]:

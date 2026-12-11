@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 78 (merged ~1:05 pm Dec 11; the PC was on 76 at 12:45 pm, 77/78 not confirmed).** 438 songs. Voice timing and the Whisper step are running for real (item 10). Memory 16 GB. Stand-in when the ticker is off (item 11, unconfirmed). Guest page one-tap + Remove + confirmation bar (item 12). Picked songs first for voice timing (item 13).
+- **Main = karaoke PC version 79 (merged ~1:30 pm Dec 11; the PC was confirmed on 78 at 12:58 pm).** 438 songs. Voice timing and the Whisper step run for real (item 10). Memory 16 GB. Stand-in when the ticker is off (item 11, unconfirmed). Guest page one-tap + Remove + confirmation bar (12). Picked songs first for voice timing (13). Top 10 merges copies (14). Other-singer uploads pushed out (15).
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -375,6 +375,18 @@ busy-loop the worker would have had while `VA_FIRST` waited during a song. Check
 (Neil Diamond), the other the karaoke PC's copy (no artist). `Plays.merged` now adds copies of a song together for the
 Top 10 and "most asked for" (`Plays.copies`: same title, and same first artist or one side has no artist); remove
 hides every copy. Counts are simply added; if one play was ever recorded under both copies it counts twice.
+
+**15. "Current song is not the real singer" (PC version 79, merged Dec 11 ~1:30 pm).** "I Never Lie" played a The
+Voice contestant's performance (`VwAVaiU4Q7k`, channel "The Voice"). Nothing in its title says "cover", the live rule
+only scored it low, and once it was on the PC it was listed first like any local copy (flat score 10, and its words
+had been "checked"). Fixes in `barkaoke.py`: `SOMEONE_ELSE` / `someone_else()` (talent shows, show channels,
+`X sings "Song"`, `"Song" by Artist` uploads; never applied to VEVO / Topic channels) scores 0.5 unless "cover" was
+asked for; copies on the PC are no longer first just for being there (other-singer / cover / never copies go to the
+bottom with `other: true`; words-checked copies go before unchecked ones); `/api/ready` leaves out anything that
+isn't the record itself, so the one-tap pick can't choose it; `purge_junk` retires talent-show copies even when a
+guest's tap fetched them (this one goes to `retired` at the next player start). `play.html` list taps skip
+`other` results. Known leftover: a lyrics channel whose name is in its own title ("... | BUGG Lyrics") still counts
+as "trusted" (5.0); the Garth Brooks "Friends in Low Places" sing-along on the PC is one of those.
 
 **First check by ear (Dec 11, 12:47 pm):** Andrew sang Zach Bryan "Nine Ball" (voice-timed 7:45 am, every line
 kept): "almost perfect". Same hour, "Sweet Caroline" (still quick timing, not voice-timed) was two lines ahead at the
