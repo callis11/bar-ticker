@@ -89,12 +89,17 @@ if ($env:KARAOKE_PC) { $names = "$($env:KARAOKE_PC),$names" }
 $run = @"
 # Starts the karaoke helper (made by setup-helper.ps1). Fetches the newest timing program first, then serves.
 `$H = "$H"
-try {
-  Invoke-WebRequest "$repo/fastvoice.py?t=`$(Get-Date -Format yyyyMMddHHmmss)" -OutFile "`$H\fastvoice.new" -UseBasicParsing -ErrorAction Stop
-  if ((Get-Item "`$H\fastvoice.new").Length -gt 20000) { Move-Item "`$H\fastvoice.new" "`$H\fastvoice.py" -Force }
-} catch { }
-& "`$H\venv\Scripts\python.exe" -W ignore "`$H\fastvoice.py" --serve "`$H\models" --port=$port "--karaoke=$names" "--version=$repo/pc-version.txt" *>> "`$H\helper.log"
-exit `$LASTEXITCODE
+# It runs in a loop: the helper stops itself when the karaoke PC gets an update (to pick up the new program), and
+# Windows does not start a task again just because its program ended. Without the loop it stayed off until a reboot
+# (Dec 11: it went quiet at 5:53 pm, the minute version 90 came out).
+while (`$true) {
+  try {
+    Invoke-WebRequest "$repo/fastvoice.py?t=`$(Get-Date -Format yyyyMMddHHmmss)" -OutFile "`$H\fastvoice.new" -UseBasicParsing -ErrorAction Stop
+    if ((Get-Item "`$H\fastvoice.new").Length -gt 20000) { Move-Item "`$H\fastvoice.new" "`$H\fastvoice.py" -Force }
+  } catch { }
+  & "`$H\venv\Scripts\python.exe" -W ignore "`$H\fastvoice.py" --serve "`$H\models" --port=$port "--karaoke=$names" "--version=$repo/pc-version.txt" *>> "`$H\helper.log"
+  Start-Sleep 10
+}
 "@
 Set-Content "$H\helper-run.ps1" $run -Encoding ASCII
 $act = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$H\helper-run.ps1`"" -WorkingDirectory $H
