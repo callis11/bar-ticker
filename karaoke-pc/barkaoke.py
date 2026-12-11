@@ -113,6 +113,36 @@ except Exception:
     LIB = {}
 
 
+def scan_library():
+    """Songs in the folder that the library doesn't list (copied from the old PC, or a library.json that got
+    overwritten): add them back. Files are "Title---youtubeid.mp4" in a "karaoke" or "video" folder."""
+    added = 0
+    with LOCK:
+        for kind in ("karaoke", "video"):
+            folder = os.path.join(CFG["songs"], kind)
+            if not os.path.isdir(folder):
+                continue
+            for fn in os.listdir(folder):
+                m = re.match(r"(.+)---([\w-]{6,})\.(mp4|mkv|webm)$", fn)
+                if not m:
+                    continue
+                title, yt = m.group(1).strip(), m.group(2)
+                path = os.path.join(folder, fn)
+                x = LIB.get(yt)
+                if x and x.get("file") and os.path.exists(x["file"]):
+                    continue
+                if x:
+                    x["file"] = path                          # moved: just fix where it is
+                else:
+                    LIB[yt] = {"title": title, "channel": "", "kind": kind, "dur": 0, "file": path, "added": os.path.getmtime(path)}
+                added += 1
+        if added:
+            save_lib()
+    if added:
+        log("library: found", added, "songs in the folder")
+    return added
+
+
 def save_lib():
     with LOCK:
         tmp = LIB_FILE + ".tmp"
@@ -823,6 +853,7 @@ def main():
     log(f"Bar Karaoke on port {CFG['port']} (songs: {CFG['songs']}, yt-dlp: {YTDLP})")
     threading.Thread(target=lambda: (time.sleep(2), open_tv()), daemon=True).start()
     threading.Thread(target=keep_tv, daemon=True).start()
+    threading.Thread(target=lambda: [(scan_library(), time.sleep(600)) for _ in iter(int, 1)], daemon=True).start()
     srv.serve_forever()
 
 
