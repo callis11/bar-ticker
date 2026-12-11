@@ -2730,7 +2730,8 @@ def worker():
                 log("fill timing:", e)
             TURN[0] = not TURN[0]                             # the review (karaoke versions) and the voice timing (sing-alongs) take turns
             did = False
-            for step in ((careful_one, voice_one, hear_one) if TURN[0] else (voice_one, careful_one, hear_one)):
+            # songs with no words at all go first (there are only a few, and they have nothing to show until it's done)
+            for step in ((hear_one, careful_one, voice_one) if TURN[0] else (hear_one, voice_one, careful_one)):
                 try:
                     if step():
                         did = True

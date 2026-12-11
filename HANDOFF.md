@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 72 (73, the Update Karaoke button, is on branch `claude/update-button` until Andrew says merge).** Everything below is merged. No open branches with unmerged work.
+- **Main = karaoke PC version 73, confirmed installed on the PC at 8:53 am Dec 11 (74, songs-with-no-words go first, is on branch `claude/hear-first` until Andrew says merge).** By 8:47 am voice timing was in use on 17 sing-alongs, no errors in the log. The Whisper step (item 8) had NOT run yet: it was last in the queue, behind ~170 songs; v74 moves it to the front. Everything below is merged. No open branches with unmerged work.
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
