@@ -1021,7 +1021,33 @@ def from_captions(path, recs, cap=None):
                     "shift": 0, "lines": [[t, x] for t, x in cues]}
     if lrc and words:
         return timed_from_words(lrc, words, "auto captions")
+    if not lrc and kind == "auto":                            # no lyrics anywhere: what YouTube heard IS the words
+        lines = heard_lines(cues, words)
+        if lines:
+            return {"v": VERSION, "status": "ready", "source": "timed", "via": "auto captions", "agree": len(lines),
+                    "shift": 0, "lines": lines, "words_from": "heard"}
     return None
+
+
+def heard_lines(cues, words, most=9):
+    """Lines to sing from YouTube's automatic captions, for a song no lyrics site has. Each caption becomes a line
+    (long ones cut in two); a few scattered words over a whole song isn't lyrics, so that's refused."""
+    out = []
+    for i, (t, x) in enumerate(cues):
+        w = x.split()
+        if not w:
+            continue
+        nxt = cues[i + 1][0] if i + 1 < len(cues) else t + 4
+        parts = [w] if len(w) <= most else [w[:len(w) // 2], w[len(w) // 2:]]
+        for k, part in enumerate(parts):
+            txt = " ".join(part)
+            out.append([round(t + k * min(nxt - t, 8) / len(parts), 2), txt[:1].upper() + txt[1:]])
+    out = [ln for i, ln in enumerate(out) if i == 0 or norm(ln[1]) != norm(out[i - 1][1]) or ln[0] - out[i - 1][0] > 2]
+    said = sum(len(x.split()) for _, x in out)
+    span = out[-1][0] - out[0][0] if out else 0
+    if len(out) < 10 or said < 60 or span < 60 or said / max(1, span) < 0.5:   # under a word every two seconds: mostly "[Music]"
+        return None
+    return out
 
 
 # ---------- 3b2. our own listening (overnight only): hear the singer, find each line ----------
@@ -1779,6 +1805,9 @@ def grade(c, base, lib=None):
         g["words"], g["on_time"] = "B", "B"
     else:                                                     # the lyrics site's timing as it is: not checked
         g["words"], g["on_time"] = "B", "C"
+    if c.get("words_from") == "heard" and g.get("words") in ("A", "B"):
+        g["words"] = "C"                                      # nobody wrote these down: a machine heard them, some will be wrong
+        g["on_time"] = "B" if g.get("on_time") == "A" else g.get("on_time")
     if lines and c.get("status") == "ready" and is_video_name(base):   # a music video: only its own singing proves the timing
         vc = c.get("vcheck") or {}
         pr = vc.get("parts") or {}

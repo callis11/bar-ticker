@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = commit 4df66dc, karaoke PC version 70.** Everything below is merged. No open branches with unmerged work.
+- **Main = karaoke PC version 70 (71 is on branch `claude/captions-as-words` until Andrew says merge).** Everything below is merged. No open branches with unmerged work.
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -280,6 +280,17 @@ one let its twin move up into the same spot. Remove now hides every copy of that
 under a song, for the kind the guest has picked (Sing along / Karaoke). No mark = not on the PC yet.
 Path: player `/api/ready` ({kind: {squeezed song name: 1/0}}) -> ticker `/api/songs?ready=1` (`PIKARAOKE.ready_songs`,
 cached a minute) -> `play.html` `readyLoad` / `readyMark` (matches title + first artist inside the PC's file name).
+
+**7. Songs no lyrics site has: YouTube's automatic captions become the words (PC version 71, branch
+`claude/captions-as-words`).** Before, automatic captions were only used to TIME lyrics we already had; with no lyrics
+the song got nothing (grade F). Now `from_captions` -> `heard_lines` turns the captions themselves into lines
+(refused when it's just a few scattered words), marked `words_from: "heard"`, words graded C at best (a machine heard
+them: expect some wrong words, lines broken mid-phrase). Voice timing then sets the timing and fill as for any song.
+Tested on two real caption files from the PC (41 and 42 lines).
+NOT covered: videos with no captions at all (e.g. Ashley Wineland "Heartbreak Boots", `EYJIZVvsP4w.none`). Proposed to
+Andrew, not built: overnight, have the PC write the words down itself with Whisper on the isolated voice (Demucs is
+already there), then time them with voicealign. Needs `pip install openai-whisper` + a model download in apply.ps1;
+can't be tested in the cloud workspace (no model download), only on the PC.
 
 Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
 
