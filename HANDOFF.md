@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 74, confirmed on the PC 10:17 am Dec 11 (75, the heard-words cleanup, is on branch `claude/heard-cleanup` until Andrew says merge).** 438 songs. Voice timing in use on 17+ sing-alongs; the Whisper step ran for real and works (item 10).
+- **Main = karaoke PC version 75 (merged 10:21 am Dec 11; the PC was confirmed on 74 at 10:17).** 438 songs. Voice timing in use on 17+ sing-alongs; the Whisper step ran for real and works (item 10). Memory is now 16 GB (Andrew confirmed).
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -24,8 +24,9 @@ Start here in a new chat. Andrew wants direct recommendations based on numbers, 
 - **Ideas offered, none built** (Andrew hasn't picked): "up next" singer on the ticker; party favorites first in the
   overnight queue; duet colors; countdown dots before a line; applause meter + leaderboard; guest thumbs-down for
   "words were off"; key/tempo buttons; game-aware music dip on a score; morning recap; theme nights.
-- **How we work:** push to a `claude/...` branch, ask "Want me to merge X into main?", merge on yes (direct pushes to
-  main get blocked). Bump `karaoke-pc/pc-version.txt` for any PC change. Tell Andrew what changed, plainly. Always
+- **How we work (changed Dec 11, 10:20 am):** Andrew said "update everything, don't ask, just inform". So: push to a
+  `claude/...` branch, merge it into main yourself, then TELL him what changed and what version. If the merge gets
+  blocked by the permission system, say so and ask once. Bump `karaoke-pc/pc-version.txt` for any PC change. Tell Andrew what changed, plainly. Always
   update this file. `TASK-voice-timing.md` is the brief for an extra-effort pass (remind him to switch effort first).
 
 ## The setup
@@ -319,7 +320,7 @@ as real lyrics ("And take off your heartbreak boots", "Hey, I've seen your car b
 stops, max 8 words; "Oh, oh, oh" x100 over a held note -> trimmed to three. `HEAR_V` = 2 so songs written down by v74
 are redone; the raw Whisper pieces are now saved (`chunks` in the .heard.json).
 Also Dec 11 ~9:45 am: Andrew swapped the PC's memory to 2 x 8 GB Kingston DDR4-2666 (was 1 x 8 GB with 3.1 GB held
-by the graphics, only 4.9 GB usable, 84% in use). Not yet confirmed on Task Manager (expect 16.0 GB, 2 of 2 slots).
+by the graphics, only 4.9 GB usable, 84% in use). Andrew confirmed it's good (10:19 am).
 
 Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
 
