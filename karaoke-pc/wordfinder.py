@@ -113,7 +113,7 @@ BIN = r"C:\ProgramData\karaoke\bin"
 YTDLP = os.path.join(BIN, "yt-dlp.exe") if os.path.exists(os.path.join(BIN, "yt-dlp.exe")) else (shutil.which("yt-dlp") or "")
 if os.path.isdir(BIN):
     os.environ["PATH"] = BIN + os.pathsep + os.environ.get("PATH", "")      # yt-dlp needs deno from here
-RETRY = 4                                    # bump to redo only the weak songs (read off the screen / not lined up)
+RETRY = 5                                    # bump to redo only the weak songs (read off the screen / not lined up)
 VERSION = 3                                  # bump to redo every cached song when the method changes
 REVIEW_V = 2                                 # bump to have the overnight review look at every song again, start to finish
 
@@ -306,9 +306,11 @@ def scan(path, secs, start=0.0, engine=None, band=None, fps=None):
         crop = f",crop=iw:ih*{band[1] - band[0]:.3f}:0:ih*{band[0]:.3f}" if band else ""   # only the lyric band
         cmd = [FFMPEG, "-v", "error"] + (["-ss", "%.2f" % start] if start else []) + (["-t", str(secs)] if secs else []) + [
             "-i", path, "-vf", f"fps={fps}:round=up{crop},scale={int(CFG['width'])}:-2", "-q:v", "2", os.path.join(td, "f%05d.jpg")]
-        run(cmd, check=True, capture_output=True)
-        frames = sorted(glob.glob(os.path.join(td, "f*.jpg")))
+        r = run(cmd, capture_output=True)                         # reading past the end of the video is an error to ffmpeg:
+        frames = sorted(glob.glob(os.path.join(td, "f*.jpg")))    # that's just "nothing there", never a reason to fail the song
         if not frames:
+            if r.returncode and start < 1:
+                raise RuntimeError("ffmpeg couldn't read this video: " + (r.stderr or b"")[-200:].decode("utf-8", "replace"))
             return []
         # read the words on every other frame (lines stay up for seconds); the sweep still uses every frame.
         # Several Tesseract runs side by side, one core each: all 4 cores while nothing plays, 2 during a song.
@@ -1387,6 +1389,9 @@ def _words_for_file(path, deep=False):
     # quick (a guest is waiting): read until enough lines agree. Careful (overnight, nothing playing): read the whole song
     # at twice the frames, check every line, and stop for any guest's song.
     end = float(CFG.get("deep_secs", 420)) if deep else float(CFG["align_secs"])
+    vlen = duration(path)
+    if vlen:
+        end = min(end, vlen)                                  # never past the end of the video
     enough = 10 ** 6 if deep else int(CFG.get("enough", 6))
     sfps = float(CFG.get("deep_fps", 4)) if deep else None
     pieces, at, best = [], 0.0, None
@@ -1811,7 +1816,7 @@ def acceptable(g, video=False):
 
 
 def g_rank(g):
-    r = lambda v: "ABCDF".index(v) if v in "ABCDF" and v else 5
+    r = lambda v: "ABCDF".index(v) if v and v in "ABCDF" else 5
     return (r(g.get("overall")), r(g.get("on_time")), r(g.get("fill")))
 
 
@@ -1877,7 +1882,7 @@ def push_until_ok(base, c):
     if acceptable(g, vid) or c.get("better_tries", 0) >= int(CFG.get("better_tries", 3)) or c.get("best_we_can"):
         return
     try:
-        r = pk_get(f"/api/better?kind={'video' if vid else 'karaoke'}&file=" + urllib.parse.quote(base)) or {}
+        r = pk_get(f"/api/better?kind={'video' if vid else 'karaoke'}&file=" + urllib.parse.quote(base), timeout=150) or {}   # it searches YouTube: slow
     except Exception as e:
         log("better:", e)
         return
@@ -1938,8 +1943,8 @@ def remember(path, first=False):
         CFG["songs_dir"] = os.path.dirname(d) if os.path.basename(d).lower() in ("karaoke", "video") else d
 
 
-def pk_get(p):
-    with urllib.request.urlopen(CFG["pikaraoke"].rstrip("/") + p, timeout=4) as r:
+def pk_get(p, timeout=4):
+    with urllib.request.urlopen(CFG["pikaraoke"].rstrip("/") + p, timeout=timeout) as r:
         return json.loads(r.read() or b"null")
 
 
@@ -1986,7 +1991,7 @@ def ocr_bench():
     try:
         with open(pick_file, encoding="utf-8") as f:
             saved = json.load(f)
-        if saved.get("v") == 2 and saved.get("pc") == PC_ID:
+        if saved.get("v") == 3 and saved.get("pc") == PC_ID:
             OCR_PICK.update(saved)
             return
     except Exception:
@@ -2024,12 +2029,15 @@ def ocr_bench():
             row[eng] = {"secs": round(time.time() - t0, 1), "lines": n,
                         "off": None if d is None else round(d - float(c["shift"]), 2)}
         w, t = row["windows"], row["tesseract"]
-        if w["off"] is not None and abs(w["off"]) <= 0.3 and w["lines"] >= 4 and w["secs"] < 0.8 * t["secs"]:
+        same = w["off"] is not None and t["off"] is not None and abs(w["off"] - t["off"]) <= 0.2 and w["lines"] >= max(4, t["lines"] - 1)
+        if same and w["secs"] <= 1.1 * t["secs"]:             # lands on the same timing as Tesseract and isn't slower
             wins += 1
+        row["faster"] = round(t["secs"] / max(0.1, w["secs"]), 1)
         rows.append(row)
         log(f"OCR test {row['song']}: tesseract {t}, windows {w}")
-    eng = "windows" if wins >= max(2, len(rows) - 1) else "tesseract"
-    OCR_PICK.update(v=2, pc=PC_ID, engine=eng, why=f"Windows OCR passed {wins} of {len(rows)} songs", tests=rows)
+    quicker = sum(r_["tesseract"]["secs"] for r_ in rows) > 1.25 * sum(r_["windows"]["secs"] for r_ in rows)
+    eng = "windows" if wins >= max(2, len(rows) - 1) and quicker else "tesseract"
+    OCR_PICK.update(v=3, pc=PC_ID, engine=eng, why=f"Windows OCR passed {wins} of {len(rows)} songs", tests=rows)
     with open(pick_file, "w", encoding="utf-8") as f:
         json.dump(OCR_PICK, f)
     log(f"OCR: using {eng} ({OCR_PICK['why']})")

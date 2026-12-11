@@ -69,6 +69,24 @@ on the spot (seconds), best method overnight.
   good to go, so another video gets fetched). Favorites to pre-build: 185 songs, 10 styles (added 80s, 2000s, more
   early rap), 45 a batch.
 
+## Dec 11, 1:35 am: first look at the real karaoke PC (PC version 60)
+This chat got linked to the karaoke PC (device name `karaoke`): built-in browser reaches `localhost:5555` / `:5556`,
+and `C:\ProgramData\karaoke` is readable (logs, cache). No shell on the PC from the cloud session.
+- v59 installed 01:23-01:30; torch 2.5.1+cpu, demucs 4.0.1, transformers 4.46.3 are in site-packages.
+- Library: 317 songs (193 karaoke, 124 sing-along). Of the karaoke versions timed so far: 65 timed, 30 read off the
+  screen, 18 errors. Of the sing-alongs: 44 placed and checked, 44 lyrics-site timing as is.
+- **Real bugs found in wordfinder.log and fixed in v60:**
+  1. The careful (overnight) read of a karaoke version ran past the end of the video; ffmpeg errors there, and the
+     whole song failed (38 times in the log; the cause of the 18 "error" songs and of reviews that never finished).
+  2. `settle:` crashed on every song (`None in "ABCDF"`), so the better of two uploads was never kept.
+  3. `better:` timed out after 4 s (the player's search takes longer), so replacement uploads were never fetched.
+  4. Windows OCR lost its test 0 of 3 though it matched Tesseract's timing and was about 2x faster on 2 of 3: it
+     was judged against a saved timing that has since changed. Now judged against Tesseract on the same video.
+  `RETRY` 5: weak and failed songs get redone.
+- Wrong videos seen in the library (the picker needs work): a live Kacey Musgraves cover, a Luke Combs stadium
+  recording, "Unofficial Music Video" uploads, a KPop dance cover, drone footage, a "Kids Songs" upload.
+- Voice timing had not started yet (it runs after the review).
+
 ## Next (recommended to Andrew)
 1. **Line-by-line listening for sing-alongs.** Vosk is installed on the PC but unused. Isolate the singer (middle of the mix, voice range), recognize sung words with times, match to the lyrics, place every line where it's sung, grade on-time from that, run overnight on every sing-along, redo failures. Tonight's check only catches a constant offset.
 2. Confirm on real hardware: v56 installed; Plastic Cigarette redone ("words are off" on its Music tab report card); TV crawl, countdown and version label look right.
