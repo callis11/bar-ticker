@@ -1316,6 +1316,16 @@ def video_words(path, deep=False):
     th.start()
     recs, track, artist = candidates(title)
     th.join(100)
+    vd = duration(path)
+    len_diff = None
+    if recs and vd:                                           # several versions of the words: the one as long as this video
+        diffs = [abs(float(r.get("duration") or 0) - vd) if r.get("duration") else 999 for r in recs]
+        k = diffs.index(min(diffs))
+        if diffs[k] <= 3 and k:
+            log(f"{base}: using the lyrics record that matches this video's length ({recs[k].get('duration')} s)")
+            recs = [recs[k]] + recs[:k] + recs[k + 1:]
+        if recs[0].get("duration"):
+            len_diff = round(vd - float(recs[0]["duration"]), 1)   # far from 0: not the record (a video edit, live, a cover)
     name = dict(title=(recs[0].get("trackName") if recs else None) or track, artist=(recs[0].get("artistName") if recs else None) or artist)
 
     def plain():
@@ -1355,6 +1365,8 @@ def video_words(path, deep=False):
         return {"v": VERSION, "status": "none", "source": "video", "lines": []}
     best = max(tried, key=v_score)
     best["tried"] = len(tried)
+    if len_diff is not None:
+        best["len_diff"] = len_diff
     best["depth"] = "careful" if deep else "quick"
     return best
 
@@ -1727,6 +1739,8 @@ def grade(c, base, lib=None):
         g["speed"] = L(total, (30, 60, 120))
         g["secs"] = {"download": dl, "words": took, "total": round(total, 1)}
     g["checked"] = "careful" if c.get("depth") == "careful" else "quick"
+    if c.get("len_diff") is not None:
+        g["len_diff"] = c["len_diff"]
     g["text"], g["line_err"] = chk.get("text"), chk.get("line_err")
     if not g.get("parts") and chk.get("parts"):
         g["parts"] = chk["parts"]                             # [parts of the song checked, parts with words]
@@ -1790,6 +1804,8 @@ def acceptable(g, video=False):
     if g.get("on_time") in ("C", "D", "F"):                   # timing nobody checked (lyrics site as is) or a weak match
         return False
     if video:                                                 # a sing-along: on time against its own singing is what counts
+        if g.get("len_diff") is not None and abs(g["len_diff"]) > 12 and g.get("vcheck") not in ("ok", "fixed"):
+            return False                                      # not the record's length and not proven all the way through
         return True                                           # (its fill is copied or worked out from the singing)
     return g.get("fill_share") is not None and g["fill_share"] >= ACCEPT["fill"]
 
@@ -2148,6 +2164,167 @@ def careful_one():
     return False
 
 
+# ---------- 3f. voice timing (voicealign.py): each word timed from the video's own sound ----------
+# SHADOW MODE: overnight it works the timing out, saves it beside the song and scores it (against human-made captions
+# where a video has them, and against the words in use). Nothing here changes what plays. Turned on for real only
+# once the scores on real songs say it's better: set "voice_use" in wordfinder.json (not wired yet, on purpose).
+VA_V = 1
+VA_SKIP = set()
+VA = {"off": "", "running": "", "done": 0, "failed": 0}
+
+
+def voice_dir():
+    d = os.path.join(CFG["cache"], "voice")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def compare_lines(mine, truth, far=15.0):
+    """How far `mine` [(t, text)] is from `truth` [(t, text)], matching lines by their words: {"n", "med", "within"}
+    (within = share of lines within 0.4 s)."""
+    T = [(t, norm(x)) for t, x in truth if len(norm(x).split()) >= 2]
+    d = []
+    for t, x in mine:
+        nx = norm(x)
+        if t is None or len(nx.split()) < 2:
+            continue
+        m = [abs(t - tt) for tt, tx in T if abs(t - tt) <= far and similar(nx, tx) >= 0.7]
+        if m:
+            d.append(min(m))
+    if len(d) < 4:
+        return None
+    d.sort()
+    return {"n": len(d), "med": round(d[len(d) // 2], 2), "within": round(sum(1 for x in d if x <= 0.4) / len(d), 2)}
+
+
+def voice_one():
+    """One sing-along gets its voice timing worked out (only while nothing's playing; stops at once for a guest)."""
+    if VA["off"] or not CFG.get("voice", True) or not idle():
+        return False
+    script = os.path.join(HERE, "voicealign.py")
+    if not os.path.exists(script):
+        VA["off"] = "voicealign.py isn't installed"
+        return False
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st == "ready"]
+        paths = dict(STATE["paths"])
+    todo = []
+    for base in bases:
+        path = paths.get(base)
+        if base in VA_SKIP or not path or not is_video(path) or not os.path.exists(path):
+            continue
+        c = cached(base)
+        if not c or len(c.get("lines") or []) < 6 or (c.get("va") or {}).get("v") == VA_V:
+            VA_SKIP.add(base)
+            continue
+        yt = re.search(r"---([\w-]{6,})\.\w+$", base)
+        has_caps = bool(yt and glob.glob(os.path.join(CFG["cache"], "captions", yt.group(1) + ".*.json3")))
+        todo.append((not has_caps, base, path, c))            # videos with captions first: they can be scored against a person's timing
+    if not todo:
+        return False
+    _, base, path, c = sorted(todo, key=lambda x: x[0])[0]
+    VA_SKIP.add(base)
+    VA["running"] = base
+    t0 = time.time()
+    out = os.path.join(voice_dir(), re.sub(r"[^\w.-]+", "_", base)[:150] + ".json")
+    lyr = out + ".lyrics"
+    with open(lyr, "w", encoding="utf-8") as f:
+        json.dump([[t, x] for t, x in c["lines"]], f)
+    try:
+        os.remove(out)
+    except OSError:
+        pass
+    p = subprocess.Popen([sys.executable, script, path, lyr, out, os.path.join(os.path.dirname(os.path.abspath(CFG["cache"])), "models"),
+                          "--ffmpeg=" + FFMPEG], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         **({"creationflags": LOW} if os.name == "nt" else {}))
+    limit = int(CFG.get("voice_limit", 1800))
+    while p.poll() is None:
+        time.sleep(2)
+        if not idle() or time.time() - t0 > limit:            # a guest's song: stop right away, come back to it later
+            kill_tree(p)
+            p.wait(20)
+            VA["running"] = ""
+            if time.time() - t0 <= limit:
+                VA_SKIP.discard(base)
+                return False
+            break
+    VA["running"] = ""
+    try:
+        os.remove(lyr)
+    except OSError:
+        pass
+    try:
+        with open(out, encoding="utf-8") as f:
+            r = json.load(f)
+    except Exception:
+        r = {"error": "took too long" if time.time() - t0 > limit else "no result"}
+    va = {"v": VA_V, "at": time.strftime("%m-%d %H:%M"), "took": round(time.time() - t0)}
+    if r.get("error") or not r.get("lines"):
+        va["error"] = r.get("error") or "no lines"
+        VA["failed"] += 1
+        if "No module named" in va["error"] or "ModuleNotFoundError" in va["error"]:
+            VA["off"] = "not installed on this PC yet: " + va["error"][:120]   # don't try every song
+            VA_SKIP.discard(base)
+            log("voice timing isn't installed on this PC yet:", va["error"][:120])
+            return False                                      # nothing saved: it gets its turn once it's installed
+        log(f"{base}: voice timing failed: {va['error']}")
+    else:
+        mine = [(ln.get("t"), x) for ln, (_, x) in zip(r["lines"], c["lines"])]
+        conf = sorted(ln["conf"] for ln in r["lines"] if ln.get("t") is not None)
+        va.update(heard=r.get("heard"), how=r.get("how"), lines=len(conf), weak=sum(1 for x in conf if x < 0.3),
+                  secs=r.get("secs"), vs_now=compare_lines(mine, c["lines"]))
+        try:
+            cap = captions(path)
+        except Exception:
+            cap = None
+        if cap and cap[0] == "manual":                        # a person timed these: the truth to score against
+            va["vs_caps"] = compare_lines(mine, cap[1])
+            if c.get("via") != "captions":
+                va["now_vs_caps"] = compare_lines(c["lines"], cap[1])
+        VA["done"] += 1
+        log(f"{base}: voice timing worked out in {va['took']} s (heard {va.get('heard')}, vs the words in use {va.get('vs_now')}, vs captions {va.get('vs_caps')})")
+    c2 = cached(base) or c                                    # the song may have been redone meanwhile
+    c2["va"] = va
+    with open(cache_path(base), "w", encoding="utf-8") as f:
+        json.dump(c2, f)
+    VA_SUM["at"] = 0
+    return True
+
+
+VA_SUM = {"at": 0, "sum": {}}
+
+
+def voice_summary():
+    """The scorecard so far, across every sing-along that's been through it (for the phone app and /status?voice=1)."""
+    if time.time() - VA_SUM["at"] < 60:
+        return dict(VA_SUM["sum"], running=VA["running"], off=VA["off"])
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st == "ready" and is_video_name(b)]
+    rows, left, errs = [], 0, 0
+    for b in bases:
+        c = cached(b)
+        va = (c or {}).get("va")
+        if not va or va.get("v") != VA_V:
+            left += 1
+        elif va.get("error"):
+            errs += 1
+        else:
+            rows.append((b, va))
+    def pool(key):                                            # all songs' lines together, weighted by how many lines each had
+        xs = [va[key] for _, va in rows if va.get(key)]
+        n = sum(x["n"] for x in xs)
+        return None if not n else {"songs": len(xs), "lines": n, "med": _median([x["med"] for x in xs]),
+                                   "within": round(sum(x["within"] * x["n"] for x in xs) / n, 2)}
+    took = [va["took"] for _, va in rows]
+    s = {"done": len(rows), "left": left, "failed": errs, "secs_a_song": _median(took),
+         "heard": _median([va.get("heard") or 0 for _, va in rows]),
+         "vs_captions": pool("vs_caps"), "now_vs_captions": pool("now_vs_caps"), "vs_now": pool("vs_now"),
+         "weakest": [{"title": title_of(b)[:60], "heard": va.get("heard"), "vs_caps": va.get("vs_caps")}
+                     for b, va in sorted(rows, key=lambda x: x[1].get("heard") or 0)[:8]]}
+    VA_SUM.update(at=time.time(), sum=s)
+    return dict(s, running=VA["running"], off=VA["off"])
+
+
 def worker():
     time.sleep(20)                                            # let the watcher find the songs first
     try:
@@ -2173,6 +2350,12 @@ def worker():
                     continue
             except Exception as e:
                 log("careful pass:", e)
+            try:
+                if voice_one():                               # last of all: voice timing, in shadow
+                    continue
+            except Exception as e:
+                VA["running"] = ""
+                log("voice timing:", e)
             time.sleep(2)
             continue
         base = os.path.basename(job)
@@ -2254,6 +2437,8 @@ class H(BaseHTTPRequestHandler):
             body["review"] = dict(REVIEW)
             if q.get("grades"):
                 body["grades"] = grade_summary()
+            if q.get("grades") or q.get("voice"):
+                body["voice"] = voice_summary()
         elif u.path == "/redo":                                # "words were off": do this song again, first in line
             base = q.get("file", [""])[0]
             with LOCK:

@@ -56,6 +56,16 @@ if (-not $ff) {
   $ff = Get-ChildItem "$K\ffmpeg\*\bin\ffmpeg.exe" | Select-Object -First 1
 }
 
+Write-Host "apply: voice timing (takes the music away, lines the lyrics up with the singer; overnight, testing only)"
+# about 1.5 GB, one time. If any of it fails the word finder just carries on without it (it says so on /status?voice=1).
+& $py -c "import torch, demucs, transformers" 2>$null
+if ($LASTEXITCODE -ne 0) {
+  & $py -m pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu 2>&1 | Out-String | Write-Host
+  & $py -m pip install --quiet demucs==4.0.1 transformers==4.46.3 numpy 2>&1 | Out-String | Write-Host
+  & $py -c "import torch, demucs, transformers; print('voice timing: installed, torch', torch.__version__)" 2>&1 | Out-String | Write-Host
+}
+Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/voicealign.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\voicealign.py"
+
 Write-Host "apply: word finder"
 Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/wordfinder.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\wordfinder.py"
 @{ ffmpeg = "$($ff.FullName)"; tesseract = $tess } | ConvertTo-Json | Set-Content "$K\wordfinder.json" -Encoding ASCII

@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Bar Ticker">
 <meta name="application-name" content="Bar Ticker">
-<meta name="build" content="20261211010315">
+<meta name="build" content="20261211011546">
 <meta name="theme-color" content="#0b0d10">
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -1221,7 +1221,8 @@
       }
       return json(gview());
     }
-    if (u.includes(":5556/status")) return json({review: {night: "2026-12-10"}, grades: {songs: 248, acceptable: 231, careful: 240, waiting: 2, to_review: 8, overall: {A: 196, B: 35, C: 11, D: 4, F: 2},
+    if (u.includes(":5556/status")) return json({review: {night: "2026-12-10"}, voice: {done: 31, left: 86, failed: 1, secs_a_song: 262, heard: 0.71, running: "x", off: "",
+        vs_captions: {songs: 12, lines: 498, med: 0.14, within: 0.91}, now_vs_captions: {songs: 9, lines: 371, med: 0.31, within: 0.64}}, grades: {songs: 248, acceptable: 231, careful: 240, waiting: 2, to_review: 8, overall: {A: 196, B: 35, C: 11, D: 4, F: 2},
         kinds: {karaoke: {songs: 131, ok: 126}, sing: {songs: 117, ok: 105}}, review: {night: "2026-12-10", last: "12-11 05:40", looked: 42, better: 7, same: 35, swapped: 2, still_off: ["Zach Bryan - Nine Ball", "Linkin Park - Burn It Down"]},
         worst: [{file: "a.mp4", title: "Zach Bryan - Nine Ball (Official Audio)", video: true, overall: "D", fill: null, parts: [3, 7], vcheck: "off"}, {file: "b.mp4", title: "Linkin Park - Burn It Down (Karaoke Version)", video: false, overall: "C", fill: "C", parts: [4, 6]},
                 {file: "c.mp4", title: "Morgan Wallen - Last Night (Official Video)", video: true, overall: "C", fill: "B", parts: [1, 6], vcheck: "unclear"}]}});
@@ -4258,7 +4259,12 @@ $("#panelCheckBtn").onclick = async () => {
       const kline = kd.karaoke ? `<div class="revBox">🎤 Karaoke: <b>${kd.karaoke.ok} of ${kd.karaoke.songs}</b> good to go<br>🎶 Sing along: <b>${kd.sing.ok} of ${kd.sing.songs}</b> good to go${g.waiting ? `<br>⏳ ${g.waiting} still getting their words` : ""}</div>` : "";
       const rline = rv.night ? `<div class="revBox">🌙 <b>Overnight review</b> <small class="dim">(${esc(rv.last || rv.night)})</small><br>Checked ${rv.looked || 0} song${rv.looked === 1 ? "" : "s"} start to finish: fixed the words on ${rv.better || 0}, swapped ${rv.swapped || 0} for a better video.${g.to_review ? ` ${g.to_review} left to check.` : " Every song has been checked."}${(rv.still_off || []).length ? `<br><small class="dim">Still not right: ${rv.still_off.slice(-6).map(esc).join(" · ")}</small>` : ""}</div>`
         : `<div class="revBox">🌙 <b>Overnight review</b><br>Runs by itself when nobody's singing: every song is checked start to finish.${g.to_review ? ` ${g.to_review} to check.` : ""}</div>`;
-      $("#pkCardsBody").innerHTML = `<p><b>${g.acceptable || 0} of ${g.songs || 0} songs good to go</b> (B or better, checked against the video itself).</p>${kline}${rline}<div class="grades">${counts}</div>
+      const vo = j.voice || {}, pc = x => x ? `${Math.round(100 * x.within)}% of lines within 0.4 s (typical miss ${x.med} s, ${x.songs} song${x.songs === 1 ? "" : "s"})` : "no songs to compare yet";
+      const vline = `<div class="revBox">🎙️ <b>Voice timing</b> <small class="dim">(testing: not used for the words yet)</small><br>` + (vo.off ? `Not running: ${esc(vo.off)}`
+        : !vo.done && !vo.running ? `Waiting for a quiet night. ${vo.left || 0} sing alongs to do.`
+        : `${vo.done || 0} done, ${vo.left || 0} to go${vo.failed ? `, ${vo.failed} failed` : ""}${vo.secs_a_song ? ` · about ${Math.round(vo.secs_a_song / 60 * 10) / 10} min a song` : ""}${vo.running ? " · working on one now" : ""}<br>
+           <small class="dim">Against captions a person timed:</small><br>🎙️ Voice timing: ${pc(vo.vs_captions)}<br>📝 Today's way: ${pc(vo.now_vs_captions)}`) + `</div>`;
+      $("#pkCardsBody").innerHTML = `<p><b>${g.acceptable || 0} of ${g.songs || 0} songs good to go</b> (B or better, checked against the video itself).</p>${kline}${rline}${vline}<div class="grades">${counts}</div>
         <p style="margin:10px 0 4px"><b>Weakest songs</b></p>` + (g.worst || []).map(r =>
         `<div class="cardRow"><span class="crT">${r.video ? "🎶" : "🎤"} ${esc(r.title)}${r.parts ? `<br><small class="dim">${r.parts[0]} of ${r.parts[1]} parts of the song checked${r.vcheck === "off" ? " · parts are off" : r.vcheck === "unclear" ? " · couldn't check it" : ""}</small>` : ""}</span><span class="grades">${chip("", r.overall)}${chip("Fill", r.fill)}</span><button class="btn ghost" data-redo="${esc(r.file)}">Redo</button></div>`).join("");
     } catch (e) { $("#pkCardsBody").textContent = "Couldn't reach the karaoke PC."; }

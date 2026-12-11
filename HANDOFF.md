@@ -47,6 +47,28 @@ inside; settings sections open from big rows; report cards show the overnight re
 Old code on the drifting test video: 2.4 s off by the end, graded A. New: 0.1 s. Real videos: not tested.
 First night after merging, the PC re-reviews the whole library (hours); check `:5556/status?grades=1`.
 
+## Dec 11, 1:15 am: voice timing in SHADOW mode (PC version 59)
+Andrew wants sing-along timing close to bulletproof with no phone fiddling during karaoke. Plan agreed: quick method
+on the spot (seconds), best method overnight.
+- `karaoke-pc/voicealign.py` (own program): Demucs takes the music away, wav2vec2 listens to the singer 50x a second,
+  the lyrics are laid over that letter by letter (CTC forced alignment, plain numpy). Per line: start, end, each
+  word's time, and "conf" = share of letters heard. Two tries (no hints / within 20 s of the rough timing), the
+  better-heard one wins.
+- `wordfinder.py` `voice_one()`: overnight, after the review, one sing-along at a time, stops at once for a guest.
+  Saves the full result in `words-cache/voice/` and a summary in the song's cache (`va`). **Changes nothing that
+  plays.** Scorecard: `:5556/status?voice=1` and the Music tab's report cards. The number that matters:
+  "vs_captions" (voice timing against captions a person timed) next to "now_vs_captions" (today's way, same songs).
+- Install: `apply.ps1` pip-installs torch 2.5.1 (CPU), torchaudio, demucs 4.0.1, transformers 4.46.3 (about 1.5 GB);
+  models download on first use into `C:\ProgramData\karaoke\models`.
+- **Never run with the real models** (cloud sandbox can't download them). Tested here: the fitting math on made-up
+  listener output, and the plumbing with a stand-in. First things to check on the PC: update.log shows
+  "voice timing: installed", then `/status?voice=1` after a night: `off` empty, `secs_a_song`, the two scores.
+- Not built yet: using it (switch-over, word-by-word fill from `words`), the "ready / karaoke only" gate on the
+  guest page, a conf threshold (needs the real numbers first).
+- Also: the lyrics record whose length matches the video is used (`len_diff` saved; >12 s off and not proven = not
+  good to go, so another video gets fetched). Favorites to pre-build: 185 songs, 10 styles (added 80s, 2000s, more
+  early rap), 45 a batch.
+
 ## Next (recommended to Andrew)
 1. **Line-by-line listening for sing-alongs.** Vosk is installed on the PC but unused. Isolate the singer (middle of the mix, voice range), recognize sung words with times, match to the lyrics, place every line where it's sung, grade on-time from that, run overnight on every sing-along, redo failures. Tonight's check only catches a constant offset.
 2. Confirm on real hardware: v56 installed; Plastic Cigarette redone ("words are off" on its Music tab report card); TV crawl, countdown and version label look right.

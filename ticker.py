@@ -6720,7 +6720,24 @@ KARAOKE_FAVES = {
     "rap": [("Eminem", "Lose Yourself"), ("Notorious B.I.G.", "Juicy"), ("Coolio", "Gangsta's Paradise"), ("Nelly", "Hot in Herre"),
             ("Outkast", "Hey Ya!"), ("Will Smith", "Gettin' Jiggy wit It"), ("Salt-N-Pepa", "Push It"), ("Beastie Boys", "(You Gotta) Fight for Your Right (To Party!)"),
             ("Kanye West", "Gold Digger"), ("50 Cent", "In Da Club"), ("House of Pain", "Jump Around"), ("Eminem", "The Real Slim Shady"),
-            ("Missy Elliott", "Work It"), ("Run-D.M.C.", "It's Tricky"), ("Naughty by Nature", "Hip Hop Hooray")],
+            ("Missy Elliott", "Work It"), ("Run-D.M.C.", "It's Tricky"), ("Naughty by Nature", "Hip Hop Hooray"),
+            ("Sir Mix-A-Lot", "Baby Got Back"), ("Vanilla Ice", "Ice Ice Baby"), ("MC Hammer", "U Can't Touch This"),
+            ("Dr. Dre", "Nuthin' but a 'G' Thang"), ("2Pac", "California Love"), ("Snoop Dogg", "Gin and Juice"),
+            ("Young MC", "Bust a Move"), ("Tone Loc", "Wild Thing"), ("Warren G", "Regulate"), ("DMX", "Party Up (Up in Here)")],
+    "80s": [("Bon Jovi", "You Give Love a Bad Name"), ("Journey", "Any Way You Want It"), ("Poison", "Every Rose Has Its Thorn"),
+            ("Guns N' Roses", "Paradise City"), ("Mötley Crüe", "Home Sweet Home"), ("Rick Springfield", "Jessie's Girl"),
+            ("John Mellencamp", "Jack & Diane"), ("Tom Petty", "Free Fallin'"), ("AC/DC", "You Shook Me All Night Long"),
+            ("Joan Jett & the Blackhearts", "I Love Rock 'n' Roll"), ("Prince", "Purple Rain"), ("Michael Jackson", "Billie Jean"),
+            ("a-ha", "Take On Me"), ("Whitesnake", "Here I Go Again"), ("Twisted Sister", "We're Not Gonna Take It"),
+            ("Bruce Springsteen", "Dancing in the Dark"), ("Eddie Money", "Take Me Home Tonight"), ("REO Speedwagon", "Can't Fight This Feeling"),
+            ("Van Halen", "Jump"), ("George Michael", "Faith")],
+    "2000s": [("Nickelback", "How You Remind Me"), ("3 Doors Down", "Kryptonite"), ("Blink-182", "All the Small Things"),
+              ("Kid Rock", "All Summer Long"), ("Uncle Kracker", "Follow Me"), ("Lifehouse", "Hanging by a Moment"),
+              ("Train", "Drops of Jupiter"), ("Maroon 5", "This Love"), ("Jimmy Eat World", "The Middle"),
+              ("Linkin Park", "In the End"), ("Green Day", "Good Riddance (Time of Your Life)"), ("Usher", "Yeah!"),
+              ("Smash Mouth", "All Star"), ("Sugar Ray", "Every Morning"), ("Third Eye Blind", "Semi-Charmed Life"),
+              ("Goo Goo Dolls", "Iris"), ("Fuel", "Hemorrhage (In My Hands)"), ("Staind", "It's Been Awhile"),
+              ("Puddle of Mudd", "Blurry"), ("Black Eyed Peas", "I Gotta Feeling")],
     "classics": [("Journey", "Don't Stop Believin'"), ("Bon Jovi", "Livin' on a Prayer"), ("Queen", "Bohemian Rhapsody"),
                  ("Neil Diamond", "Sweet Caroline"), ("Lynyrd Skynyrd", "Sweet Home Alabama"), ("Toto", "Africa"),
                  ("Billy Joel", "Piano Man"), ("Whitney Houston", "I Will Always Love You"), ("Cyndi Lauper", "Girls Just Want to Have Fun"),
@@ -6737,7 +6754,7 @@ KARAOKE_FAVES = {
 
 def faves_batch(n):
     """The next n favorites, taking turns through the styles; remembers where it got to."""
-    order = [g for g in ("newcountry", "country", "classics", "90s", "oldcountry", "grunge", "rap", "pop") if g in KARAOKE_FAVES]
+    order = [g for g in ("newcountry", "country", "classics", "90s", "grunge", "rap", "80s", "2000s", "oldcountry", "pop") if g in KARAOKE_FAVES]
     flat = []
     for i in range(max(len(v) for v in KARAOKE_FAVES.values())):
         flat += [KARAOKE_FAVES[g][i] for g in order if i < len(KARAOKE_FAVES[g])]
@@ -6802,14 +6819,14 @@ def prep_popular():
             songs.append({"track": x["track"], "artist": x["artist"]})
     songs = songs[:40]
     have = {(x["track"].lower(), x["artist"].lower()) for x in songs}
-    songs += [x for x in faves_batch(30) if (x["track"].lower(), x["artist"].lower()) not in have]   # the bar favorites, by style
+    songs += [x for x in faves_batch(45) if (x["track"].lower(), x["artist"].lower()) not in have]   # the bar favorites, by style
     have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
     try:
         songs += [x for x in chart_batch(20) if (x["track"].lower(), x["artist"].lower()) not in have]   # this week's charts
     except Exception as e:
         print("charts:", e, file=sys.stderr)
-    PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:90]}).encode(), "application/json", timeout=5)
-    return len(songs[:90])
+    PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:100]}).encode(), "application/json", timeout=5)
+    return len(songs[:100])
 
 
 def prep_loop():
