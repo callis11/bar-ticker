@@ -371,6 +371,11 @@ the front of `VA_FIRST` (done as soon as nothing's playing; keeps its place if a
 busy-loop the worker would have had while `VA_FIRST` waited during a song. Check after: its cache JSON should show
 `via: "voice"`; ask Andrew to sing it again.
 
+**14. Top 10 showed "Sweet Caroline" twice (ticker only, merged Dec 11 ~1:15 pm).** One row was Spotify's count
+(Neil Diamond), the other the karaoke PC's copy (no artist). `Plays.merged` now adds copies of a song together for the
+Top 10 and "most asked for" (`Plays.copies`: same title, and same first artist or one side has no artist); remove
+hides every copy. Counts are simply added; if one play was ever recorded under both copies it counts twice.
+
 **First check by ear (Dec 11, 12:47 pm):** Andrew sang Zach Bryan "Nine Ball" (voice-timed 7:45 am, every line
 kept): "almost perfect". Same hour, "Sweet Caroline" (still quick timing, not voice-timed) was two lines ahead at the
 end. So far the ear agrees with the numbers: voice-timed = good, not yet voice-timed = can drift.

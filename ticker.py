@@ -5062,9 +5062,9 @@ class Plays:
             elif k in self.d["songs"]:
                 # the same song is often counted more than once (Spotify's copy, the karaoke PC's copy, another
                 # release of it): take every copy off, or the next one just moves up into its place
-                name = self.same(self.d["songs"][k])
+                mine = self.d["songs"][k]
                 for v in self.d["songs"].values():
-                    if v is self.d["songs"][k] or self.same(v) == name:
+                    if v is mine or self.copies(v, mine):
                         if on:
                             v["hidden"] = True
                         else:
@@ -5085,18 +5085,41 @@ class Plays:
         with self.lock:
             return sum(1 for v in self.d["songs"].values() if v.get("hidden"))
 
+    @classmethod
+    def copies(cls, a, b):
+        """True when two counted songs are the same song: same title, and the same first artist or one of them has no
+        artist (the karaoke PC's copy of 'Sweet Caroline' often has none; Spotify's says Neil Diamond)."""
+        ta, aa = cls.same(a).split("|")
+        tb, ab = cls.same(b).split("|")
+        return bool(ta) and ta == tb and (aa == ab or not aa or not ab)
+
+    def merged(self, count="n"):
+        """Every song that isn't hidden, with its copies added together (Spotify's copy + the karaoke PC's copy + a
+        remaster are one song to the people at the bar). Most played first. Call with the lock held."""
+        out = []
+        for k, v in sorted(self.d["songs"].items(), key=lambda kv: (not kv[1].get("artist"), -kv[1].get("n", 0))):
+            if v.get("hidden"):
+                continue
+            m = next((x for x in out if self.copies(x, v)), None)
+            if m:
+                m["n"] += v.get("n", 0)
+                m["sung"] += v.get("sung", 0)
+                m["last"] = max(m["last"], v.get("last", 0))
+            else:                                             # the copy with an artist comes first, so it names the row
+                out.append({"key": k, "track": v["track"], "artist": v.get("artist", ""), "n": v.get("n", 0),
+                            "sung": v.get("sung", 0), "last": v.get("last", 0)})
+        return sorted(out, key=lambda x: (-x[count], -x["last"]))
+
     def faves(self, n=25):
         with self.lock:
-            top = sorted(((k, v) for k, v in self.d["songs"].items() if not v.get("hidden")),
-                         key=lambda kv: (-kv[1]["n"], -kv[1].get("last", 0)))[:n]
-            return [{"uri": "spotify:track:" + k, "track": v["track"], "artist": v["artist"], "n": v["n"], "sung": v.get("sung", 0)} for k, v in top]
+            return [{"uri": "spotify:track:" + x["key"], "track": x["track"], "artist": x["artist"], "n": x["n"], "sung": x["sung"]}
+                    for x in self.merged()[:n]]
 
     def asked(self, n=25):
         """Songs guests have requested the most."""
         with self.lock:
-            top = sorted(((k, v) for k, v in self.d["songs"].items() if v.get("sung") and not v.get("hidden")),
-                         key=lambda kv: (-kv[1]["sung"], -kv[1].get("last", 0)))[:n]
-            return [{"uri": "spotify:track:" + k, "track": v["track"], "artist": v["artist"], "n": v["sung"]} for k, v in top]
+            return [{"uri": "spotify:track:" + x["key"], "track": x["track"], "artist": x["artist"], "n": x["sung"]}
+                    for x in self.merged("sung") if x["sung"]][:n]
 
     def recent(self, days=7):
         """Every song played in the last few days (newest first, each once) -- e.g. last weekend's karaoke night."""
