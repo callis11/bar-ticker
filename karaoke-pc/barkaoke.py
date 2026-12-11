@@ -118,8 +118,8 @@ def scan_library():
     overwritten): add them back. Files are "Title---youtubeid.mp4" in a "karaoke" or "video" folder."""
     added = 0
     with LOCK:
-        for kind in ("karaoke", "video"):
-            folder = os.path.join(CFG["songs"], kind)
+        for kind in ("karaoke", "video", ""):                 # "": loose in the main folder (kind from the title)
+            folder = os.path.join(CFG["songs"], kind) if kind else CFG["songs"]
             if not os.path.isdir(folder):
                 continue
             for fn in os.listdir(folder):
@@ -134,7 +134,8 @@ def scan_library():
                 if x:
                     x["file"] = path                          # moved: just fix where it is
                 else:
-                    LIB[yt] = {"title": title, "channel": "", "kind": kind, "dur": 0, "file": path, "added": os.path.getmtime(path)}
+                    k = kind or ("karaoke" if "karaoke" in title.lower() else "video")
+                    LIB[yt] = {"title": title, "channel": "", "kind": k, "dur": 0, "file": path, "added": os.path.getmtime(path)}
                 added += 1
         if added:
             save_lib()
