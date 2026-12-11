@@ -133,7 +133,7 @@ This chat is linked to the PC: status pages via the built-in browser (`localhost
 - `/voice?file=<video file>`: work out that song's voice timing next (for testing by hand).
 
 ## Next (recommended to Andrew)
-0. **Tomorrow (Dec 11), with Andrew, at higher effort.** Andrew will switch Fable 5.2 from medium to extra effort
+0. **Tomorrow (Dec 11), with Andrew, at higher effort: the full brief is `TASK-voice-timing.md`.** Andrew will switch Fable 5.2 from medium to extra effort
    for this one conversation, then back. Start by reminding him to switch it. The job: read the voice timing scores
    (`localhost:5556/status?voice=1`: voice timing vs label captions, next to today's way on the same songs) and
    decide (a) when voice timing overrides captions / the karaoke version / the lyrics site, (b) the per-line

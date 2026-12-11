@@ -1,0 +1,63 @@
+# Task for tomorrow: decide how voice timing gets used (run this at extra effort)
+
+Written Dec 11, 2026, 2:15 am, for Andrew to start with Fable 5.2 switched from medium to **extra** effort.
+To start it, open a chat linked to the karaoke PC and say:
+
+> Read TASK-voice-timing.md and HANDOFF.md in callis11/bar-ticker and do the task.
+
+## The goal
+Sing-along words that are right without anyone touching a phone. Every sing along should either be proven on time
+before it's ever played, or not be offered as a sing along.
+
+## What exists (all on main, karaoke PC version 65 or later)
+- Quick method when a guest is waiting (seconds): label captions, then automatic captions, then the karaoke version's
+  timing, then the lyrics site as is; each checked against the video's singing in 30-second parts.
+- Overnight: every song reviewed start to finish; then **voice timing in shadow mode** (`karaoke-pc/voicealign.py`):
+  music removed (Demucs), singer listened to (wav2vec2), lyrics laid over it letter by letter. Per line it saves
+  start, end, each word's time and `conf` (share of letters heard). It changes nothing that plays.
+- Results: `C:\ProgramData\karaoke\words-cache\voice\*.json` (full timing per song) and a summary in each song's
+  cache file under `va`. Scorecard: `http://localhost:5556/status?voice=1`.
+- Test one song by hand: `http://localhost:5556/voice?file=<video file name>` (runs next, only while nothing plays).
+
+## Step 1: read the evidence before deciding anything
+1. `status?voice=1`: `done`, `failed`, `off`, `secs_a_song`, `heard`.
+2. The two numbers that matter, on the same songs: `vs_captions` (voice timing against captions a person timed) and
+   `now_vs_captions` (today's way against the same captions). Each has `within` (share of lines within 0.4 s) and
+   `med` (typical miss).
+3. Open 5 or 6 of the per-song files, good and bad. Look at `conf` line by line next to how far each line is from
+   the caption. Is low `conf` a reliable sign that a line is wrong? That decides whether a cut-off can work.
+4. Read the tail of `C:\ProgramData\karaoke\wordfinder.log` for voice timing failures.
+5. Ask Andrew which songs were off when played. His ear is the final test.
+
+Known going in (from Dec 11): the simple singing check matches real singers only weakly (about 0.3 to 0.4), the
+built-in listener (Vosk) hears too little to place lines, and `conf` could not be calibrated on made-up sound.
+Voice timing had not produced a real score yet when this was written.
+
+## Step 2: decide (this is the part worth the extra effort)
+a. **When does voice timing win?** Against label captions, automatic captions, the karaoke version's timing, the
+   lyrics site. Probably not one rule: label captions may stay on top; voice timing may replace the rest.
+b. **The cut-off.** What `conf` makes a line trusted, and what share of trusted lines makes a song "good to go".
+   Pick it from the per-line evidence in step 1, not from a guess.
+c. **Mixing.** Can a song use voice timing for most lines and fall back for the lines it didn't hear (keep them
+   between their trusted neighbors)?
+d. **Failures by kind.** For each kind of failing song (a long skit, rap or fast words, backing vocals, a duet,
+   lyrics that don't match the recording), what happens: another video, the album-audio upload, karaoke only?
+e. **Is it fast enough?** `secs_a_song` times the library, against how many new songs arrive per night.
+If the scores say voice timing is not better than today's way, say so plainly and do not switch it on.
+
+## Step 3: build what was decided
+- Use the saved timings for the words (no recomputing), with the rule from step 2.
+- Word-by-word blue fill on the TV from each line's `words` times.
+- Grades: a sing along is "good to go" only by the rule from step 2. Report cards show which method each song uses.
+- Guest page (`play.html`): songs that pass show as ready; songs that don't are offered as "karaoke version only".
+- Keep the quick method for songs requested on the spot; they get voice timing that night.
+
+## Step 4: prove it
+Test on the real PC with real songs, including the known hard ones: Zach Bryan "Plastic Cigarette" and "Nine Ball",
+Parker McCollum "What Kinda Man" (80-second skit) and "Burn It Down". Have Andrew watch at least five songs on the
+TV before calling it done. Update HANDOFF.md with what was decided, why, and the numbers behind it.
+
+## Working rules
+- Andrew says yes before anything is merged to main (merging is what puts it on the PC and the ticker).
+- Bump `karaoke-pc/pc-version.txt` with every PC change. Tell Andrew what changed each time.
+- Nothing is deleted on the PC; weaker copies go to `karaoke-songs\retired`.
