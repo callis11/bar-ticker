@@ -250,8 +250,66 @@ def align_song(path, lines, rough=None, threads=None):
             "secs": {"separate": round(t1 - t0, 1), "listen": round(t2 - t1, 1), "align": round(time.time() - t2, 1)}}
 
 
+# ---------- 4. no lyrics anywhere: write the words down ourselves ----------
+WRITER = "openai/whisper-small"               # speech to text; ~1 GB download the first time
+
+
+def tidy_heard(chunks, most=9):
+    """Whisper's pieces -> [[seconds, "line"]]: empty and non-sung bits dropped ("[Music]", "Thank you for watching",
+    the same line over and over is a sign it's making things up over an instrumental), long ones cut in two."""
+    junk = re.compile(r"^\W*$|^[\[\(].*[\]\)]$|thank(s| you) for watching|subscribe|subtitles? by|amara\.org", re.I)
+    out, last, run = [], "", 0
+    for c in chunks:
+        ts = c.get("timestamp") or (None, None)
+        x = re.sub(r"\s+", " ", re.sub(r"[♪♫♬]", " ", c.get("text") or "")).strip()
+        if ts[0] is None or junk.search(x):
+            continue
+        key = re.sub(r"[^a-z0-9 ]", "", x.lower())
+        run = run + 1 if key == last else 0
+        last = key
+        if run >= 3:                                          # a 4th identical line in a row: not singing
+            continue
+        w = x.split()
+        end = ts[1] if ts[1] is not None and ts[1] > ts[0] else ts[0] + 4
+        parts = [w] if len(w) <= most else [w[:len(w) // 2], w[len(w) // 2:]]
+        for k, part in enumerate(parts):
+            out.append([round(float(ts[0]) + k * (end - ts[0]) / len(parts), 2), " ".join(part)])
+    return out
+
+
+def write_down(voice):
+    """The words the singer sings, heard from the isolated voice: [[rough seconds, "line"], ...]."""
+    from transformers import pipeline
+    asr = pipeline("automatic-speech-recognition", model=WRITER, chunk_length_s=30, stride_length_s=5, device="cpu")
+    r = asr({"raw": voice, "sampling_rate": RATE}, return_timestamps=True,
+            generate_kwargs={"language": "en", "task": "transcribe"})
+    return tidy_heard(r.get("chunks") or [])
+
+
+def hear_song(path, threads=None):
+    """A song nobody has lyrics for: isolate the voice, write the words down, then time every word like any song.
+    {"heard_lines": [[rough t, text]], "lines": [{"t","end","conf","words"}], "heard": 0..1, "secs": {...}}"""
+    import torch
+    torch.set_num_threads(max(1, threads or (os.cpu_count() or 4) - 1))
+    t0 = time.time()
+    voice = separate(path)
+    t1 = time.time()
+    heard_lines = write_down(voice)
+    t2 = time.time()
+    if len(heard_lines) < 6:
+        return {"error": "couldn't make out enough words", "heard_lines": heard_lines}
+    E, vocab, blank = emissions(voice)
+    res, how = align_lyrics(E, vocab, blank, [x for _, x in heard_lines], [t for t, _ in heard_lines], slack=8.0)
+    if res is None:
+        return {"error": "the words heard don't fit the song", "heard_lines": heard_lines}
+    return {"heard_lines": heard_lines, "lines": res, "how": how, "heard": heard(res), "frames": int(E.shape[0]),
+            "secs": {"separate": round(t1 - t0, 1), "write": round(t2 - t1, 1), "align": round(time.time() - t2, 1)}}
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if "--hear" in sys.argv[1:]:                              # voicealign.py --hear video out.json [models dir]
+        args.insert(1, "")
     video, lyr, out = args[0], args[1], args[2]
     if len(args) > 3:                                         # keep the models in one known folder (the service runs as SYSTEM)
         os.makedirs(args[3], exist_ok=True)
@@ -263,13 +321,16 @@ def main():
             ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x40)   # idle priority
         except Exception:
             pass
-    with open(lyr, encoding="utf-8") as f:
-        lines = json.load(f)                                  # ["line", ...] or [[rough seconds or null, "line"], ...]
-    rough = None
-    if lines and isinstance(lines[0], list):
-        rough, lines = [x[0] for x in lines], [x[1] for x in lines]
     try:
-        res = align_song(video, lines, rough)
+        if not lyr:
+            res = hear_song(video)
+        else:
+            with open(lyr, encoding="utf-8") as f:
+                lines = json.load(f)                          # ["line", ...] or [[rough seconds or null, "line"], ...]
+            rough = None
+            if lines and isinstance(lines[0], list):
+                rough, lines = [x[0] for x in lines], [x[1] for x in lines]
+            res = align_song(video, lines, rough)
     except Exception as e:
         res = {"error": f"{type(e).__name__}: {e}"[:300]}
     with open(out, "w", encoding="utf-8") as f:

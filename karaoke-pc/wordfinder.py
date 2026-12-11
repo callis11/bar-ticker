@@ -2545,6 +2545,119 @@ def voice_one():
 VA_SUM = {"at": 0, "sum": {}}
 TURN = [False]
 
+# ---------- 3g. a sing-along with no words anywhere (no lyrics site, no karaoke version, no captions) ----------
+# The PC writes the words down itself: voicealign.py --hear isolates the voice, Whisper turns it into text, and the
+# same voice timing then places every word. A machine heard these, so the words grade C at best.
+HEAR_V = 1
+HEAR_SKIP = set()
+HEAR = {"done": 0, "failed": 0, "running": ""}
+
+
+def raw_cached(base):
+    try:
+        with open(cache_path(base), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def heard_result(r, lead=0.15):
+    """voicealign --hear's result -> the song's saved words, or None when too little was really heard. Lines whose
+    letters weren't heard in the singing are dropped (speech models make up lines over instrumental breaks)."""
+    hl, vl = r.get("heard_lines") or [], r.get("lines") or []
+    if r.get("error") or len(hl) != len(vl):
+        return None
+    keep = [i for i, ln in enumerate(vl) if ln.get("t") is not None and ln.get("conf", 0) >= 0.2]
+    if len(keep) < 8 or sum(len(hl[i][1].split()) for i in keep) < 40 or len(keep) < 0.5 * len(vl):
+        return None
+    vk = [vl[i] for i in keep]
+    times = [ln["t"] for ln in vk]
+    fills = {k: [[0.0, 0.0]] + [[round(a + lead, 2), b] for a, b in f[1:]] for k, f in voice_fills(vk, times).items()}
+    kept = round(len(keep) / len(vl), 2)
+    return {"v": VERSION, "status": "ready", "source": "timed", "via": "voice", "words_from": "heard", "agree": len(keep), "shift": 0,
+            "lines": [[round(max(0.0, ln["t"] - lead), 2), hl[i][1][:1].upper() + hl[i][1][1:]] for i, ln in zip(keep, vk)],
+            "ends": [round(ln["end"], 2) if ln.get("end") is not None else None for ln in vk],
+            "fills": fills, "fills_v": FILL_V, "depth": "careful", "rv": REVIEW_V,
+            "vcheck": {"result": "ok", "by": "voice timing", "kept": kept, "heard": r.get("heard")},
+            "va": {"v": VA_V, "use": "lines", "kept": kept, "heard": r.get("heard"), "how": "heard", "secs": r.get("secs")}}
+
+
+def hear_one():
+    """One sing-along that has no words at all gets them written down from its own singing (only while nothing's
+    playing; stops at once for a guest)."""
+    if not voice_on() or not CFG.get("hear", True) or not idle():
+        return False
+    script = os.path.join(HERE, "voicealign.py")
+    if not os.path.exists(script):
+        return False
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st in ("ready", "none")]
+        paths = dict(STATE["paths"])
+    for base in bases:
+        path = paths.get(base)
+        if base in HEAR_SKIP or not path or not is_video(path) or not os.path.exists(path):
+            continue
+        c = raw_cached(base)
+        if not c or c.get("v") != VERSION or c.get("lines") or c.get("status") != "none" or c.get("hear_v") == HEAR_V:
+            HEAR_SKIP.add(base)
+            continue
+        HEAR_SKIP.add(base)
+        HEAR["running"] = base
+        t0 = time.time()
+        out = os.path.join(voice_dir(), re.sub(r"[^\w.-]+", "_", base)[:150] + ".heard.json")
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+        p = subprocess.Popen([sys.executable, script, "--hear", path, out, os.path.join(os.path.dirname(os.path.abspath(CFG["cache"])), "models"),
+                              "--ffmpeg=" + FFMPEG], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             **({"creationflags": LOW} if os.name == "nt" else {}))
+        limit = int(CFG.get("hear_limit", 3600))              # the first one also downloads the model
+        while p.poll() is None:
+            time.sleep(2)
+            if not idle() or time.time() - t0 > limit:
+                kill_tree(p)
+                p.wait(20)
+                HEAR["running"] = ""
+                if time.time() - t0 <= limit:
+                    HEAR_SKIP.discard(base)                   # a guest's song: come back to it later
+                    return False
+                break
+        HEAR["running"] = ""
+        try:
+            with open(out, encoding="utf-8") as f:
+                r = json.load(f)
+        except Exception:
+            r = {"error": "took too long" if time.time() - t0 > limit else "no result"}
+        err = r.get("error") or ""
+        if "No module named" in err or "ModuleNotFoundError" in err:
+            log("writing the words down isn't installed on this PC yet:", err[:120])
+            return False                                      # nothing saved: tried again after the next update
+        new = heard_result(r)
+        c = raw_cached(base) or c
+        if new:
+            for k in ("file", "took", "retry", "pc", "title", "artist", "better_tries", "best_we_can"):
+                if k in c:
+                    new[k] = c[k]
+            new["hear_v"], new["hear_took"] = HEAR_V, round(time.time() - t0)
+            c = new
+            HEAR["done"] += 1
+            with LOCK:
+                STATE["files"][base] = "ready"
+            log(f"{base}: no words anywhere, so they were written down from the singing: {len(new['lines'])} lines, "
+                f"{new['vcheck']['kept']} of what was heard kept, {new['hear_took']} s")
+            review_note("better", base, ok=True)
+        else:
+            c["hear_v"], c["hear_error"] = HEAR_V, (err or "too little heard clearly")[:200]
+            HEAR["failed"] += 1
+            log(f"{base}: tried to write the words down from the singing: {c['hear_error']} ({len(r.get('heard_lines') or [])} lines heard, {time.time() - t0:.0f} s)")
+        with open(cache_path(base), "w", encoding="utf-8") as f:
+            json.dump(c, f)
+        GRADES["at"] = VA_SUM["at"] = 0
+        FILL_SEEN.discard(base)
+        return True
+    return False
+
 
 def voice_summary():
     """The scorecard so far, across every sing-along that's been through it (for the phone app and /status?voice=1)."""
@@ -2575,7 +2688,7 @@ def voice_summary():
          "weakest": [{"title": title_of(b)[:60], "heard": va.get("heard"), "vs_caps": va.get("vs_caps")}
                      for b, va in sorted(rows, key=lambda x: x[1].get("heard") or 0)[:8]]}
     VA_SUM.update(at=time.time(), sum=s)
-    return dict(s, running=VA["running"], off=VA["off"])
+    return dict(s, running=VA["running"] or HEAR["running"], off=VA["off"], heard=dict(HEAR))
 
 
 def worker():
@@ -2617,14 +2730,14 @@ def worker():
                 log("fill timing:", e)
             TURN[0] = not TURN[0]                             # the review (karaoke versions) and the voice timing (sing-alongs) take turns
             did = False
-            for step in ((careful_one, voice_one) if TURN[0] else (voice_one, careful_one)):
+            for step in ((careful_one, voice_one, hear_one) if TURN[0] else (voice_one, careful_one, hear_one)):
                 try:
                     if step():
                         did = True
                         break
                 except Exception as e:
-                    VA["running"] = ""
-                    log("voice timing:" if step is voice_one else "careful pass:", e)
+                    VA["running"] = HEAR["running"] = ""
+                    log("careful pass:" if step is careful_one else "voice timing:", e)
             if not did:
                 time.sleep(2)
             continue

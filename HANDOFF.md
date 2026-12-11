@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 70 (71 is on branch `claude/captions-as-words` until Andrew says merge).** Everything below is merged. No open branches with unmerged work.
+- **Main = karaoke PC version 71 (72 is on branch `claude/hear-the-words` until Andrew says merge).** Everything below is merged. No open branches with unmerged work.
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -287,10 +287,23 @@ the song got nothing (grade F). Now `from_captions` -> `heard_lines` turns the c
 (refused when it's just a few scattered words), marked `words_from: "heard"`, words graded C at best (a machine heard
 them: expect some wrong words, lines broken mid-phrase). Voice timing then sets the timing and fill as for any song.
 Tested on two real caption files from the PC (41 and 42 lines).
-NOT covered: videos with no captions at all (e.g. Ashley Wineland "Heartbreak Boots", `EYJIZVvsP4w.none`). Proposed to
-Andrew, not built: overnight, have the PC write the words down itself with Whisper on the isolated voice (Demucs is
-already there), then time them with voicealign. Needs `pip install openai-whisper` + a model download in apply.ps1;
-can't be tested in the cloud workspace (no model download), only on the PC.
+v71 is merged (8:20 am).
+
+**8. Songs with no words AND no captions: the PC writes the words down itself (PC version 72, branch
+`claude/hear-the-words`). BUILT BUT NEVER RUN FOR REAL -- first real run is on the PC.**
+- `voicealign.py --hear video out.json models`: Demucs isolates the voice -> Whisper (`openai/whisper-small` through
+  the transformers already installed; ~1 GB download the first time, no new pip package) writes the lines ->
+  `tidy_heard` drops "[Music]", "thanks for watching", a line repeated 4+ times -> the usual voice timing places
+  every word. Output `heard_lines` + `lines`.
+- `wordfinder.py` `hear_one` (idle only, after the review and voice timing in the worker's turn): any sing-along
+  whose saved words are status "none". `heard_result` keeps only lines whose letters were really heard (conf >= 0.2),
+  needs 8+ lines / 40+ words / half of what Whisper wrote; saves as via "voice", `words_from: "heard"` (words grade C),
+  result file `words-cache/voice/<name>.heard.json`. A failure is remembered (`hear_v`, `hear_error`), song stays as is.
+  Off switch: `"hear": false` in wordfinder.json.
+- Tested here: the cleanup, result handling, grading, and the safe "not installed" path. NOT tested: Whisper itself
+  (model can't be downloaded in the cloud workspace). CHECK ON THE PC: log lines "written down from the singing" /
+  "tried to write the words down"; first test case is Ashley Wineland "Heartbreak Boots" (`EYJIZVvsP4w`). If the
+  pipeline call errors, the error text is in `hear_error` in that song's cache JSON and in the log.
 
 Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
 
