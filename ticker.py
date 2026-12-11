@@ -6682,6 +6682,16 @@ class PiKaraoke:
         except Exception:
             return None
 
+    def wf(self, q):
+        """The karaoke PC's word finder, asked on the phone app's behalf (report cards, "redo this song"): the phone
+        then only has to reach the ticker, which it always can, not the PC itself. q = the request's own
+        ?name=value pairs, values still as sent. Raises when the PC doesn't answer within 20 s."""
+        host = re.sub(r":\d+$", "", self.base())
+        path = "/redo?file=" + q["redo"] if q.get("redo") else "/status?grades=1"
+        url = "%s:%d%s" % (host, int(self.cfg.get("words_port", 5556)), path)
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "bar-ticker"}), timeout=20) as r:
+            return json.loads(r.read() or b"null")
+
     def ready_songs(self):
         """{"karaoke": {name: 1/0}, "video": {...}} from our player on the karaoke PC (asked at most once a minute)."""
         c = getattr(self, "_ready", None)
@@ -8262,6 +8272,12 @@ def make_handler(ctl, feed):
                     info["usb"] = ""
                 info["user"] = os.environ.get("USER") or os.environ.get("USERNAME") or (str(os.getuid()) if hasattr(os, "getuid") else "")
                 self.send(200, info)
+            elif path == "/api/wf":                       # the karaoke PC's report cards, fetched for the phone
+                q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
+                try:
+                    self.send(200, PIKARAOKE.wf(q))
+                except Exception as e:
+                    self.send(502, {"error": "the karaoke PC's word finder didn't answer: %s" % str(e)[:160]})
             elif path == "/api/synclog":                  # how well karaoke lined up (Music tab report)
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
                 days = max(1, min(60, int(q.get("days", "7") or 7)))

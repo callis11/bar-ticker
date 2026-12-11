@@ -3,6 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
+- **Version 89 (~5:25 pm by Andrew's clock, item 24, second chat; branch `claude/fast-only-89`, NOT on main until Andrew OKs the merge; 88 was the first chat's stand-in fix): THE FAST WAY IS THE VOICE TIMING. Andrew, 4:51 pm: "we are only doing the fast way, testing is over". No test to pass any more, the slow way (voicealign.py) is a BACKUP only (failing songs the fast way couldn't fix, when nobody's singing), and no song is ever held for the slow way. Also: the app's Song report cards now come through the ticker (`/api/wf`) and can't sit on "Loading…" for ever. NEXT, Andrew's idea at 5:07 pm: use the lyrics site's PLAIN words to fill what the PC misheard (item 25, not built).**
 - **Version 87 (~4:25 pm by Andrew's clock, item 23, second chat): a HELPER on the home network (the gaming PC's graphics card) can do the fast voice timing; the karaoke PC does it itself when no helper answers. Andrew runs `setup-helper.ps1` on the gaming PC once. Also: while people sing, only the next 3 songs in line are voice-timed on the karaoke PC. The settings change in 85 was measured (about 54 s a song, 3-5 s better): the chip is the limit.**
 - **Version 85 (~3:30 pm by Andrew's clock, item 22; 84 was the first chat's 'dance' fix): the fast job no longer crawls at idle priority when nothing is on the TV, and the scorecard shows where its seconds go (`voice.fast.steps`). Check that first, then decide between keeping it loaded and the gaming-PC helper.**
 - **Main = karaoke PC version 83 (merged ~2:50 pm Dec 11 by Andrew's clock; the first chat's afternoon times in this file run about an hour ahead of it; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-21 below for today's changes; each item says how far it's been confirmed.
@@ -711,6 +712,80 @@ Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am
 
 Still open: ~~Spotify on the karaoke PC~~ for "Jukebox on the PC" (Andrew has to install and sign in); confirm by ear;
 ~5.5 min a song means the ~180 sing-alongs take about two quiet nights.
+
+**24. THE FAST WAY IS THE VOICE TIMING; the slow way is a backup (PC version 89, Dec 11 ~5:25 pm by Andrew's clock; second
+chat). Also: report cards through the ticker.**
+Andrew at 4:51 pm: "At this point we are only doing the fast way. I think testing is over", then "Or is there value"
+(in keeping the slow way). Answer given, from the PC's own 4:39 pm numbers: as the main method, none (same 11 songs:
+fast 67% of lines within 0.4 s of the label's captions, slow 61%; about 54 s a song against 5+ minutes). The one job
+worth keeping: a second try at songs the fast way can't fix (17 of its first 64 results were not sure enough to use).
+- `slow_mode()` in wordfinder.py, wordfinder.json `"voice_slow"`: **"backup" (default)** / `true` = every song, as
+  before 89 / `false` = never.
+- Backup = `voice_one()` only takes a sing-along whose words FAIL their grade and that the fast way has had its go at
+  without using its result (`slow_backup`), only while `idle()` (nothing playing, nobody in line); it stops within
+  seconds when someone gets in line and comes back later. One try a song (`VA_SEEN`, keyed to the saved words' time
+  stamp, like `FA_SKIP`). `/voice?file=` by hand still runs the slow way on any song (`VA_HAND`).
+- `fast_verdict`: no test when the mode isn't "all" (`trusted` true at once; the old fast-vs-slow numbers are still
+  shown as "the test it passed"). `fast_use: false` still switches it off by hand.
+- `fixable()` (what the player holds): a failing sing-along is held only until the FAST way has had its go (seconds).
+  One the fast way couldn't fix plays as it is. `voice_secs` is the fast way's seconds now. Before 89 such a song was
+  held for the slow way's five minutes.
+- `want_voice`: a picked song goes on the list only if the fast way hasn't had its go; `fast_one` takes it off again.
+- `voice_due(c)`: the overnight review now waits for the FAST go (it used to wait for the slow one, which would never
+  come). Seen on the pretend PC: when the review redoes a label-captioned song it drops `va`/`fa` (it always did);
+  the fast way then times it again in seconds and puts its fill to use. So the slow way's old results stay in use
+  until the review redoes that song, then the fast way's take over. Nothing is deleted.
+- `voice` in `/status?grades=1` has `slow` (the mode) and `backup_left`. The app shows "⚡ Voice timing" (the fast way)
+  first and "🎙️ Slow voice timing (backup only)" under it; an older word finder still gets the old two boxes.
+- `hear_one` (words written down from the singing, Whisper via voicealign.py --hear) is untouched.
+- NOT changed, on purpose: songs the slow way did but whose result wasn't used (`va.use` "") stay as they are; the
+  fast way doesn't take those over. Worth a look later.
+
+REPORT CARDS THROUGH THE TICKER. Andrew's phone showed "📊 Song report cards" stuck on "Loading…" twice (the app
+asked the PC's port 5556 straight from the phone and that request never finished; the PC itself answered fine at
+4:39 pm, so it's the phone-to-PC hop; exact cause not found).
+- ticker.py: `GET /api/wf?grades=1` and `/api/wf?redo=<file>` (`PiKaraoke.wf`) ask the word finder from the ticker
+  (20 s limit) and hand the answer back; 502 with the reason when the PC doesn't answer. Works in stand-in mode too.
+- index.html: `wfGet` asks the ticker first (25 s), then straight from the phone as before (12 s), and then says so,
+  with both reasons in small print, instead of "Loading…" for ever. If Andrew sends a screenshot of that small print
+  it says which hop failed ("no answer in 25 s" = the PC's word finder is slow or down).
+
+Tested here (pretend PC: 12 real songs, the real wordfinder.py and fastvoice.py, a stand-in player, and a STAND-IN for
+voicealign.py because its models can't be fetched in the sandbox): fast trusted at once; a held failing song done
+first (21 s) and let go; 8 failing songs fixed; 2 songs given another song's words stayed "not sure" (0 and 0.28),
+were not held, and got one slow try each once the room was quiet; the slow job stopped within 14 s of a singer
+getting in line and started again after; a broken slow result is not retried; `/voice` by hand works;
+`voice_slow: false` never starts it; `voice_slow: true` behaves as 87 did (still testing, `voice_secs` 300).
+App: four cases in real Chrome (new ticker / old ticker / PC not answering / both hanging -> message after 37 s), the
+Redo button through the ticker with awkward file names, and the two boxes for each mode. No tracebacks.
+NOT tested: on Windows or the real PC; the real voicealign.py in backup mode.
+
+**25. NEXT, not built: fill in misheard words from the lyrics site's PLAIN lyrics (Andrew's idea, Dec 11 5:07 pm).**
+Andrew: "on a couple songs when words get a little difficult to understand it misses it... that site we used at first
+to match with Spotify to get lyrics... It would run alongside and match word for word what it's picking up and then
+where there is a gap it would fill it in."
+- Where words are HEARD today (so hard words get missed): a sing-along with no timed lyrics on LRCLIB and no label
+  captions uses YouTube's automatic captions as the words (`from_captions`: "what YouTube heard IS the words",
+  `words_from: "heard"`), or Whisper overnight (`hear_one`).
+- The gap: `candidates()` only keeps LRCLIB records that have `syncedLyrics`. Records with only `plainLyrics` (the
+  words, no times) are thrown away. Plain words were useless without times; the fast voice timing can now time them.
+- Plan: for every sing-along with `words_from: "heard"`, look up plain lyrics (same search, keep `plainLyrics`),
+  match them word for word against the heard words (same song and version if most heard words turn up in order),
+  build the lines from the site's text (a rough time for each from the heard words it matched; lines nobody heard
+  go between their neighbors), then let the fast way time them from the singer's voice. Keep what was heard when
+  the match is poor (live version, different words). Keep the heard version beside it (nothing deleted).
+- Can be built and tested here without lrclib.net (blocked in the sandbox): the Jamendo test songs' words stand in
+  for the site, with words knocked out of them as the "heard" version. The live lookup gets proven on the PC.
+- First number to get from the PC: how many sing-alongs have `words_from: "heard"`.
+- Andrew at 5:18 pm: would it help the timing too ("if a word is missing you go from one word to the next and now
+  you're probably off"), or just add time? MEASURED here at 5:25 pm, 20 hand-timed songs, production settings, the
+  words damaged on purpose and what's left timed and scored (scratch script `gaps.py`, 3 random draws each):
+  all the words 94.7% of lines within 0.4 s (1.2% more than 5 s out) · 1 word in 10 missing 90.4% · 1 in 5 missing
+  84.9% · 1 in 5 missing and 1 line in 10 missing 79.8% (5.7% more than 5 s out) · 1 in 5 heard wrong 88.2% · 1 in 5
+  missing + 1 in 5 wrong + 1 line in 10 missing 67.3% (10.4% more than 5 s out) · one stretch of 4 lines not made
+  out, the rest complete 87.4% (7.1% more than 5 s out). So he's right: missing words cost timing, and complete
+  words give it back. It will NOT move the PC's "67% vs label captions": that is measured on songs whose words a
+  person typed (nothing missing there). Cost: one lookup and one more fast pass per heard song, once.
 
 ## Next (recommended to Andrew)
 00. **Confirm fast voice timing on the PC (item 21)**: is it running, how many seconds a song, did it pass its own

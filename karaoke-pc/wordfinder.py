@@ -2061,7 +2061,8 @@ def want_voice(path):
     if not c or c.get("status") not in ("ready", "none"):
         return                                                # its words aren't done yet: look again next time round
     WANTED.add(base)
-    if len(c.get("lines") or []) >= 6 and (c.get("va") or {}).get("v") != VA_V and not (c.get("fa") or {}).get("use"):
+    fa = c.get("fa") or {}                                    # (not the slow way for every song: once the fast way has had its go, that was it)
+    if len(c.get("lines") or []) >= 6 and (c.get("va") or {}).get("v") != VA_V and not fa.get("use") and (slow_mode() == "all" or fa.get("v") != FA_V):
         VA_FIRST.append(base)
         VA_SKIP.discard(base)
         log(f"{base}: picked by a singer and not voice-timed yet, so it's next in line for voice timing")
@@ -2251,7 +2252,7 @@ def careful_one():
         if not c or (c.get("depth") == "careful" and c.get("rv") == REVIEW_V) or (not vid and c.get("source") not in ("timed", "screen")):
             CAREFUL_SKIP.add(base)
             continue
-        if vid and voice_on() and (c.get("va") or {}).get("v") != VA_V and len(c.get("lines") or []) >= 6 and os.path.exists(os.path.join(HERE, "voicealign.py")):
+        if vid and voice_due(c):
             continue                                          # voice timing does a sing-along's careful look; the review only takes the ones it couldn't do
         todo.append((acceptable(grade(c, base, lib), vid), base, path, c, vid))
     todo.sort(key=lambda x: x[0])                             # the ones that aren't good enough first
@@ -2310,6 +2311,21 @@ VA_V = 1
 VA_SKIP = set()
 VA = {"off": "", "running": "", "done": 0, "failed": 0}
 VA_FIRST = []                                 # songs asked for by hand (/voice?file=...): these go before everything else
+VA_HAND = set()                               # ...the ones asked for by hand (the rest of VA_FIRST are singers' picks)
+VA_SEEN = {}                                  # backup mode: song -> its saved words' time stamp when it was last looked at
+
+
+def slow_seen(base, mark=False):
+    """Backup mode's skip list: a song is looked at again only when its saved words have changed (the fast way has
+    had its go, the review redid it), so an idle PC isn't reading every song's words every two seconds."""
+    try:
+        m = os.path.getmtime(cache_path(base))
+    except OSError:
+        m = 0
+    if mark:
+        VA_SEEN[base] = m
+        return True
+    return VA_SEEN.get(base) == m
 
 
 def voice_merge(vlines, rough, far=3.0, tol=1.5):
@@ -2366,6 +2382,37 @@ def voice_fills(vlines, times, near=0.05):
 
 def voice_on():
     return bool(CFG.get("voice", True)) and bool(CFG.get("voice_use", True)) and not VA["off"]
+
+
+def slow_mode():
+    """What the slow way (voicealign.py, about 5 minutes a song) still does. Since PC version 89 (Dec 11 2026,
+    Andrew's call: "we are only doing the fast way, testing is over") the fast way (3h below) IS the voice timing:
+    it scored as well as the slow way on this PC's own songs and takes seconds.
+      "backup" (the default): the slow way only gets a try at a sing-along whose words fail their grade AND that the
+               fast way has already had its go at without fixing it, and only while nobody's singing. No song is
+               held for it.
+      "all":   as before version 89 (every sing-along, songs held for it). wordfinder.json "voice_slow": true
+      "off":   never. wordfinder.json "voice_slow": false
+    What the slow way worked out before stays in use either way."""
+    v = CFG.get("voice_slow", "backup")
+    return "all" if v is True or v == "all" else "off" if v is False or v == "off" else "backup"
+
+
+def voice_due(c):
+    """True while a sing-along's voice timing is still to come: the overnight review waits for it (voice timing does a
+    sing-along's careful look; the review only takes the ones it couldn't do)."""
+    if len(c.get("lines") or []) < 6 or not voice_on() or (c.get("va") or {}).get("v") == VA_V:
+        return False
+    if slow_mode() == "all":
+        return os.path.exists(os.path.join(HERE, "voicealign.py"))
+    return (c.get("fa") or {}).get("v") != FA_V and fast_on() and os.path.exists(os.path.join(HERE, "fastvoice.py"))
+
+
+def slow_backup(c, base, lib):
+    """Backup mode: is this sing-along one for the slow way? Its words fail their grade and the fast way has had its
+    go without fixing it."""
+    fa = c.get("fa") or {}
+    return fa.get("v") == FA_V and not fa.get("use") and not acceptable(grade(c, base, lib), True)
 
 
 VOICE_OK = {"kept": 0.7, "heard": 0.4}        # below these the voice timing is saved and scored but not used
@@ -2463,7 +2510,9 @@ def fixable():
     if time.time() - FIX["at"] < 15:
         return FIX["yts"]
     out = []
-    if voice_on() and os.path.exists(os.path.join(HERE, "voicealign.py")):
+    every = slow_mode() == "all"                              # not every song goes to the slow way: a song is held only until the
+    if (voice_on() and os.path.exists(os.path.join(HERE, "voicealign.py"))) if every else (   # fast way has had its go (seconds)
+            fast_on() and time.time() >= FA["wait"] and os.path.exists(os.path.join(HERE, "fastvoice.py"))):
         with LOCK:
             items = [(b, p) for b, p in STATE["paths"].items() if STATE["files"].get(b) == "ready"]
         lib = _lib()
@@ -2474,6 +2523,8 @@ def fixable():
             c = raw_cached(b)
             if not c or len(c.get("lines") or []) < 6 or (c.get("va") or {}).get("v") == VA_V:
                 continue
+            if not every and (c.get("fa") or {}).get("v") == FA_V:
+                continue                                      # the fast way had its go: it plays as it is
             try:
                 if not acceptable(grade(c, b, lib), True):
                     out.append(m.group(1))
@@ -2494,6 +2545,10 @@ def voice_one():
     that aren't right yet, on two processor threads so the video on the TV isn't disturbed; a song waiting in line
     can then be fixed before its turn. It always gives way to a new song that needs its first words."""
     busy = bool(STATE.get("playing"))                         # a song is actually on the TV (a song being held doesn't count)
+    mode = slow_mode()
+    hand = [b for b in VA_FIRST if b in VA_HAND]              # asked for by hand (/voice?file=...): always allowed
+    if not hand and (mode == "off" or (mode == "backup" and (busy or not idle()))):
+        return False                                          # the fast way does this job now; backup work waits for a quiet room
     if not busy and not idle() and not VA_FIRST:
         return False                                          # people are in line: only their songs, not the overnight work
     if VA["off"] or not CFG.get("voice", True) or (busy and (not CFG.get("voice_while_playing", True) or not VA_FIRST)):
@@ -2508,10 +2563,15 @@ def voice_one():
     todo, lib = [], _lib()
     for base in bases:
         path = paths.get(base)
-        if base in VA_SKIP or not path or not is_video(path) or not os.path.exists(path):
+        if (base not in hand and slow_seen(base) if mode != "all" else base in VA_SKIP) or not path or not is_video(path) or not os.path.exists(path):
             continue
         c = cached(base)
         va0 = (c or {}).get("va") or {}
+        if mode != "all" and base not in hand:                # backup only: failing songs the fast way couldn't fix
+            lib = lib or _lib()
+            if not c or len(c.get("lines") or []) < 6 or va0.get("v") == VA_V or mode == "off" or not slow_backup(c, base, lib):
+                slow_seen(base, True)                         # (looked at again when its saved words change)
+                continue
         if c and va0.get("v") == VA_V and "use" not in va0 and not va0.get("error") and voice_on():
             r0 = voice_saved(base)                            # worked out before it was switched on: put it to use now
             if not r0 or len(r0.get("lines") or []) != len(c.get("lines") or []):
@@ -2531,8 +2591,12 @@ def voice_one():
         todo.append((2 if label_caps(base, c) else 1 if acceptable(grade(c, base, lib), True) else 0, base, path, c))   # the ones that aren't good enough first;
     if not todo:                                                                                     # label captions last (already a person's timing)
         return False
-    first = [x for x in todo if x[1] in VA_FIRST]
-    if busy or not idle():                                    # people are singing: only the next few songs in line that
+    first = [x for x in todo if x[1] in (hand if mode != "all" else VA_FIRST)]
+    if mode != "all" and (busy or not idle()) and not first:
+        return False
+    if mode != "all":
+        pass                                                  # by hand first, then the backup songs (nobody's singing)
+    elif busy or not idle():                                  # people are singing: only the next few songs in line that
         nxt = next_up({x[1] for x in first}, int(CFG.get("voice_window", 3)))   # need it; the rest wait for a quiet moment
         first = [x for x in first if x[1] in nxt]
         first.sort(key=lambda x: (x[1] != STATE.get("holding"), x[0], nxt.index(x[1])))   # held one, failing ones, play order
@@ -2543,7 +2607,10 @@ def voice_one():
     _, base, path, c = first[0] if first else sorted(todo, key=lambda x: x[0])[0]
     if base in VA_FIRST:
         VA_FIRST.remove(base)
+    by_hand = base in VA_HAND
+    VA_HAND.discard(base)
     VA_SKIP.add(base)
+    slow_seen(base, True)                                     # backup mode: one try, unless its saved words change
     VA["running"] = base
     t0 = time.time()
     out = os.path.join(voice_dir(), re.sub(r"[^\w.-]+", "_", base)[:150] + ".json")
@@ -2566,13 +2633,15 @@ def voice_one():
         # started gently during a song: keep going, but always give way to a new song that needs its first words
         held = STATE.get("holding")                           # the player is holding another song the fast way can fix in seconds
         if ((not busy and STATE.get("playing") and base not in WANTED) or queued_now() or time.time() - t0 > limit
+                or (mode != "all" and not by_hand and not idle())   # backup work: only while nobody's singing or in line
                 or (held and held != base and fast_on() and ((raw_cached(held) or {}).get("fa") or {}).get("v") != FA_V)):
             kill_tree(p)
             p.wait(20)
             VA["running"] = ""
             if time.time() - t0 <= limit:
                 VA_SKIP.discard(base)
-                if base in WANTED and base not in VA_FIRST:   # a singer's pick keeps its place at the front
+                VA_SEEN.pop(base, None)                       # it gave way: its turn comes again
+                if mode == "all" and base in WANTED and base not in VA_FIRST:   # a singer's pick keeps its place at the front
                     VA_FIRST.insert(0, base)
                 return False
             break
@@ -2593,6 +2662,7 @@ def voice_one():
         if "No module named" in va["error"] or "ModuleNotFoundError" in va["error"]:
             VA["off"] = "not installed on this PC yet: " + va["error"][:120]   # don't try every song
             VA_SKIP.discard(base)
+            VA_SEEN.pop(base, None)
             log("voice timing isn't installed on this PC yet:", va["error"][:120])
             return False                                      # nothing saved: it gets its turn once it's installed
         log(f"{base}: voice timing failed: {va['error']}")
@@ -2753,12 +2823,18 @@ def voice_summary():
         return dict(VA_SUM["sum"], running=VA["running"] or HEAR["running"], off=VA["off"], wrote_failed=HEAR["failed"])
     with LOCK:
         bases = [b for b, st in STATE["files"].items() if st == "ready" and is_video_name(b)]
-    rows, left, errs = [], 0, 0
+    rows, left, errs, mode, lib, backup = [], 0, 0, slow_mode(), None, 0
     for b in bases:
         c = cached(b)
         va = (c or {}).get("va")
         if not va or va.get("v") != VA_V:
             left += 1
+            if mode == "backup" and c and len(c.get("lines") or []) >= 6 and ((c.get("fa") or {}).get("v") == FA_V and not c["fa"].get("use")):
+                lib = lib or _lib()
+                try:
+                    backup += not acceptable(grade(c, b, lib), True)   # failing, and the fast way couldn't fix it: the slow way's to try
+                except Exception:
+                    pass
         elif va.get("error"):
             errs += 1
         else:
@@ -2770,6 +2846,7 @@ def voice_summary():
                                    "within": round(sum(x["within"] * x["n"] for x in xs) / n, 2)}
     took = [va["took"] for _, va in rows if va.get("took")]   # (songs whose words were written down carry no "took")
     s = {"done": len(rows), "left": left, "failed": errs, "secs_a_song": _median(took) if took else None, "on": voice_on(),
+         "slow": mode, "backup_left": backup,                 # "backup": the fast way is the voice timing; this one only takes what it couldn't fix
          "wrote": sum(1 for _, va in rows if va.get("how") == "heard"),   # no words anywhere: written down from the singing
          "used": {k: sum(1 for _, va in rows if va.get("use") == k) for k in ("lines", "fill", "")},
          "heard": _median([va.get("heard") or 0 for _, va in rows]),
@@ -2785,9 +2862,11 @@ def voice_summary():
 # where voicealign.py needs 5 minutes. Scored Dec 11 on 20 real songs with hand-made timings: 95% of lines within
 # 0.4 s. It marks each line "sure" when its two models agree (those are right 98% of the time).
 # It runs on every sing-along and scores itself against the label's captions, next to the slow way on the SAME songs.
-# It is put to use only once that test says it's as good as the slow way on THIS PC's songs (fast_verdict), and then
-# only on songs the slow way hasn't done: those get voice timing in seconds (a held song plays almost at once) and
-# the slow way still does them later, when nobody's singing.
+# Until PC version 88 it was put to use only once that test said it was as good as the slow way on THIS PC's songs
+# (fast_verdict), and the slow way still did every song later. SINCE VERSION 89 (Dec 11, Andrew: "only the fast way,
+# testing is over"; same 11 songs on this PC: fast 67% of lines within 0.4 s, slow 61%) it IS the voice timing: no
+# test to pass, and the slow way is a backup for failing songs it couldn't fix (slow_mode). Songs the slow way
+# had already done keep that timing.
 # wordfinder.json: "fast": false = never run it; "fast_use": true / false = use it / never use it, whatever the test says.
 FA_V = 1
 FA = {"off": "", "running": "", "done": 0, "failed": 0, "wait": 0, "caught_up": False, "streak": 0}
@@ -2948,6 +3027,12 @@ def fast_verdict(s):
     if u is True or u is False:
         return u, "switched on by hand" if u else "switched off by hand"
     same = s.get("same_songs")
+    if slow_mode() != "all":                                  # PC version 89: the test is over, this IS the voice timing
+        if same:
+            n = same["fast"]["songs"]
+            return True, (f"in use. The test it passed: {round(100 * same['fast']['within'])}% of lines within 0.4 s of the label's captions, "
+                          f"the slow way {round(100 * same['slow']['within'])}%, on the same {n} song{'' if n == 1 else 's'}")
+        return True, "in use"
     if not same or same["fast"]["songs"] < FAST_TEST["songs"] or same["fast"]["lines"] < FAST_TEST["lines"]:
         have = same["fast"]["songs"] if same else 0
         return False, f"still testing: {have} of {FAST_TEST['songs']} label-captioned songs scored both ways"
@@ -3227,6 +3312,9 @@ def fast_one():
     with open(cache_path(base), "w", encoding="utf-8") as f:
         json.dump(c2, f)
     fast_seen(base)
+    FIX["at"] = 0                                             # it's had its go: the player stops holding it
+    if slow_mode() != "all" and base in VA_FIRST and base not in VA_HAND:
+        VA_FIRST.remove(base)                                 # (not waiting for the slow way any more)
     return True
 
 
@@ -3236,6 +3324,8 @@ def fix_secs():
     slow = (VA_SUM.get("sum") or {}).get("secs_a_song") or 300
     h = STATE.get("holding")
     try:
+        if slow_mode() != "all":                              # nothing is held for the slow way any more
+            return ((FA_SUM.get("sum") or {}).get("secs_a_song") or 20) + 5
         if h and fast_on() and ((raw_cached(h) or {}).get("fa") or {}).get("v") != FA_V:
             return ((FA_SUM.get("sum") or {}).get("secs_a_song") or 20) + 5
     except Exception:
@@ -3440,6 +3530,8 @@ class H(BaseHTTPRequestHandler):
                     with open(cache_path(base), "w", encoding="utf-8") as f:
                         json.dump(c, f)
                 VA_SKIP.discard(base)
+                VA_SEEN.pop(base, None)
+                VA_HAND.add(base)                              # by hand: the slow way does it whatever "voice_slow" says
                 VA["off"] = ""
                 VA_FIRST.append(base)
             body = {"ok": ok, "va": (c or {}).get("va") if not ok else None}

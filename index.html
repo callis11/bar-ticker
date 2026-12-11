@@ -4254,17 +4254,41 @@ $("#panelCheckBtn").onclick = async () => {
     try { await fetch(`${WF()}/redo?file=` + encodeURIComponent(gradeFile)); toast("Thanks: the karaoke PC will redo this song's words next"); gradeFor = null; }
     catch (e) { toast("Couldn't reach the karaoke PC"); }
   };
+  // The word finder, asked through the ticker first (the phone can always reach the ticker; it can't always reach the
+  // PC), then straight from the phone as before. Neither is waited on for ever.
+  const wfAsk = async (url, ms) => {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+    try {
+      const r = await fetch(url, {signal: c.signal});
+      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) || {}).error || "HTTP " + r.status);
+      return await r.json();
+    } catch (e) { throw new Error(e.name === "AbortError" ? `no answer in ${Math.round(ms / 1000)} s` : e.message || String(e)); }
+    finally { clearTimeout(t); }
+  };
+  const wfGet = async what => {
+    try { return await wfAsk(`/api/wf?${what}`, 25000); }
+    catch (e) {
+      try { return await wfAsk(`${WF()}/${what.startsWith("redo=") ? "redo?file=" + what.slice(5) : "status?grades=1"}`, 12000); }
+      catch (e2) { throw new Error(`Through the ticker: ${e.message}. Straight from this phone: ${e2.message}.`); }
+    }
+  };
   $("#pkCards").addEventListener("toggle", async () => {
     if (!$("#pkCards").open) return;
+    $("#pkCardsBody").textContent = "Loading… (asking the karaoke PC)";
     try {
-      const j = await (await fetch(`${WF()}/status?grades=1`)).json(), g = j.grades || {};
+      const j = await wfGet("grades=1"), g = j.grades || {};
       const counts = "ABCDF".split("").map(k => g.overall && g.overall[k] ? chip(k === "A" ? "Great" : k === "B" ? "Good" : k === "C" ? "OK" : "Poor", k) + `<small class="dim">${g.overall[k]}</small>` : "").join(" ");
       const kd = g.kinds || {}, rv = g.review || j.review || {};
       const kline = kd.karaoke ? `<div class="revBox">🎤 Karaoke: <b>${kd.karaoke.ok} of ${kd.karaoke.songs}</b> good to go<br>🎶 Sing along: <b>${kd.sing.ok} of ${kd.sing.songs}</b> good to go${g.waiting ? `<br>⏳ ${g.waiting} still getting their words` : ""}</div>` : "";
       const rline = rv.night ? `<div class="revBox">🌙 <b>Overnight review</b> <small class="dim">(${esc(rv.last || rv.night)})</small><br>Checked ${rv.looked || 0} song${rv.looked === 1 ? "" : "s"} start to finish: fixed the words on ${rv.better || 0}, swapped ${rv.swapped || 0} for a better video.${g.to_review ? ` ${g.to_review} left to check.` : " Every song has been checked."}${(rv.still_off || []).length ? `<br><small class="dim">Still not right: ${rv.still_off.slice(-6).map(esc).join(" · ")}</small>` : ""}</div>`
         : `<div class="revBox">🌙 <b>Overnight review</b><br>Runs by itself when nobody's singing: every song is checked start to finish.${g.to_review ? ` ${g.to_review} to check.` : ""}</div>`;
       const vo = j.voice || {}, pc = x => x ? `${Math.round(100 * x.within)}% of lines within 0.4 s (typical miss ${x.med} s, ${x.songs} song${x.songs === 1 ? "" : "s"})` : "no songs to compare yet";
-      const vline = `<div class="revBox">🎙️ <b>Voice timing</b> <small class="dim">${vo.on === false ? "(switched off)" : "(times each word from the singer's own voice)"}</small><br>` + (vo.off ? `Not running: ${esc(vo.off)}`
+      const only = vo.slow === "backup" || vo.slow === "off";   // PC version 89 on: the fast way is the voice timing, the slow way a backup (or off)
+      const vused = vo.used ? `${(vo.used.lines || 0) + (vo.used.fill || 0)} sing alongs (${vo.used.lines || 0} fully, ${vo.used.fill || 0} for the blue fill on top of the label's captions)` : "";
+      const vline = only ? `<div class="revBox">🎙️ <b>Slow voice timing</b> <small class="dim">(${vo.slow === "off" ? "switched off" : "backup only"})</small><br>`
+          + (vo.slow === "off" ? "The fast way does this job now." : `Only gets a try at a song whose words are off after the fast way couldn't fix it, and only when nobody's singing. No song waits for it.<br>${vo.running ? "Working on one now" : vo.backup_left ? `${vo.backup_left} song${vo.backup_left === 1 ? "" : "s"} waiting for that try` : "None waiting right now"}${vo.off ? ` · not running: ${esc(vo.off)}` : ""}`)
+          + `${vused ? `<br>What it finished before stays in use: ${vused}` : ""}${vo.wrote || vo.wrote_failed ? `<br>✍️ Songs with no words anywhere: written down from the singing for ${vo.wrote || 0}${vo.wrote_failed ? `, ${vo.wrote_failed} couldn't be made out` : ""}` : ""}</div>`
+        : `<div class="revBox">🎙️ <b>Voice timing</b> <small class="dim">${vo.on === false ? "(switched off)" : "(times each word from the singer's own voice)"}</small><br>` + (vo.off ? `Not running: ${esc(vo.off)}`
         : !vo.done && !vo.running ? `Waiting for a quiet night. ${vo.left || 0} sing alongs to do.`
         : `${vo.done || 0} done, ${vo.left || 0} to go${vo.failed ? `, ${vo.failed} failed` : ""}${vo.secs_a_song ? ` · about ${Math.round(vo.secs_a_song / 60 * 10) / 10} min a song` : ""}${vo.running ? " · working on one now" : ""}<br>
            ${vo.used ? `In use on ${(vo.used.lines || 0) + (vo.used.fill || 0)} sing alongs (${vo.used.lines || 0} fully, ${vo.used.fill || 0} for the blue fill on top of the label's captions)${vo.used[""] ? `, ${vo.used[""]} not clear enough to use` : ""}<br>` : ""}
@@ -4276,19 +4300,19 @@ $("#panelCheckBtn").onclick = async () => {
       const hline = hp.on ? `<br>🚀 <b>Helper on:</b> ${hname} ${hp.device === "cuda" ? "(its graphics card does the work)" : "(its processor does the work)"}${hp.jobs ? ` · ${hp.jobs} song${hp.jobs === 1 ? "" : "s"} since the last restart` : ""}`
         : hp.seen_ago != null ? `<br>🚀 Helper (${hname}) not answering <small class="dim">(last heard from ${hp.seen_ago > 120 ? Math.round(hp.seen_ago / 60) + " min" : hp.seen_ago + " s"} ago)</small>: this PC is doing the work` : "";
       const fsteps = (!stp.gentle && !stp.quick && !stp.helper ? "" : `<br><small class="dim">Where the time goes, typical song:</small>${stp.helper ? `<br>🚀 On the helper: <b>${stp.helper.total} s a song</b>: unpacking and sending the sound ${stp.helper.start} s · taking the music away ${stp.helper.sep} s · listening ${stp.helper.listen} s <small class="dim">(${stp.helper.n} song${stp.helper.n === 1 ? "" : "s"})</small>` : ""}${stp.quick ? `<br>🏃 This PC, nothing on the TV: ${sg(stp.quick)}` : ""}${stp.gentle ? `<br>🐢 This PC, gentle (a song is on, or before version 85): ${sg(stp.gentle)}` : ""}`) + hline;
-      const fline = !vo.fast ? "" : `<div class="revBox">⚡ <b>Fast voice timing</b> <small class="dim">(the same job in seconds; ${fo.trusted ? "in use" : "being tested, not used yet"})</small><br>` + (fo.off ? `Not running: ${esc(fo.off)}`
+      const fline = !vo.fast ? "" : `<div class="revBox">⚡ <b>${only ? "Voice timing" : "Fast voice timing"}</b> <small class="dim">(${only ? "times each word from the singer's own voice, in seconds a song" : "the same job in seconds"}; ${fo.trusted ? "in use" : only ? "switched off" : "being tested, not used yet"})</small><br>` + (fo.off ? `Not running: ${esc(fo.off)}`
         : `${fo.done || 0} done, ${fo.left || 0} to go${fo.failed ? `, ${fo.failed} failed` : ""}${fo.secs_a_song ? ` · about ${Math.round(fo.secs_a_song)} s a song` : ""}${fo.running ? " · working on one now" : ""}<br>
-           ${fo.used && (fo.used.lines || fo.used.fill) ? `In use on ${(fo.used.lines || 0) + (fo.used.fill || 0)} sing alongs until the slow way has done them<br>` : ""}
-           <small class="dim">Same songs, against captions a person timed:</small><br>⚡ Fast: ${ss ? pct(ss.fast) : "–"} of lines within 0.4 s · 🎙️ Slow: ${ss ? pct(ss.slow) : "–"}${ss ? ` (${ss.fast.songs} songs)` : ""}<br>
-           <small class="dim">${esc(fo.why || "")}</small>${fsteps}`) + `</div>`;
-      $("#pkCardsBody").innerHTML = `<p><b>${g.acceptable || 0} of ${g.songs || 0} songs good to go</b> (B or better, checked against the video itself).</p>${kline}${rline}${vline}${fline}<div class="grades">${counts}</div>
+           ${fo.used && (fo.used.lines || fo.used.fill) ? `In use on ${(fo.used.lines || 0) + (fo.used.fill || 0)} sing alongs${only ? ` (${fo.used.lines || 0} fully, ${fo.used.fill || 0} for the blue fill on top of the label's captions)${fo.used[""] ? `, ${fo.used[""]} not sure enough to use` : ""}` : " until the slow way has done them"}<br>` : ""}
+           ${only && !ss ? "" : `<small class="dim">Same songs, against captions a person timed:</small><br>⚡ Fast: ${ss ? pct(ss.fast) : "–"} of lines within 0.4 s · 🎙️ Slow: ${ss ? pct(ss.slow) : "–"}${ss ? ` (${ss.fast.songs} songs)` : ""}<br>`}
+           ${only ? "" : `<small class="dim">${esc(fo.why || "")}</small>`}${fsteps}`) + `</div>`;
+      $("#pkCardsBody").innerHTML = `<p><b>${g.acceptable || 0} of ${g.songs || 0} songs good to go</b> (B or better, checked against the video itself).</p>${kline}${rline}${only ? fline + vline : vline + fline}<div class="grades">${counts}</div>
         <p style="margin:10px 0 4px"><b>Weakest songs</b></p>` + (g.worst || []).map(r =>
         `<div class="cardRow"><span class="crT">${r.video ? "🎶" : "🎤"} ${esc(r.title)}${r.parts ? `<br><small class="dim">${r.parts[0]} of ${r.parts[1]} parts of the song checked${r.vcheck === "off" ? " · parts are off" : r.vcheck === "unclear" ? " · couldn't check it" : ""}</small>` : ""}</span><span class="grades">${chip("", r.overall)}${chip("Fill", r.fill)}</span><button class="btn ghost" data-redo="${esc(r.file)}">Redo</button></div>`).join("");
-    } catch (e) { $("#pkCardsBody").textContent = "Couldn't reach the karaoke PC."; }
+    } catch (e) { $("#pkCardsBody").innerHTML = `The karaoke PC's word finder didn't answer. Close this and open it again in a minute.<br><small class="dim">${esc(e.message || e)}</small>`; }
   });
   $("#pkCardsBody").onclick = async e => {
     const b = e.target.closest("button[data-redo]"); if (!b) return;
-    try { await fetch(`${WF()}/redo?file=` + encodeURIComponent(b.dataset.redo)); b.textContent = "Queued"; b.disabled = true; } catch (x) {}
+    try { await wfGet("redo=" + encodeURIComponent(b.dataset.redo)); b.textContent = "Queued"; b.disabled = true; } catch (x) {}
   };
   const pkPaint = () => {
     const pk = kv.pikaraoke || {};
