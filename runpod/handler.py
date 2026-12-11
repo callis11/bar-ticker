@@ -13,15 +13,22 @@ import os
 import time
 
 T_START = time.time()
-import numpy as np
 import runpod
-import torch
+
+try:                                          # anything wrong with the machine's setup is reported in the job's answer,
+    import numpy as np                        # not lost in a crashed worker
+    import torch
+    SETUP_ERROR = ""
+except Exception:
+    import traceback
+    SETUP_ERROR = traceback.format_exc()
+    torch = np = None
 
 SEPARATOR = "htdemucs"
 LISTENER = "facebook/wav2vec2-base-960h"
 WRITER = "openai/whisper-small"
 RATE = 16000
-DEV = "cuda" if torch.cuda.is_available() else "cpu"
+DEV = "cuda" if torch is not None and torch.cuda.is_available() else "cpu"
 M = {}                                        # models, loaded once per worker
 LOAD = {}                                     # seconds each took to load (download included on a fresh worker)
 
@@ -91,7 +98,29 @@ def speedtest(secs):
     return out
 
 
+def install_log():
+    try:
+        with open("/tmp/install.log", encoding="utf-8", errors="replace") as f:
+            return f.read()[-1500:]
+    except OSError:
+        return ""
+
+
 def handler(job):
+    """Never lets the worker die on a job: what went wrong comes back as the answer."""
+    import traceback
+    if (job.get("input") or {}).get("ping"):                 # is the worker up at all? no models touched
+        return {"ok": not SETUP_ERROR, "setup_error": SETUP_ERROR[-1500:], "device": DEV, "install_secs": float(os.environ.get("INSTALL_SECS") or 0),
+                "torch": getattr(torch, "__version__", None), "install_log": install_log()[-600:]}
+    try:
+        if SETUP_ERROR:
+            raise RuntimeError("setup failed: " + SETUP_ERROR[-800:])
+        return work(job)
+    except Exception:
+        return {"error": traceback.format_exc()[-2500:], "install_log": install_log(), "model_load_secs": dict(LOAD), "device": DEV}
+
+
+def work(job):
     inp = job.get("input") or {}
     if not inp.get("speedtest"):
         raise ValueError("this worker only runs the speed test for now: send {\"speedtest\": true}")
