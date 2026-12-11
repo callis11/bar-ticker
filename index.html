@@ -789,6 +789,7 @@
       </div>
       <div id="pkVer" hidden></div>
       <button class="linkBtn" id="pkOff" style="text-align:center;padding-top:8px">👎 Words were off on this one</button>
+      <button class="linkBtn" id="pkWrong" hidden style="text-align:center;padding-top:8px">🔁 Wrong version of this song</button>
       <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span>🔉</span><input type="range" id="pkVol" min="0" max="100" step="5" style="flex:1"><span>🔊</span><b id="pkVolN" style="min-width:3.2em;text-align:right"></b></div>
     </div>
     <details class="help" id="pkCards"><summary>📊 Song report cards</summary><div id="pkCardsBody" class="hint">Loading…</div></details>
@@ -804,6 +805,7 @@
     <div class="lbl" style="margin:12px 0 4px">🙋 Up next</div>
     <div class="pkScale" id="pkScale" hidden></div>
     <div id="pkQueue" class="dim" style="font-size:14px"></div>
+    <div id="pkAlt" hidden style="margin-top:10px;padding:10px;border:1px solid #ffffff22;border-radius:12px"></div>
     <div id="pkSearch" hidden style="margin-top:14px">
       <div class="lbl" style="margin:0 0 6px">🔎 Add a song</div>
       <div class="seg" id="pkKind" style="margin:0 0 8px"><span class="segLabel">Play the</span><button data-k="video">🎶 Sing along</button><button data-k="karaoke">🎤 Karaoke</button></div>
@@ -4307,6 +4309,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#pkTap").hidden = !kv.next_line;
     $("#pkTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
     const q = pk.queue || [], ours = pk.app === "barkaoke";
+    $("#pkWrong").hidden = !(ours && n && n.id); $("#pkWrong").dataset.id = (n && n.id) || "";
     const box = $("#pkQueue"); box.textContent = "";
     if (!q.length) box.textContent = pk.next_up ? `Up next: ${pk.next_up.user} · ${pk.next_up.title}` : "Nothing in line.";
     pkTL = {got: Date.now(), now: n && !n.paused && n.secs ? Math.max(0, n.secs - (n.pos || 0)) : n && n.secs ? Math.max(0, n.secs - (n.pos || 0)) : 0,
@@ -4318,7 +4321,7 @@ $("#panelCheckBtn").onclick = async () => {
       t.textContent = `${i + 1}. ${it.user ? it.user + " · " : ""}${it.title}${it.kind === "video" ? " 🎬" : ""}${it.status === "getting" && !ours ? ` (getting it ${it.progress ? it.progress + "%" : "ready"})` : it.status === "failed" ? " (couldn't get it)" : ""}`;
       if (ours && it.status !== "failed") t.insertAdjacentHTML("beforeend", `<br><span data-cd="${i}"></span>`);
       d.appendChild(t);
-      if (ours && it.id) d.insertAdjacentHTML("beforeend", (i ? `<button class="btn ghost" data-up="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">⬆</button>` : "") + `<button class="btn ghost" data-rm="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">✕</button>`);
+      if (ours && it.id) d.insertAdjacentHTML("beforeend", (i ? `<button class="btn ghost" data-up="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">⬆</button>` : "") + `<button class="btn ghost" data-alt="${esc(it.id)}" title="Wrong version: pick another" style="flex:0 0 auto;width:auto;padding:4px 10px">🔁</button><button class="btn ghost" data-rm="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">✕</button>`);
       box.appendChild(d); });
     $("#pkSearch").hidden = !ours;
     $("#pkFind").hidden = ours || $("#pkFind").hidden; $("#pkOpen").hidden = ours;
@@ -4376,7 +4379,31 @@ $("#panelCheckBtn").onclick = async () => {
   $("#pkRestart").onclick = () => pkDo({action: "pk_restart"}, "⏮ Starting over");
   $("#pkQueue").onclick = e => { const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.rm) pkDo({action: "pk_remove", id: b.dataset.rm}, "✕ Taken out of line");
-    else if (b.dataset.up) pkDo({action: "pk_up", id: b.dataset.up}, "⬆ Moved up"); };
+    else if (b.dataset.up) pkDo({action: "pk_up", id: b.dataset.up}, "⬆ Moved up");
+    else if (b.dataset.alt) pkAlt(b.dataset.alt); };
+  // "wrong version": the other uploads of a song that's playing or in line; the one you tap takes its place and is
+  // remembered for that song, the one it replaces is never picked again
+  let pkAltFor = null, pkAltL = [];
+  const pkAlt = async id => {
+    const box = $("#pkAlt"); pkAltFor = id; box.hidden = false;
+    box.innerHTML = `<div class="hint">🔎 Finding the other versions… a few seconds.</div>`;
+    box.scrollIntoView({block: "nearest", behavior: "smooth"});
+    try {
+      const r = await kcall({action: "pk_alts", id}); if (pkAltFor !== id) return;
+      pkAltL = r.alts || [];
+      box.innerHTML = `<div class="lbl" style="margin:0 0 6px">🔁 Other versions of ${esc(r.song || "this song")}</div>`
+        + (pkAltL.length ? pkAltL.map((x, i) => `<button class="btn ghost" data-pick="${i}" style="display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px;line-height:1.3"><b>${esc(x.title)}</b><br><small class="dim">${esc(x.channel || "")}${x.dur ? " · " + esc(x.dur) : ""}${x.ready ? " · ✅ on the PC" : ""}${x.words ? " · words checked" : ""}</small></button>`).join("")
+                         : `<div class="hint">No other versions found. Try the search box below.</div>`)
+        + `<p class="hint" style="margin:6px 0 0">Tap one: it takes this song's place in line and is used from now on. The old one won't be picked again.</p>`
+        + `<button class="linkBtn" data-close="1" style="text-align:center;padding-top:6px">Never mind</button>`;
+    } catch (e) { box.hidden = true; pkAltFor = null; }
+  };
+  $("#pkWrong").onclick = () => { const id = $("#pkWrong").dataset.id; if (id) pkAlt(id); };
+  $("#pkAlt").onclick = e => { const b = e.target.closest("button"); if (!b) return; const box = $("#pkAlt");
+    if (b.dataset.close) { box.hidden = true; pkAltFor = null; return; }
+    const x = pkAltL[+b.dataset.pick], id = pkAltFor; if (!x || !id) return;
+    box.hidden = true; pkAltFor = null;
+    pkDo({action: "pk_swap", id, yt: x.yt, title: x.title, channel: x.channel, secs: x.secs}, "🔁 Swapped. The old one won't be picked again."); };
   $("#pkKind").onclick = e => { const b = e.target.closest("button"); if (!b) return; pkKind = b.dataset.k;
     try { localStorage.setItem("pk_kind2", pkKind); } catch (x) {} kpaint(); if ($("#pkQ").value.trim()) pkFind(); };
   try { $("#pkWho").value = localStorage.getItem("pk_who") || ""; } catch (e) {}

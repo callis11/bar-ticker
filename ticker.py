@@ -6537,11 +6537,27 @@ class PiKaraoke:
         first. PiKaraoke: what's on the PC, then YouTube karaoke versions."""
         if self.app == "barkaoke":
             j = json.loads(self.call("/api/search?kind=%s&q=%s" % ("video" if kind == "video" else "karaoke", urllib.parse.quote(q)), timeout=60) or b"{}")
-            mmss = lambda d: "%d:%02d" % (d // 60, d % 60) if d else ""
-            return [{"yt": r["yt"], "track": r.get("song") or r["title"], "title": r["title"], "artist": r.get("channel", ""),
-                     "art": r.get("thumb", ""), "dur": mmss(int(r.get("dur") or 0)), "secs": int(r.get("dur") or 0),
-                     "ready": bool(r.get("have")), "kind": r.get("kind"), "channel": r.get("channel", ""),
-                     "ready_in": r.get("ready_in"), "score": r.get("score"), "words": r.get("words"), "other": bool(r.get("other"))} for r in j.get("results", [])]
+            return self.rows(j)
+        return self.search_pk(q)
+
+    def alts(self, qid):
+        """The owner tapped "wrong version" on a song in line: the other uploads of it, from the karaoke PC."""
+        if self.app != "barkaoke":
+            raise ValueError("The karaoke PC isn't running our player")
+        try:
+            j = json.loads(self.call("/api/alts?id=" + urllib.parse.quote(str(qid or "")), timeout=75) or b"{}")
+        except urllib.error.HTTPError as e:
+            raise ValueError(json.loads(e.read() or b"{}").get("error") or "The karaoke PC said no")
+        return {"song": j.get("song") or "", "kind": j.get("kind") or "", "alts": self.rows(j)}
+
+    def rows(self, j):
+        mmss = lambda d: "%d:%02d" % (d // 60, d % 60) if d else ""
+        return [{"yt": r["yt"], "track": r.get("song") or r["title"], "title": r["title"], "artist": r.get("channel", ""),
+                 "art": r.get("thumb", ""), "dur": mmss(int(r.get("dur") or 0)), "secs": int(r.get("dur") or 0),
+                 "ready": bool(r.get("have")), "kind": r.get("kind"), "channel": r.get("channel", ""),
+                 "ready_in": r.get("ready_in"), "score": r.get("score"), "words": r.get("words"), "other": bool(r.get("other")), "chosen": bool(r.get("chosen"))} for r in j.get("results", [])]
+
+    def search_pk(self, q):
         out, seen = [], set()
         try:
             page = self.call("/browse?partial=1&q=" + urllib.parse.quote(q), timeout=8).decode("utf-8", "replace")
@@ -6699,7 +6715,7 @@ class PiKaraoke:
                 "app": self.app,
                 "now": ({"title": n.get("now_playing"), "user": n.get("now_playing_user"), "pos": n.get("now_playing_position"),
                          "secs": n.get("now_playing_duration"), "paused": bool(n.get("is_paused")), "kind": n.get("kind") or "karaoke",
-                         "alt_ready": bool(n.get("alt_ready")), "switching": bool(n.get("switching"))} if n.get("now_playing") else None),
+                         "alt_ready": bool(n.get("alt_ready")), "switching": bool(n.get("switching")), "id": n.get("id")} if n.get("now_playing") else None),
                 "next_up": ({"title": n.get("up_next"), "user": n.get("next_user")} if n.get("up_next") and not n.get("now_playing") else None),
                 "queue": [{"title": str(q.get("song") or q.get("title") or os.path.basename(str(q.get("file", "")))), "user": str(q.get("user", "")),
                            "id": q.get("id"), "kind": q.get("kind"), "status": q.get("status") or "ready", "progress": q.get("progress"),
@@ -6731,6 +6747,14 @@ class PiKaraoke:
             if n is None:
                 raise ValueError("The karaoke PC isn't running our player")
             self.note = f"Getting {n} popular songs ready on the karaoke PC (both versions). It works in the background."
+        elif a == "pk_swap":                                            # "wrong version": this upload takes the song's place in line
+            body = {"do": "swap", "id": j.get("id"), "yt": j.get("yt"), "title": str(j.get("title") or "")[:160],
+                    "channel": str(j.get("channel") or "")[:80], "dur": int(j.get("secs") or 0)}
+            try:
+                self.send("/api/control", json.dumps(body).encode(), "application/json", timeout=10)
+            except urllib.error.HTTPError as e:
+                raise ValueError(json.loads(e.read() or b"{}").get("error") or "The karaoke PC said no")
+            self.poll(with_queue=True)
         elif a in ("pk_switch", "pk_restart", "pk_remove", "pk_up"):    # our player: music video <-> karaoke, start over, the line
             do = {"pk_switch": "switch", "pk_restart": "restart", "pk_remove": "remove", "pk_up": "up"}[a]
             try:
@@ -8471,6 +8495,8 @@ def make_handler(ctl, feed):
                     j = json.loads(body or b"{}")
                     if str(j.get("action", "")).startswith("pk_"):      # PiKaraoke: address, words, skip, pause, volume, timing
                         try:
+                            if j.get("action") == "pk_alts":            # the other uploads of a song in line
+                                return self.send(200, PIKARAOKE.alts(j.get("id")))
                             PIKARAOKE.act(j)
                         except ValueError as e:
                             return self.send(400, {"error": str(e)})

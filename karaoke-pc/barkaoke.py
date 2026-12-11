@@ -267,13 +267,17 @@ def search(q, kind):
     kind = "video" if kind == "video" else "karaoke"
     want = norm(q)
     local = [dict(v, yt=k, have=True, score=10.0) for k, v in LIB.items()
-             if v.get("kind") == kind and want and all(w in norm(v.get("title")) for w in want.split()) and have(k)][:8]
+             if v.get("kind") == kind and want and all(w in norm(v.get("title")) for w in want.split()) and have(k)
+             and k not in TRIES.get("_wrong", [])][:8]
     asks_cover = "cover" in want.split()[-2:]
     for r in local:                                           # a copy on the PC isn't good just because it's here
         if kind == "video" and not asks_cover and (someone_else(r.get("title"), r.get("channel")) or never(r.get("title"), q) or COVER.search(r.get("title") or "")):
             r["score"], r["other"] = 0.5, True                # somebody else singing: after everything YouTube has
         elif WORDS_OK["ok"].get(r["yt"]):
             r["score"] = 11.0                                 # words checked: before a copy that isn't
+        if r["yt"] in TRIES.get("_chosen", []):
+            r["score"], r["chosen"] = 20.0, True              # the owner said "this version": always first
+            r.pop("other", None)
     local.sort(key=lambda r: -r["score"])
     poor = [r for r in local if r["score"] < 1]
     local = [r for r in local if r["score"] >= 1][:5]
@@ -293,8 +297,8 @@ def search(q, kind):
             j = json.loads(line)
         except ValueError:
             continue
-        if not j.get("id") or not j.get("title"):
-            continue
+        if not j.get("id") or not j.get("title") or j["id"] in TRIES.get("_wrong", []):
+            continue                                          # ("wrong version", said the owner: never offered again)
         r = {"yt": j["id"], "title": j["title"], "channel": j.get("channel") or j.get("uploader") or "",
              "dur": int(j.get("duration") or 0), "kind": kind, "have": bool(have(j["id"])),
              "thumb": f"https://i.ytimg.com/vi/{j['id']}/mqdefault.jpg"}
@@ -307,6 +311,8 @@ def search(q, kind):
         if qw:
             hit = sum(w in norm(r["title"] + " " + r["channel"]) for w in qw) / len(qw)
             r["score"] += 2 if hit == 1 else -4 if hit < 0.6 else 0
+        if r["yt"] in TRIES.get("_chosen", []) and r["score"] > -3:
+            r["score"], r["chosen"] = 20.0, True
         found.append(r)
     uniq = {}
     for r in found:
@@ -672,7 +678,7 @@ def purge_junk():
             if retire(x.get("file") or ""):                   # a talent show contestant: nobody means to pick these
                 log("somebody else singing it, retired:", x["title"], "/", x.get("channel"))
             continue
-        if x.get("auto") is False:
+        if x.get("auto") is False or yt in TRIES.get("_chosen", []):
             continue                                          # a guest picked this one on purpose: it stays
         stranger = not trusted_channel(x.get("title"), x.get("channel"))
         if NEVER_RECORD.search(x.get("title") or "") or (other_take(x.get("title")) and stranger) or (x.get("channel") and rank({"title": x["title"], "channel": x["channel"], "duration": x.get("dur")}, "video") <= -3):
@@ -688,6 +694,8 @@ def retire(base):
         return False
     if (STATE.get("now") or {}).get("yt") == yt or any(e.get("yt") == yt for e in STATE.get("queue", [])):
         return False                                          # someone's about to sing it: leave it alone
+    if yt in TRIES.get("_chosen", []):
+        return False                                          # the owner picked this version by hand: it stays
     TRIES.setdefault("_retired", [])
     if yt not in TRIES["_retired"]:                           # never fetch this upload again by itself (it kept coming back:
         TRIES["_retired"].append(yt)                          # retired, picked again as the "next best", graded, retired...)
@@ -945,6 +953,72 @@ def get_queue():
                         "status": e["status"], "progress": round(e.get("progress", 0)), "song": e["song"],
                         "dur": int(x.get("dur") or e.get("dur") or 0), "ready_in": secs(r_), "words_in": secs(w_), "starts_in": secs(s_)})
         return out
+
+
+# ---------------- "wrong version": the owner picks another upload of a song in line ----------------
+# The automatic pick is right most of the time. When it isn't, the owner taps "wrong version" in the app, gets the other
+# uploads of that song, and taps the right one. That one takes the song's place in line and is remembered ("_chosen":
+# first in every later search); the one it replaces is never offered again ("_wrong", and "_retired" so nothing fetches it).
+def save_tries():
+    try:
+        with open(TRIES_FILE, "w", encoding="utf-8") as f:
+            json.dump(TRIES, f)
+    except Exception as ex:
+        log("couldn't save tries.json:", ex)
+
+
+def line_entry(eid):
+    now = STATE["now"]
+    return now if now and now["id"] == eid else next((e for e in STATE["queue"] if e["id"] == eid), None)
+
+
+def alts(eid):
+    """The other uploads of a song that's playing or in line, best first."""
+    with LOCK:
+        e = line_entry(eid)
+        if not e:
+            raise ValueError("That song isn't in line any more")
+        song, kind, yt, title = e["song"], e["kind"], e["yt"], e["title"]
+    res = [r for r in search(song, kind) if r["yt"] != yt and not r.get("other") and r["yt"] not in TRIES.get("_wrong", [])][:8]
+    return {"song": song, "title": title, "kind": kind, "results": res}
+
+
+def swap(eid, yt, title="", channel="", dur=0):
+    """The owner says this song's upload is the wrong one and picked `yt` instead."""
+    if not re.match(r"^[\w-]{6,20}$", yt or ""):
+        raise ValueError("That's not a song I can get")
+    with LOCK:
+        e = line_entry(eid)
+        if not e:
+            raise ValueError("That song isn't in line any more")
+        old, old_file, playing = e["yt"], entry_file(e), e is STATE["now"]
+        if old == yt:
+            raise ValueError("That's the version it already has")
+        for key, add_, drop in (("_wrong", old, yt), ("_retired", old, yt), ("_chosen", yt, old)):
+            lst = [y for y in TRIES.get(key, []) if y != drop]
+            TRIES[key] = lst if add_ in lst else lst + [add_]
+        save_tries()
+        title = (title or (have(yt) or {}).get("title") or e["title"])[:160]
+        if playing:                                           # stop the wrong one; the right one is next, as soon as it's here
+            n = new_entry(e["who"], yt, title, e["kind"], channel, dur)
+            STATE["queue"].insert(0, n)
+            advance()
+            e = n
+        else:
+            e.update(yt=yt, title=title, song=song_name(title), channel=channel, dur=dur, alt=None,
+                     status="ready" if have(yt) else "getting", progress=0.0, err="")
+        if yt in LIB:
+            LIB[yt]["auto"] = False
+            save_lib()
+    DL.want(yt, title, e["kind"], channel, dur)
+    threading.Thread(target=find_alt, args=(e,), daemon=True).start()
+    log(f"wrong version: {old} out, {yt} in ({title})")
+    try:
+        if old_file:
+            retire(old_file)                                  # out of the library (kept in 'retired', not deleted)
+    except Exception as ex:                                   # (Windows won't move a file the TV still has open; purge_wrong() gets it later)
+        log("wrong version: couldn't move the old file yet:", ex)
+    return e
 
 
 def control(what, val=None):
@@ -1219,9 +1293,10 @@ class H(BaseHTTPRequestHandler):
                 k = norm(song_name(v.get("title"))).replace(" ", "").replace("'", "")
                 if v.get("kind") == "video" and (someone_else(v.get("title"), v.get("channel")) or not_the_record(v.get("title"))):
                     continue                                   # somebody else singing it, a concert, a cover: never the one-tap pick
-                if k and v.get("kind") in out and have(y):
+                if k and v.get("kind") in out and have(y) and y not in TRIES.get("_wrong", []):
                     ok = 1 if WORDS_OK["ok"].get(y) else 0
-                    if k not in out[v["kind"]] or ok > out[v["kind"]][k][0]:
+                    mine = y in TRIES.get("_chosen", [])       # the owner's pick is the one-tap pick
+                    if k not in out[v["kind"]] or mine or (ok > out[v["kind"]][k][0] and out[v["kind"]][k][1] not in TRIES.get("_chosen", [])):
                         out[v["kind"]][k] = [ok, y, str(v.get("title") or "")[:160], int(v.get("dur") or 0), str(v.get("channel") or "")[:60]]
             return self.reply(200, out)
         if u.path == "/api/info":
@@ -1241,6 +1316,11 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, get_queue())
         if u.path == "/queue/downloads":
             return self.reply(200, DL.status())
+        if u.path == "/api/alts":
+            try:
+                return self.reply(200, alts((q.get("id") or [""])[0]))
+            except ValueError as e:
+                return self.reply(400, {"error": str(e)})
         if u.path == "/api/search":
             qq = (q.get("q") or [""])[0].strip()
             if not qq:
@@ -1285,6 +1365,9 @@ class H(BaseHTTPRequestHandler):
                 songs = [x for x in (j.get("songs") or []) if isinstance(x, dict)]
                 threading.Thread(target=prep, args=(songs,), daemon=True).start()
                 return self.reply(200, {"ok": True, "songs": len(songs)})
+            if u.path == "/api/control" and j.get("do") == "swap":
+                e = swap(j.get("id"), j.get("yt"), j.get("title") or "", j.get("channel", ""), int(j.get("dur") or 0))
+                return self.reply(200, {"ok": True, "entry": public(e)})
             if u.path == "/api/control":
                 control(j.get("do"), j.get("value", j.get("id")))
                 return self.reply(200, {"ok": True})
