@@ -198,6 +198,9 @@ def heard(res):
     return c[len(c) // 2] if c else 0.0
 
 
+ALT = {}
+
+
 def align_lyrics(E, vocab, blank, lines, rough=None, slack=20.0):
     """Two tries, the better-heard one wins: the lyrics laid over the whole song with no hints, and (when a rough
     timing is known: rough = [seconds per line or None]) each line kept within `slack` seconds of it.
@@ -223,7 +226,12 @@ def align_lyrics(E, vocab, blank, lines, rough=None, slack=20.0):
             tries.append((lines_from(sp, owner, lines), "near"))
     if not tries:
         return None, None
-    return max(tries, key=lambda x: heard(x[0]))
+    best = max(tries, key=lambda x: heard(x[0]))
+    ALT.clear()
+    for res, how in tries:
+        if how != best[1]:
+            ALT.update(how=how, heard=heard(res), t=[r["t"] for r in res])   # the try that lost: kept for the scorecard
+    return best
 
 
 def align_song(path, lines, rough=None, threads=None):
@@ -238,7 +246,7 @@ def align_song(path, lines, rough=None, threads=None):
     res, how = align_lyrics(E, vocab, blank, lines, rough)
     if res is None:
         return {"error": "the lyrics don't fit this video's length"}
-    return {"lines": res, "how": how, "heard": heard(res), "frames": int(E.shape[0]),
+    return {"lines": res, "how": how, "heard": heard(res), "frames": int(E.shape[0]), "alt": dict(ALT),
             "secs": {"separate": round(t1 - t0, 1), "listen": round(t2 - t1, 1), "align": round(time.time() - t2, 1)}}
 
 

@@ -6486,7 +6486,7 @@ class PiKaraoke:
             return [{"yt": r["yt"], "track": r.get("song") or r["title"], "title": r["title"], "artist": r.get("channel", ""),
                      "art": r.get("thumb", ""), "dur": mmss(int(r.get("dur") or 0)), "secs": int(r.get("dur") or 0),
                      "ready": bool(r.get("have")), "kind": r.get("kind"), "channel": r.get("channel", ""),
-                     "ready_in": r.get("ready_in"), "score": r.get("score")} for r in j.get("results", [])]
+                     "ready_in": r.get("ready_in"), "score": r.get("score"), "words": r.get("words")} for r in j.get("results", [])]
         out, seen = [], set()
         try:
             page = self.call("/browse?partial=1&q=" + urllib.parse.quote(q), timeout=8).decode("utf-8", "replace")

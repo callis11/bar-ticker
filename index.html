@@ -1215,7 +1215,7 @@
       }
       return json(gview());
     }
-    if (u.includes(":5556/status")) return json({review: {night: "2026-12-10"}, voice: {done: 31, left: 86, failed: 1, secs_a_song: 262, heard: 0.71, running: "x", off: "",
+    if (u.includes(":5556/status")) return json({review: {night: "2026-12-10"}, voice: {on: true, used: {lines: 22, fill: 7, "": 2}, done: 31, left: 86, failed: 1, secs_a_song: 262, heard: 0.71, running: "x", off: "",
         vs_captions: {songs: 12, lines: 498, med: 0.14, within: 0.91}, now_vs_captions: {songs: 9, lines: 371, med: 0.31, within: 0.64}}, grades: {songs: 248, acceptable: 231, careful: 240, waiting: 2, to_review: 8, overall: {A: 196, B: 35, C: 11, D: 4, F: 2},
         kinds: {karaoke: {songs: 131, ok: 126}, sing: {songs: 117, ok: 105}}, review: {night: "2026-12-10", last: "12-11 05:40", looked: 42, better: 7, same: 35, swapped: 2, still_off: ["Zach Bryan - Nine Ball", "Linkin Park - Burn It Down"]},
         worst: [{file: "a.mp4", title: "Zach Bryan - Nine Ball (Official Audio)", video: true, overall: "D", fill: null, parts: [3, 7], vcheck: "off"}, {file: "b.mp4", title: "Linkin Park - Burn It Down (Karaoke Version)", video: false, overall: "C", fill: "C", parts: [4, 6]},
@@ -4254,9 +4254,10 @@ $("#panelCheckBtn").onclick = async () => {
       const rline = rv.night ? `<div class="revBox">🌙 <b>Overnight review</b> <small class="dim">(${esc(rv.last || rv.night)})</small><br>Checked ${rv.looked || 0} song${rv.looked === 1 ? "" : "s"} start to finish: fixed the words on ${rv.better || 0}, swapped ${rv.swapped || 0} for a better video.${g.to_review ? ` ${g.to_review} left to check.` : " Every song has been checked."}${(rv.still_off || []).length ? `<br><small class="dim">Still not right: ${rv.still_off.slice(-6).map(esc).join(" · ")}</small>` : ""}</div>`
         : `<div class="revBox">🌙 <b>Overnight review</b><br>Runs by itself when nobody's singing: every song is checked start to finish.${g.to_review ? ` ${g.to_review} to check.` : ""}</div>`;
       const vo = j.voice || {}, pc = x => x ? `${Math.round(100 * x.within)}% of lines within 0.4 s (typical miss ${x.med} s, ${x.songs} song${x.songs === 1 ? "" : "s"})` : "no songs to compare yet";
-      const vline = `<div class="revBox">🎙️ <b>Voice timing</b> <small class="dim">(testing: not used for the words yet)</small><br>` + (vo.off ? `Not running: ${esc(vo.off)}`
+      const vline = `<div class="revBox">🎙️ <b>Voice timing</b> <small class="dim">${vo.on === false ? "(switched off)" : "(times each word from the singer's own voice)"}</small><br>` + (vo.off ? `Not running: ${esc(vo.off)}`
         : !vo.done && !vo.running ? `Waiting for a quiet night. ${vo.left || 0} sing alongs to do.`
         : `${vo.done || 0} done, ${vo.left || 0} to go${vo.failed ? `, ${vo.failed} failed` : ""}${vo.secs_a_song ? ` · about ${Math.round(vo.secs_a_song / 60 * 10) / 10} min a song` : ""}${vo.running ? " · working on one now" : ""}<br>
+           ${vo.used ? `In use on ${(vo.used.lines || 0) + (vo.used.fill || 0)} sing alongs (${vo.used.lines || 0} fully, ${vo.used.fill || 0} for the blue fill on top of the label's captions)${vo.used[""] ? `, ${vo.used[""]} not clear enough to use` : ""}<br>` : ""}
            <small class="dim">Against captions a person timed:</small><br>🎙️ Voice timing: ${pc(vo.vs_captions)}<br>📝 Today's way: ${pc(vo.now_vs_captions)}`) + `</div>`;
       $("#pkCardsBody").innerHTML = `<p><b>${g.acceptable || 0} of ${g.songs || 0} songs good to go</b> (B or better, checked against the video itself).</p>${kline}${rline}${vline}<div class="grades">${counts}</div>
         <p style="margin:10px 0 4px"><b>Weakest songs</b></p>` + (g.worst || []).map(r =>

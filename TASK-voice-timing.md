@@ -70,3 +70,13 @@ TV before calling it done. Update HANDOFF.md with what was decided, why, and the
 - Andrew says yes before anything is merged to main (merging is what puts it on the PC and the ticker).
 - Bump `karaoke-pc/pc-version.txt` with every PC change. Tell Andrew what changed each time.
 - Nothing is deleted on the PC; weaker copies go to `karaoke-songs\retired`.
+
+## Update Dec 11, 7:30 am: a first version is switched on (PC version 69)
+
+See HANDOFF.md "VOICE TIMING SWITCHED ON". The medium-effort answer: voice timing as the base, lines that break from
+their neighbors put back by the old timing's spacing, label captions kept on top. What's left for the extra-effort pass:
+- judge it on the full library once ~50 songs are through (app -> Karaoke -> report cards -> Voice timing box, and
+  `words-cache/voice/*.json`); check `kept`/`put_back` against what Andrew hears;
+- use the saved `alt` try and the per-letter confidence to choose per line instead of the 1.5 s neighbor rule;
+- speed: 5.5 min a song is too slow for the whole library (smaller Demucs model, skip separation where captions exist);
+- whether on-the-fly songs can get a quick voice pass on only the first minute.

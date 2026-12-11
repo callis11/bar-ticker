@@ -1782,8 +1782,10 @@ def grade(c, base, lib=None):
     if lines and c.get("status") == "ready" and is_video_name(base):   # a music video: only its own singing proves the timing
         vc = c.get("vcheck") or {}
         pr = vc.get("parts") or {}
-        if vc.get("result") == "ok":                          # A: every part of the song that could be checked is on time
-            g["on_time"] = "A" if pr.get("ok", 0) >= 3 and pr.get("ok", 0) >= 0.5 * max(1, pr.get("all", 0)) and not vc.get("thin") else "B"
+        if vc.get("by") == "voice timing":                    # each line set by the singer's own voice
+            g["on_time"] = "A" if vc.get("kept", 0) >= 0.85 else "B"
+        elif vc.get("result") == "ok":                        # A: every part of the song that could be checked is on time
+            g["on_time"] = "A" if vc.get("agree_voice", 0) >= 0.85 or (pr.get("ok", 0) >= 3 and pr.get("ok", 0) >= 0.5 * max(1, pr.get("all", 0)) and not vc.get("thin")) else "B"
         elif vc.get("result") in ("moved", "fixed"):
             g["on_time"] = "B"                                # was off (all of it, or parts), moved to the singing
         elif vc.get("result") == "off":
@@ -1846,6 +1848,7 @@ def grade_summary():
              for k, v in (("karaoke", False), ("sing", True))}
     with LOCK:
         waiting = sum(1 for st in STATE["files"].values() if st in ("queued", "working"))
+    GRADES["rows"] = [(r["file"], r["ok"]) for r in rows]
     GRADES.update(at=time.time(), summary={"songs": len(rows), "overall": counts, "worst": rows[:12], "careful": careful, "acceptable": good,
                                            "kinds": kinds, "waiting": waiting, "review": dict(REVIEW), "to_review": sum(1 for r in rows if r["checked"] != "careful"),
                                            "fill_lines": round(FILL_STATS["filled"] / FILL_STATS["lines"], 2) if FILL_STATS["lines"] else None})
@@ -1983,6 +1986,8 @@ def cached(base):
         weak = c.get("source") in ("screen", "video") or c.get("status") == "none" or (c.get("via") and c.get("agree", 0) < 3)
         if c.get("via") == "karaoke version" and c.get("retry", 0) < 3:
             weak = True                                       # recheck the pairing (artist must match now)
+        if c.get("via") == "voice":
+            weak = False                                      # timed from this video's own singing: nothing better to retry
         return None if weak and c.get("retry", 0) < RETRY else c
     except Exception:
         return None
@@ -2189,6 +2194,8 @@ def careful_one():
         if not c or (c.get("depth") == "careful" and c.get("rv") == REVIEW_V) or (not vid and c.get("source") not in ("timed", "screen")):
             CAREFUL_SKIP.add(base)
             continue
+        if vid and voice_on() and (c.get("va") or {}).get("v") != VA_V and len(c.get("lines") or []) >= 6 and os.path.exists(os.path.join(HERE, "voicealign.py")):
+            continue                                          # voice timing does a sing-along's careful look; the review only takes the ones it couldn't do
         todo.append((acceptable(grade(c, base, lib), vid), base, path, c, vid))
     todo.sort(key=lambda x: x[0])                             # the ones that aren't good enough first
     for _, base, path, c, vid in todo:
@@ -2248,6 +2255,123 @@ VA = {"off": "", "running": "", "done": 0, "failed": 0}
 VA_FIRST = []                                 # songs asked for by hand (/voice?file=...): these go before everything else
 
 
+def voice_merge(vlines, rough, far=3.0, tol=1.5):
+    """Voice timing is right to a fifth of a second on most lines but fails in clumps (a talking intro, a closing
+    line repeated six times: 15 to 35 s out). The rough timing already in use (captions, lyrics site, karaoke
+    version) may sit at the wrong place overall, but its SHAPE -- how far apart the lines are -- is right. So: find
+    how far voice timing sits from the rough timing on most lines, and any line that breaks from its neighbors by
+    more than `tol` seconds is put back where the neighbors say it belongs.
+    vlines = [{"t", "end", "conf", "words"} or t None], rough = [seconds]. Returns (times, kept share 0..1, how many
+    put back) or (None, 0, 0) when the two don't agree enough to trust either."""
+    n = min(len(vlines), len(rough))
+    d = [(vlines[i]["t"] - rough[i]) if vlines[i].get("t") is not None and rough[i] is not None else None for i in range(n)]
+    have = [x for x in d if x is not None]
+    if len(have) < 6:
+        return None, 0.0, 0
+    D = _median(have)
+    inl = [i for i in range(n) if d[i] is not None and abs(d[i] - D) <= far]
+    if len(inl) < 0.6 * len(have):
+        return None, 0.0, 0
+    out, fixed = [], 0
+    for i in range(n):
+        near = sorted(inl, key=lambda k: abs(k - i))[:9]       # the nearest lines that agree with the song as a whole
+        loc = _median([d[k] for k in near if k != i] or [D])
+        alone = (d[i] is not None and vlines[i].get("conf", 0) >= 0.5 and abs(d[i] - loc) <= 6
+                 and all(0 <= k < n and d[k] is not None and abs(d[k] - loc) <= tol for k in (i - 1, i + 1))
+                 and vlines[i - 1]["t"] < vlines[i]["t"] < vlines[i + 1]["t"])
+        if alone:                                             # clearly heard, in order between two good lines: the
+            out.append(round(vlines[i]["t"], 2))              # rough timing is what's off here, not the voice
+        elif d[i] is None or abs(d[i] - loc) > tol:
+            out.append(None if rough[i] is None else round(rough[i] + loc, 2))
+            fixed += 1 if d[i] is not None else 0
+        else:
+            out.append(round(vlines[i]["t"], 2))
+    last = -1e9
+    for i, t in enumerate(out):                               # never out of order
+        if t is not None:
+            out[i] = last = max(t, last)
+    return out, round(1 - fixed / max(1, len(have)), 2), fixed
+
+
+def voice_fills(vlines, times, near=0.05):
+    """Word-by-word fill for the TV from the voice timing: {line no.: [[seconds after the line starts, share filled]]}.
+    Only for lines whose voice timing is within `near` seconds of where the line is shown."""
+    out = {}
+    for i, (ln, t) in enumerate(zip(vlines, times)):
+        w = ln.get("words") or []
+        if t is None or ln.get("t") is None or abs(ln["t"] - t) > near or len(w) < 2:
+            continue
+        pts = [[0.0, 0.0]] + [[round(max(0.0, b - t), 2), round((k + 1) / len(w), 3)] for k, (a, b) in enumerate(w)]
+        if all(pts[k][0] <= pts[k + 1][0] for k in range(len(pts) - 1)) and pts[-1][0] <= 15:
+            out[str(i)] = pts
+    return out
+
+
+def voice_on():
+    return bool(CFG.get("voice", True)) and bool(CFG.get("voice_use", True)) and not VA["off"]
+
+
+VOICE_OK = {"kept": 0.7, "heard": 0.4}        # below these the voice timing is saved and scored but not used
+
+
+def label_caps(base, c):
+    """True when this sing-along's words are timed by captions a person made (the record label's)."""
+    if c.get("via") != "captions":
+        return False
+    if (c.get("vcheck") or {}).get("by") == "label captions":
+        return True
+    yt = re.search(r"---([\w-]{6,})\.\w+$", base)
+    return bool(yt and glob.glob(os.path.join(CFG["cache"], "captions", yt.group(1) + ".*.vtt")))
+
+
+def voice_apply(c, r, label=False):
+    """Put a worked-out voice timing to use on this sing-along's words (c = its saved words, r = voicealign's result).
+    - Words timed by the record label's own captions keep their line times (a person set those); the voice timing
+      adds the word-by-word fill.
+    - Every other sing-along gets its lines moved to the voice timing, with the lines where it went wrong (clumps at
+      the start and end) put back by their neighbors, and the word-by-word fill with it.
+    Returns what was done ("lines", "fill" or "" when it wasn't good enough to use); changes c in place."""
+    vl, lines = r.get("lines") or [], c.get("lines") or []
+    if len(vl) != len(lines) or len(lines) < 6:
+        return ""
+    times, kept, fixed = voice_merge(vl, [t for t, _ in lines])
+    va = c.setdefault("va", {})
+    va.update(kept=kept, put_back=fixed)
+    if times is None or kept < VOICE_OK["kept"] or (r.get("heard") or 0) < VOICE_OK["heard"]:
+        va["use"] = ""
+        return ""
+    if label:
+        f = voice_fills(vl, [t for t, _ in lines], near=0.5)
+        if len(f) < 0.5 * len(lines):
+            va["use"] = ""
+            return ""
+        c["fills"], c["fills_v"], va["use"] = f, FILL_V, "fill"
+        if kept >= 0.85:                                      # a person's captions and the singer's voice agree: proven
+            c["vcheck"] = dict(c.get("vcheck") or {}, result="ok", by="label captions", agree_voice=kept)
+        return "fill"
+    if "lines_before_voice" not in c:                         # what we had, in case it ever needs putting back
+        c["lines_before_voice"], c["via_before_voice"] = lines, c.get("via")
+    lead = float(CFG.get("voice_lead", 0.15))                 # a line should show a touch before it's sung, as captions do
+    c["fills"] = {k: [[0.0, 0.0]] + [[round(a + lead, 2), b] for a, b in f[1:]] for k, f in voice_fills(vl, times).items()}
+    c["fills_v"] = FILL_V
+    c["lines"] = [[round(max(0.0, t - lead), 2) if t is not None else lines[i][0], lines[i][1]] for i, t in enumerate(times)]
+    c["ends"] = [round(ln["end"], 2) if ln.get("end") is not None and ln.get("t") is not None and abs(ln["t"] - times[i]) < 0.05 else None
+                 for i, ln in enumerate(vl)]
+    c["via"], c["source"] = "voice", c.get("source") or "timed"
+    c["vcheck"] = {"result": "ok", "by": "voice timing", "kept": kept, "put_back": fixed, "heard": r.get("heard")}
+    c["depth"], c["rv"] = "careful", REVIEW_V                 # this was the careful look: the overnight review leaves it be
+    va["use"] = "lines"
+    return "lines"
+
+
+def voice_saved(base):
+    try:
+        with open(os.path.join(voice_dir(), re.sub(r"[^\w.-]+", "_", base)[:150] + ".json"), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
 def voice_dir():
     d = os.path.join(CFG["cache"], "voice")
     os.makedirs(d, exist_ok=True)
@@ -2283,19 +2407,31 @@ def voice_one():
     with LOCK:
         bases = [b for b, st in STATE["files"].items() if st == "ready"]
         paths = dict(STATE["paths"])
-    todo = []
+    todo, lib = [], _lib()
     for base in bases:
         path = paths.get(base)
         if base in VA_SKIP or not path or not is_video(path) or not os.path.exists(path):
             continue
         c = cached(base)
-        if not c or len(c.get("lines") or []) < 6 or (c.get("va") or {}).get("v") == VA_V:
+        va0 = (c or {}).get("va") or {}
+        if c and va0.get("v") == VA_V and "use" not in va0 and not va0.get("error") and voice_on():
+            r0 = voice_saved(base)                            # worked out before it was switched on: put it to use now
+            if not r0 or len(r0.get("lines") or []) != len(c.get("lines") or []):
+                c.pop("va")                                   # the words were redone since: it gets worked out again
+                va0, did = {}, ""
+            else:
+                did = voice_apply(c, r0, label_caps(base, c))
+                c["va"]["use"] = did
+            with open(cache_path(base), "w", encoding="utf-8") as f:
+                json.dump(c, f)
+            GRADES["at"] = VA_SUM["at"] = 0
+            if did:
+                log(f"{base}: voice timing put to use ({did}; {c['va'].get('kept')} of its lines kept, {c['va'].get('put_back')} put back by their neighbors)")
+        if not c or len(c.get("lines") or []) < 6 or va0.get("v") == VA_V:
             VA_SKIP.add(base)
             continue
-        yt = re.search(r"---([\w-]{6,})\.\w+$", base)
-        has_caps = bool(yt and glob.glob(os.path.join(CFG["cache"], "captions", yt.group(1) + ".*.json3")))
-        todo.append((not has_caps, base, path, c))            # videos with captions first: they can be scored against a person's timing
-    if not todo:
+        todo.append((2 if label_caps(base, c) else 1 if acceptable(grade(c, base, lib), True) else 0, base, path, c))   # the ones that aren't good enough first;
+    if not todo:                                                                                     # label captions last (already a person's timing)
         return False
     first = [x for x in todo if x[1] in VA_FIRST]
     _, base, path, c = first[0] if first else sorted(todo, key=lambda x: x[0])[0]
@@ -2363,6 +2499,14 @@ def voice_one():
         log(f"{base}: voice timing worked out in {va['took']} s (heard {va.get('heard')}, vs the words in use {va.get('vs_now')}, vs captions {va.get('vs_caps')})")
     c2 = cached(base) or c                                    # the song may have been redone meanwhile
     c2["va"] = va
+    if not va.get("error") and voice_on() and c2.get("lines") == c.get("lines"):
+        did = voice_apply(c2, r, label_caps(base, c2))
+        c2["va"]["use"] = did
+        if did:
+            GRADES["at"] = 0
+            FILL_SEEN.discard(base)
+            log(f"{base}: voice timing put to use ({did}; {va.get('kept')} of its lines kept, {va.get('put_back')} put back by their neighbors)")
+            review_note("better" if did == "lines" else "same", base, ok=True)
     with open(cache_path(base), "w", encoding="utf-8") as f:
         json.dump(c2, f)
     VA_SUM["at"] = 0
@@ -2370,6 +2514,7 @@ def voice_one():
 
 
 VA_SUM = {"at": 0, "sum": {}}
+TURN = [False]
 
 
 def voice_summary():
@@ -2394,7 +2539,8 @@ def voice_summary():
         return None if not n else {"songs": len(xs), "lines": n, "med": _median([x["med"] for x in xs]),
                                    "within": round(sum(x["within"] * x["n"] for x in xs) / n, 2)}
     took = [va["took"] for _, va in rows]
-    s = {"done": len(rows), "left": left, "failed": errs, "secs_a_song": _median(took),
+    s = {"done": len(rows), "left": left, "failed": errs, "secs_a_song": _median(took), "on": voice_on(),
+         "used": {k: sum(1 for _, va in rows if va.get("use") == k) for k in ("lines", "fill", "")},
          "heard": _median([va.get("heard") or 0 for _, va in rows]),
          "vs_captions": pool("vs_caps"), "now_vs_captions": pool("now_vs_caps"), "vs_now": pool("vs_now"),
          "weakest": [{"title": title_of(b)[:60], "heard": va.get("heard"), "vs_caps": va.get("vs_caps")}
@@ -2440,18 +2586,18 @@ def worker():
                     continue
             except Exception as e:
                 log("fill timing:", e)
-            try:
-                if careful_one():
-                    continue
-            except Exception as e:
-                log("careful pass:", e)
-            try:
-                if voice_one():                               # last of all: voice timing, in shadow
-                    continue
-            except Exception as e:
-                VA["running"] = ""
-                log("voice timing:", e)
-            time.sleep(2)
+            TURN[0] = not TURN[0]                             # the review (karaoke versions) and the voice timing (sing-alongs) take turns
+            did = False
+            for step in ((careful_one, voice_one) if TURN[0] else (voice_one, careful_one)):
+                try:
+                    if step():
+                        did = True
+                        break
+                except Exception as e:
+                    VA["running"] = ""
+                    log("voice timing:" if step is voice_one else "careful pass:", e)
+            if not did:
+                time.sleep(2)
             continue
         base = os.path.basename(job)
         try:
@@ -2534,6 +2680,13 @@ class H(BaseHTTPRequestHandler):
                 body["grades"] = grade_summary()
             if q.get("grades") or q.get("voice"):
                 body["voice"] = voice_summary()
+        elif u.path == "/ok":                                  # {youtube id: 1 good to go / 0 not yet}: the guest page's badge
+            body = {}
+            grade_summary()
+            for fb, ok in GRADES.get("rows") or []:
+                m = re.search(r"---([\w-]{6,})\.\w+$", fb)
+                if m:
+                    body[m.group(1)] = 1 if ok else 0
         elif u.path == "/voice":                               # work out this song's voice timing next (a test by hand)
             base = q.get("file", [""])[0]
             c = cached(base)

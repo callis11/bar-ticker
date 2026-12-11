@@ -465,7 +465,8 @@ function verTag(s, i, all) {
     : /\blive\b/.test(t) ? "🎸 Live" : /lyric/.test(t) ? "📝 Lyric video" : "📹 Video";
   const best = !s.ready && i === all.findIndex(x => !x.ready) && all.length > 1 ? " · 👍 Best match" : "";
   const who = s.channel ? " · by " + esc(s.channel.replace(/ - topic$/i, "")) : "";
-  return kind + who + best;
+  const words = s.words === 1 ? " · ✅ Words checked" : s.words === 0 ? " · ⏳ Words still being checked" : "";
+  return kind + who + best + words;
 }
 // tap once: the button asks "Tap again"; tap again within 4 s to go (no pop-up)
 function tapTwice(btn, label) {

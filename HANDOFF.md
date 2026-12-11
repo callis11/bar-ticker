@@ -206,6 +206,47 @@ of the song clearly elsewhere on strong matches; otherwise the song is "unclear"
   there are no label captions to lean on. 326 s a song. 180 sing-alongs still to do (it only runs after the review).
 - The overnight watch ended here; no check is scheduled.
 
+## Dec 11, 7:30 am: VOICE TIMING SWITCHED ON (PC version 69) -- branch `claude/voice-timing-on`
+
+Andrew asked to "fix all" the open items from the morning summary. What changed:
+
+**1. Voice timing is now used, not just scored** (`wordfinder.py`: `voice_merge`, `voice_fills`, `voice_apply`, `label_caps`, `voice_on`).
+- The weak spot was clumps: lines at the very start/end landing 15-35 s out (talking intro, a closing line repeated).
+  Fix = `voice_merge`: the timing already in use may sit in the wrong place, but the gaps between its lines are right.
+  Any voice line that breaks from its neighbors by more than 1.5 s is put back where the neighbors say. One clearly
+  heard line alone between two good ones is kept (there the rough timing is what's off).
+- Scored on the real overnight results (6 songs whose label captions line up 1:1, 277 lines): raw voice 76% within
+  0.4 s / 89% within 1 s, worst line 34.8 s. After the fix, worked from a deliberately bad starting timing (7 s late,
+  jittery): 76% / 92%, worst line 3.8 s. Worked from good timing: 82% / 96%, worst 1.5 s.
+- What it does per sing-along (`voice_apply`):
+  - words timed by the label's own captions: line times stay (a person set them); voice adds the word-by-word blue
+    fill; if voice agrees on 85%+ of lines the song is graded A (two independent checks agree).
+  - every other sing-along: lines move to the voice timing (0.15 s early, `voice_lead`, like captions), fill and line
+    ends come with it, `via` becomes "voice", graded A when 85%+ of lines were kept, B otherwise. The old lines are
+    kept in `lines_before_voice`.
+  - not used when under 70% of lines kept or the singing was heard poorly (`VOICE_OK`); those go to the old review.
+- Songs already worked out overnight are put to use from their saved results at once (no 5-minute rerun). If the words
+  were redone since, the song is worked out again.
+- Order of work when nobody's singing: the review (karaoke versions) and voice timing (sing-alongs) now take turns;
+  sing-alongs that aren't good enough go first, label-caption ones last. The old review skips a sing-along until voice
+  timing has had its go. `cached()` no longer retries a voice-timed song.
+- Switch: `"voice_use": false` in wordfinder.json turns it back to score-only. `voicealign.py` also saves the losing
+  try's times (`alt`) for later study.
+- On-the-fly songs are unchanged: the fast way first (seconds), voice timing upgrades them later while idle.
+- Tested on copies of the PC's real cache files end to end (9 of 10 put to use: 3 fully, 6 fill; the 10th had its
+  words redone and gets worked out again). NOT yet confirmed by ear -- still needs Andrew to play a few.
+
+**2. Karaoke version picker** (`barkaoke.py` `ODD_KARAOKE`): ukulele / piano / acoustic / stripped / lower-higher key /
+guide melody / slowed / nightcore uploads lose 6 points unless the search asks for that ("Piano Man" is fine).
+
+**3. Guest page**: songs already on the PC show "Words checked" or "Words still being checked" in search results
+(word finder `/ok` -> player `WORDS_OK` -> `words` on search results -> ticker passes it -> `play.html` `verTag`).
+
+**4. App**: the Voice timing box now says how many sing-alongs it's in use on.
+
+Still open: Spotify on the karaoke PC for "Jukebox on the PC" (Andrew has to install and sign in); confirm by ear;
+~5.5 min a song means the ~180 sing-alongs take about two quiet nights.
+
 ## Next (recommended to Andrew)
 0. **Tomorrow (Dec 11), with Andrew, at higher effort: the full brief is `TASK-voice-timing.md`.** Andrew will switch Fable 5.2 from medium to extra effort
    for this one conversation, then back. Start by reminding him to switch it. The job: read the voice timing scores

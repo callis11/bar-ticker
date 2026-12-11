@@ -103,6 +103,10 @@ ACOUSTIC = re.compile(r"\bacoustic\b|\bunplugged\b|\bstripped\b", re.I)
 ASKS = {"acoustic": ("acoustic", "unplugged", "stripped"), "live": ("live", "concert"), "cover": ("cover",)}
 
 
+ODD_KARAOKE = re.compile(r"\b(ukulele|piano|acoustic|unplugged|stripped|guitar only|acoustic guitar|slow(?:ed)? version|lower key|higher key|key of [a-g]\b"
+                         r"|[+-]\d ?(?:key|semitones?)|melody|guide melody|instrumental only|music box|lullaby|8.?bit|nightcore|sped up|reverb)\b", re.I)
+
+
 def other_take(title):
     """"acoustic" / "live" / "cover" / "" for a title (the first that fits)."""
     t = title or ""
@@ -134,6 +138,8 @@ def rank(r, kind, q=""):
         sc += 2 if "karaoke" in t else -3
         sc -= 2 if re.search(r"\b(with lyrics|lyric video|cover|live|reaction|tutorial|duet with me|male key|female key)\b", t) else 0
         sc -= 3 if re.search(r"\b(with (lead )?vocals?|lead vocal|full vocals?|original vocals?)\b", t) else 0   # light backing vocals are fine
+        odd = ODD_KARAOKE.findall(t)                            # not the record's own sound: only when that's what was asked for
+        sc -= 6 if odd and not any(w in norm(q).split() for o in odd for w in norm(o).split()) else 0
     else:                                                       # sing along: the real song; our words go on top
         topic = ch.endswith(" - topic")                         # YouTube's album-cover upload of the record
         trusted = trusted_channel(t, ch, q) or "music" == ch[-5:] and norm(ch[:-5]) in norm(t)
@@ -267,6 +273,8 @@ def search(q, kind):
     for r in res:
         r.setdefault("thumb", f"https://i.ytimg.com/vi/{r['yt']}/mqdefault.jpg")
         r["song"] = song_name(r["title"])
+        if r.get("have") and r["yt"] in WORDS_OK["ok"]:       # already on the PC: are its words good to go?
+            r["words"] = WORDS_OK["ok"][r["yt"]]
         r["ready_in"] = 0 if r.get("have") else int(round(wait))
     return res
 
@@ -328,6 +336,9 @@ DL_TIMES = []                                                 # seconds the last
 WF = {"at": 0, "st": {}}                                      # the word finder's /status, refreshed every few seconds
 
 
+WORDS_OK = {"at": 0, "ok": {}}                                # {youtube id: 1 words good to go / 0 not yet}, from the word finder
+
+
 def word_finder_loop():
     while True:
         try:
@@ -335,6 +346,13 @@ def word_finder_loop():
                 WF.update(st=json.loads(r.read() or b"{}"), at=time.time())
         except Exception:
             WF["st"] = {}
+        if time.time() - WORDS_OK["at"] > 90:
+            WORDS_OK["at"] = time.time()
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:5556/ok", timeout=20) as r:
+                    WORDS_OK["ok"] = json.loads(r.read() or b"{}")
+            except Exception:
+                pass
         time.sleep(4)
 
 
