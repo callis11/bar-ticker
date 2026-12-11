@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 77 (merged ~12:50 pm Dec 11; the PC was confirmed on 76 at 12:35 pm).** 438 songs. Voice timing and the Whisper step are running for real (item 10; three more songs written down 11:53-12:12). Memory 16 GB. The PC stands in when the ticker is off (item 11; not yet confirmed by Andrew). Guest page one-tap + Remove (item 12).
+- **Main = karaoke PC version 78 (merged ~1:05 pm Dec 11; the PC was on 76 at 12:45 pm, 77/78 not confirmed).** 438 songs. Voice timing and the Whisper step are running for real (item 10). Memory 16 GB. Stand-in when the ticker is off (item 11, unconfirmed). Guest page one-tap + Remove + confirmation bar (item 12). Picked songs first for voice timing (item 13).
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -361,6 +361,15 @@ Andrew: "there's such a pause after you hit a song", then "does it really need d
   said so. Now a green bar at the bottom of the screen (`flash`, `addedMsg`) says "✓ <song> is in / You're number N
   in line / It's starting now!", red when it couldn't be found or was refused, and the button reads "✓ Added" for 6 s.
 - Also: the PC's address was seen as 192.168.4.100 (not .90) at 12:35 pm; no router reservation yet.
+
+**13. Songs singers actually pick go first for voice timing (PC version 78, merged Dec 11 ~1:05 pm).** Andrew sang
+"Sweet Caroline" (sing-along, `5JfU4PKgmJc`): words two full lines ahead by the end. Its words were still the QUICK
+kind from Dec 10 (borrowed from the karaoke version, shifted -20 s, never reviewed, no voice timing): one of the ~170
+sing-alongs voice timing hadn't reached. Fixes: (a) asked the PC by hand to voice-time it next (`/voice?file=`);
+(b) `want_voice` in the word finder's `watcher`: any sing-along playing or in line that has no voice timing goes to
+the front of `VA_FIRST` (done as soon as nothing's playing; keeps its place if a guest interrupts). Also fixed a
+busy-loop the worker would have had while `VA_FIRST` waited during a song. Check after: its cache JSON should show
+`via: "voice"`; ask Andrew to sing it again.
 
 Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
 

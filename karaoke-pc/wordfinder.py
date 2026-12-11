@@ -2048,6 +2048,25 @@ def pk_get(p, timeout=4):
         return json.loads(r.read() or b"null")
 
 
+WANTED = set()
+
+
+def want_voice(path):
+    """A sing-along somebody actually picked (playing or in line) that hasn't had its voice timing yet goes to the
+    front of that queue: it's done as soon as nothing's playing, so it's right the next time it's sung."""
+    base = os.path.basename(path)
+    if base in WANTED or base in VA_FIRST or not is_video(path) or not voice_on():
+        return
+    c = raw_cached(base)
+    if not c or c.get("status") not in ("ready", "none"):
+        return                                                # its words aren't done yet: look again next time round
+    WANTED.add(base)
+    if len(c.get("lines") or []) >= 6 and (c.get("va") or {}).get("v") != VA_V:
+        VA_FIRST.append(base)
+        VA_SKIP.discard(base)
+        log(f"{base}: picked by a singer and not voice-timed yet, so it's next in line for voice timing")
+
+
 def watcher():
     while True:
         try:
@@ -2055,12 +2074,14 @@ def watcher():
             STATE["playing"] = bool(isinstance(n, dict) and n.get("now_playing") and not n.get("is_paused"))
             if isinstance(n, dict) and n.get("file") and os.path.exists(n["file"]):
                 remember(n["file"], first=True)               # our player says which file is on
+                want_voice(n["file"])
             q = pk_get("/get_queue") or []
             line = set()
             for it in (q if isinstance(q, list) else []):
                 f = it.get("file") if isinstance(it, dict) else None
                 if f and os.path.exists(f):
                     remember(f, first=True)
+                    want_voice(f)
                     line.add(os.path.basename(f))
             if isinstance(q, list) and q:
                 line.add("(line)")                            # someone's waiting even if their song isn't here yet
@@ -2489,6 +2510,8 @@ def voice_one():
             VA["running"] = ""
             if time.time() - t0 <= limit:
                 VA_SKIP.discard(base)
+                if base in WANTED and base not in VA_FIRST:   # a singer's pick keeps its place at the front
+                    VA_FIRST.insert(0, base)
                 return False
             break
     VA["running"] = ""
@@ -2702,7 +2725,7 @@ def worker():
         job = None
         if VA_FIRST and idle():                               # a voice timing test asked for by hand: before anything else
             try:                                              # (new songs arriving overnight would keep it waiting for hours)
-                if not voice_one():
+                if not voice_one() and idle():                # nothing it could do for the first one: move on
                     del VA_FIRST[:1]
             except Exception as e:
                 VA["running"] = ""
@@ -2716,9 +2739,10 @@ def worker():
                 STATE["files"][todo[0]] = "working" if job else "missing"
                 STATE["busy"], STATE["busy_at"] = todo[0], time.time()
         if not job:
-            if VA_FIRST:                                      # asked for by hand: before the fill and the review
+            if VA_FIRST and idle():                           # asked for by hand, or picked by a singer: before the fill and the review
                 try:
-                    voice_one()
+                    if not voice_one():
+                        time.sleep(2)
                 except Exception as e:
                     VA["running"] = ""
                     log("voice timing:", e)
