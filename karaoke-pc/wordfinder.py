@@ -389,10 +389,21 @@ def split_title(name):
     return s, "", s
 
 
+LRC_STATS = {"ok": 0, "failed": 0, "last_error": "", "at": ""}   # shown on /status: is the timed-words site reachable?
+
+
 def lrclib(path):
     req = urllib.request.Request(LRCLIB + path, headers={"User-Agent": "bar-ticker karaoke pc (github.com/callis11/bar-ticker)"})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        return json.loads(r.read())
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            out = json.loads(r.read())
+        LRC_STATS["ok"] += 1
+        return out
+    except Exception as e:
+        LRC_STATS["failed"] += 1
+        LRC_STATS["last_error"], LRC_STATS["at"] = f"{type(e).__name__}: {e}"[:200], time.strftime("%m-%d %H:%M")
+        log("LRCLIB:", LRC_STATS["last_error"])
+        raise
 
 
 def parse_lrc(text):
@@ -819,8 +830,9 @@ def words_for_file(path):
             continue                                        # flicker and half-read lines
         if last and similar(last, s["t"]) >= 0.8:
             continue
-        lines.append([round(float(s["a"]), 2), s["t"].capitalize()])
+        lines.append([round(float(s["s"] if s.get("s") is not None else s["a"]), 2), s["t"].capitalize()])   # sung, not shown
         last = s["t"]
+    lines.sort(key=lambda x: x[0])
     log(f"{base}: no timed words fit, using {len(lines)} lines read off the screen")
     return {"v": VERSION, "status": "ready" if lines else "none", "source": "screen", "title": track, "artist": artist,
             "shift": 0, "agree": 0, "lines": lines}
@@ -968,7 +980,7 @@ def fill_one():
         if is_video(path):
             vids.append((base, path, c))
             continue
-        if c.get("source") != "timed":
+        if c.get("source") not in ("timed", "screen"):
             c["fills"], c["fills_v"] = {}, FILL_V
         else:
             t0 = time.time()
@@ -1234,7 +1246,7 @@ class H(BaseHTTPRequestHandler):
                         "busy_for": round(time.time() - STATE.get("busy_at", time.time())) if STATE["busy"] else 0,
                         "order": [b for b, st in STATE["files"].items() if st == "queued"],
                         "songs_dir": CFG.get("songs_dir"), "took": dict(STATE["took"]), "ocr": OCR_PICK,
-                        "fills": dict(FILL_STATS)}
+                        "fills": dict(FILL_STATS), "lrclib": dict(LRC_STATS)}
         else:
             self.send_response(404)
             self.end_headers()
