@@ -95,10 +95,16 @@ def rank(r, kind):
     else:                                                       # sing along: the real song; our words go on top
         topic = ch.endswith(" - topic")                         # YouTube's album-cover upload of the record
         sc += 4 if (ch.endswith("vevo") or "official" in ch or "records" in ch) else 2 if topic else 0
-        sc += 3 if "official" in t and "video" in t else 1 if re.search(r"official (audio|visuali[sz]er)", t) or topic else 0
+        sc += 5 if "official" in t and "video" in t else 1 if re.search(r"official (audio|visuali[sz]er)", t) or topic else 0
+        sc += 2 if ch and not topic and norm(ch.replace("vevo", "")).replace(" ", "") in norm(t).replace(" ", "") else 0   # the artist's own channel
         sc -= 4 if "karaoke" in t else 0
         sc -= 4 if re.search(r"\b(lyrics?|lyric video)\b", t) else 0   # words already on it: ours would double up
         sc -= 2 if re.search(r"\b(cover|live|reaction|tutorial|instrumental|8d|slowed|sped up|remix)\b", t) else 0
+        trusted = topic or ch.endswith("vevo") or "official" in ch or "records" in ch or "music" == ch[-5:] and norm(ch[:-5]) in norm(t)
+        if not trusted:                                         # a stranger's upload: must look like the artist's own
+            sc -= 2 if ch and norm(ch.replace("vevo", "")) not in norm(t).replace(" ", "") and norm(ch) not in norm(t) else 0
+            words = re.sub(r"[\(\[].*?[\)\]]", " ", t).split()
+            sc -= 4 if len(words) > 9 else 0                   # "Song - Artist A heartfelt and introspective song"
     d = r.get("duration") or 0
     sc -= 3 if d and (d < 90 or d > 600) else 0                  # shorts and hour-long mixes
     return sc
@@ -185,6 +191,10 @@ def search(q, kind):
              "dur": int(j.get("duration") or 0), "kind": kind, "have": bool(have(j["id"])),
              "thumb": f"https://i.ytimg.com/vi/{j['id']}/mqdefault.jpg"}
         r["score"] = rank({"title": r["title"], "channel": r["channel"], "duration": r["dur"]}, kind)
+        qw = [w for w in want.split() if len(w) > 2]          # the song and artist asked for must be in it
+        if qw:
+            hit = sum(w in norm(r["title"] + " " + r["channel"]) for w in qw) / len(qw)
+            r["score"] += 2 if hit == 1 else -4 if hit < 0.6 else 0
         found.append(r)
     uniq = {}
     for r in found:
@@ -490,6 +500,14 @@ def better_version(base, kind):
     DL.want(r["yt"], r["title"], kind, r.get("channel", ""), r.get("dur", 0), low=True)
     log(f"better: trying another {kind} upload of {name}: {r['title']}")
     return r["yt"]
+
+
+def purge_junk():
+    """Sing-along videos picked before the stricter check (stock footage, fan uploads): move them out."""
+    for yt, x in list(LIB.items()):
+        if x.get("kind") == "video" and x.get("channel") and rank({"title": x["title"], "channel": x["channel"], "duration": x.get("dur")}, "video") <= -3:
+            if retire(x.get("file") or ""):
+                log("junk upload retired:", x["title"], "/", x["channel"])
 
 
 def retire(base):
@@ -948,7 +966,7 @@ def main():
     threading.Thread(target=lambda: (time.sleep(2), open_tv()), daemon=True).start()
     threading.Thread(target=keep_tv, daemon=True).start()
     threading.Thread(target=fill_twins, daemon=True).start()
-    threading.Thread(target=lambda: [(scan_library(), time.sleep(600)) for _ in iter(int, 1)], daemon=True).start()
+    threading.Thread(target=lambda: [(scan_library(), purge_junk(), time.sleep(600)) for _ in iter(int, 1)], daemon=True).start()
     srv.serve_forever()
 
 

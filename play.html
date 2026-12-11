@@ -222,13 +222,13 @@
       const v = view(); if (!u.includes("pid=demo")) delete v.me; return json(v);
     }
     if (u.startsWith("/api/songs")) {
-      const q = u.includes("?q=") ? decodeURIComponent(u.split("?q=")[1]).toLowerCase() : null;
+      const qm = u.match(/[?&]q=([^&]*)/), q = qm ? decodeURIComponent(qm[1]).replace(/\+/g, " ").toLowerCase() : null;
       if (u.includes("genre=")) return json({results: [["Whiskey Glasses", "Morgan Wallen"], ["Fast Car", "Luke Combs"], ["Last Night", "Morgan Wallen"],
         ["Tennessee Whiskey", "Chris Stapleton"], ["Something In The Orange", "Zach Bryan"], ["Austin", "Dasha"], ["Lose Control", "Teddy Swims"],
         ["A Bar Song (Tipsy)", "Shaboozey"], ["Pink Pony Club", "Chappell Roan"], ["Mr. Brightside", "The Killers"], ["Uptown Funk", "Mark Ronson, Bruno Mars"],
         ["Livin' On A Prayer", "Bon Jovi"]].map(([track, artist], i) => ({uri: "spotify:track:g" + i, id: "g" + i, track, artist, secs: 200, art: ""}))});
       if (q != null && !SONGS.some(s => s.toLowerCase().includes(q)) && q.length >= 3)
-        return json({results: [{uri: "spotify:track:demoq", id: "dq", track: decodeURIComponent(u.split("?q=")[1]).replace(/\+/g, " "), artist: "", secs: 210, art: ""}]});
+        return json({results: [{uri: "spotify:track:demoq", id: "dq", track: q, artist: "", secs: 210, art: ""}]});
       if (q != null) return json({results: SONGS.filter(s => s.toLowerCase().includes(q) || q.length < 3).concat(SONGS).slice(0, 6).map((s, i) => {
         const [track, artist] = s.split(" · "); return {uri: "spotify:track:demo" + i, id: "d" + i, track, artist, secs: 200 + i * 7, art: ""}; })});
       if (body && body.action === "vote") { const r = K.requests.find(r => r.uri === body.uri);
@@ -442,6 +442,16 @@ $("#sgSave").onclick = () => { const n = $("#sgNm").value.trim(); if (!n) return
   name = n; try { localStorage.setItem("trivia_name", n); } catch (e) {} singPaint(); };
 $("#sgNm").onkeydown = e => { if (e.key === "Enter") $("#sgSave").onclick(); };
 $("#sgChg").onclick = e => { e.preventDefault(); name = ""; $("#sgNm").value = ""; singPaint(); };
+// tap once: the button asks "Tap again"; tap again within 4 s to go (no pop-up)
+function tapTwice(btn, label) {
+  if (btn.dataset.armed === "1") { btn.dataset.armed = ""; clearTimeout(btn._arm); return true; }
+  document.querySelectorAll("[data-armed='1']").forEach(x => { x.dataset.armed = ""; if (x._label != null) x.innerHTML = x._label; });
+  btn._label = btn.innerHTML; btn.dataset.armed = "1";
+  btn.innerHTML = label || "✓ Tap again";
+  btn._arm = setTimeout(() => { btn.dataset.armed = ""; btn.innerHTML = btn._label; }, 4000);
+  if (navigator.vibrate) navigator.vibrate(15);
+  return false;
+}
 async function singFind() {
   const q = $("#sgQ").value.trim(); if (!q) return;
   $("#sgRes").innerHTML = '<p class="dim">Looking…</p>'; $("#sgMsg").textContent = "";
@@ -453,7 +463,7 @@ async function singFind() {
   $("#sgRes").onclick = async e => {
     const b = e.target.closest(".song"); if (!b) return;
     const s = r.results[+b.dataset.i];
-    if (!confirm(`Sing "${s.track}"${s.artist ? " by " + s.artist : ""}?`)) return;
+    if (!tapTwice(b, `<span><b>✓ Tap again to sing</b><small>${esc(s.track)}</small></span>`)) return;
     const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
       body: JSON.stringify(Object.assign({who: name}, s))})).json();
     if (a.error) { $("#sgMsg").textContent = a.error; return; }
@@ -624,18 +634,22 @@ function ideasPaint() {
     const s = L[+b.dataset.i];
     let pick = s.uri && !(SG && SG.pk) ? s : null;          // karaoke PC: find this song's karaoke version / music video first
     ideaBusy = true;
+    if (!pick && b.dataset.armed === "1" && b._pick) pick = b._pick;   // second tap: same song, no new search
     if (!pick) {
       b.textContent = "…";
       try {
         const r = await (await fetch("/api/songs?kind=" + sgKind + "&q=" + encodeURIComponent(`${s.track} ${s.artist.split(",")[0]}`))).json();
-        pick = (r.results || []).find(x => x.ready && norm(x.track).includes(norm(s.track))) || (r.results || []).find(x => norm(x.track) === norm(s.track)) || (r.results || [])[0];
+        // the right song by the right artist: never just the first result (that's how odd uploads got picked)
+        const aw = norm(s.artist.split(",")[0]).split(" ").filter(w => w.length > 2);
+        const ok = x => norm(x.track).includes(norm(s.track)) && (!aw.length || aw.some(w => norm(x.track + " " + (x.artist || "")).includes(w)));
+        pick = (r.results || []).find(x => x.ready && ok(x)) || (r.results || []).find(ok) || null;
       } catch (err) {}
       b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing";
       if (!pick) { ideaBusy = false; $("#sgMsg").textContent = `Couldn't find that one${SG.pk ? "" : " on Spotify"}. Try searching above.`; return; }
     }
-    const ok = confirm(`${SG.mode === "jukebox" ? "Play" : "Sing"} "${pick.track}"${pick.artist ? " by " + pick.artist : ""}?`);
     ideaBusy = false;
-    if (!ok) return;
+    b._pick = pick;
+    if (!tapTwice(b, SG.mode === "jukebox" ? "✓ Tap to play" : "✓ Tap to sing")) return;
     const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
       body: JSON.stringify(Object.assign({who: name}, pick))})).json();
     if (a.error) { alert(a.error); return; }
