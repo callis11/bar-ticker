@@ -5,6 +5,14 @@ Start here in a new chat. Andrew wants direct recommendations based on numbers, 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
 - **Version 85 (~3:30 pm by Andrew's clock, item 22; 84 was the first chat's 'dance' fix): the fast job no longer crawls at idle priority when nothing is on the TV, and the scorecard shows where its seconds go (`voice.fast.steps`). Check that first, then decide between keeping it loaded and the gaming-PC helper.**
 - **Main = karaoke PC version 83 (merged ~2:50 pm Dec 11 by Andrew's clock; the first chat's afternoon times in this file run about an hour ahead of it; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-21 below for today's changes; each item says how far it's been confirmed.
+- **Fast voice timing on the PC, THIRD reading, 4:12 pm Dec 11 (first chat). Still nothing new installed: PC `version.txt` 86 (dated 3:34 pm), main at 86, no commit to the code since 3:29 pm. If a change was meant to be measured here, it has not been pushed.**
+  `voice.fast`: `done` 60, `left` 121, `failed` 0, `off` "" (empty), `secs_a_song` 54, `trusted` true, `used` {"lines": 12, "fill": 23, "": 13}, running "Chris Stapleton ft Snoop Dogg - Tennessee Whiskey (Official Music Video)---vmbktbYspSs.mp4".
+  `voice.fast.steps`, whole block:
+  `{"gentle": {"n": 18, "total": 59, "start": 7, "sep": 29, "listen": 22}, "quick": {"n": 42, "total": 54, "start": 7, "sep": 26, "listen": 20, "set": {"cpu": true, "mem": true, "qos": true, "io": true}}}`
+  Newest result, `Nickelback_-_How_You_Remind_Me_OFFICIAL_VIDEO_---Aiay8I5IPB8.mp4.fast.json` (written 4:10 pm; log: "worked out in 53 s"):
+  `"mode": {"pri": "below", "threads": 4, "set": {"cpu": true, "mem": true, "qos": true, "io": true}}`,
+  `"secs": {"torch": 3.9, "load": 1.4, "decode": 0.9, "separate": 25.6, "listen": 17.0, "align": 2.6}` (sum 51.4), `how` "free", `heard` 0.526, `sure` 0.967.
+  Three readings in a row (3:54, 4:05, 4:12): quick total 56, 53, 54. It has settled at about 54 s a song.
 - **Fast voice timing on the PC, read AGAIN at 4:05 pm Dec 11 (first chat). Nothing new was installed between the two readings: PC still on version 86, files dated 3:34 pm, main still at 86.**
   `voice.fast`: `done` 53, `left` 127, `failed` 0, `off` "" (empty), `secs_a_song` 53, `trusted` true, `used` {"lines": 9, "fill": 23, "": 9}, running "Dolly Parton - Jolene [Official Music Video]---5m71Jbi7NkU.mp4".
   `voice.fast.steps`, whole block:
