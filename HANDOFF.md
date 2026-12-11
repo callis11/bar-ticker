@@ -319,8 +319,12 @@ as real lyrics ("And take off your heartbreak boots", "Hey, I've seen your car b
 `claude/heard-cleanup`): long pieces weren't cut into lines (15+ words on one line) -> `cut_line` cuts at commas/full
 stops, max 8 words; "Oh, oh, oh" x100 over a held note -> trimmed to three. `HEAR_V` = 2 so songs written down by v74
 are redone; the raw Whisper pieces are now saved (`chunks` in the .heard.json).
-Also Dec 11 ~9:45 am: Andrew swapped the PC's memory to 2 x 8 GB Kingston DDR4-2666 (was 1 x 8 GB with 3.1 GB held
-by the graphics, only 4.9 GB usable, 84% in use). Andrew confirmed it's good (10:19 am).
+**Karaoke PC memory, settled Dec 11, 11:03 am: 16 GB, 14.9 GB usable (was 4.9).** Two separate problems: (1) the
+BIOS (Del at power-on -> Advanced -> UMA Frame buffer Size) had the graphics holding 3G; now 1G. (2) one of the two
+spare Kingston 8 GB DDR4-2666 sticks Andrew fitted is bad: Windows showed "16 GB, 2 of 2" but the BIOS only brought up
+8192 MB. Now running the PC's original 8 GB stick + the good Kingston. Windows settings were never the cause
+(msconfig/bcdedit clean). PC is on a Windows 11 preview build (26300). "Auto Power On" in the BIOS was Power Off;
+Andrew was told to set it to Power On (not confirmed). Voice timing / Whisper now have real headroom.
 
 Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
 
