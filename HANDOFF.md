@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 76 (merged ~11:35 am Dec 11; the PC was confirmed on 75's predecessor 74 at 10:17, 75/76 not confirmed).** 438 songs. Voice timing in use on 17+ sing-alongs; the Whisper step works (item 10). Memory 16 GB (item 10). New: the PC stands in when the ticker is off (item 11).
+- **Main = karaoke PC version 77 (merged ~12:50 pm Dec 11; the PC was confirmed on 76 at 12:35 pm).** 438 songs. Voice timing and the Whisper step are running for real (item 10; three more songs written down 11:53-12:12). Memory 16 GB. The PC stands in when the ticker is off (item 11; not yet confirmed by Andrew). Guest page one-tap + Remove (item 12).
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -346,6 +346,17 @@ the ticker and lost the apps, because both pages are served by the Pi. Now:
   browser, the TV code). NOT tested: on Windows (port 80 bind + firewall rules "Karaoke front door" 80 and "Karaoke
   stand-in apps" 8080 added by apply.ps1), karaoke.local from phones, and the hand-back when the ticker returns.
   Check `http://localhost:5555/api/standin` on the PC: ticker_up, running, listening, front, note.
+
+**12. Guest page: one tap, no wait for ready songs, and a Remove button (PC version 77, merged Dec 11 ~12:50 pm).**
+Andrew: "there's such a pause after you hit a song", then "does it really need double tap? how about a remove button".
+- No more tap-twice anywhere on the guest page: one tap on a list song or a search result puts it in line.
+- Songs already on the PC with checked words skip the YouTube search (that was the pause): the player's `/api/ready`
+  now returns `[ok, youtube id, title, seconds, channel]` per song and `play.html` `readyHit` builds the pick from it.
+  Other songs still need the search (button shows "Finding…", a few seconds).
+- Guests see **✕ Remove** on their own songs in "Up next" (`button.unpick` -> POST /api/songs `{action:"unpick"}` ->
+  `PIKARAOKE.unpick` / `SPOTIFY.unpick`; refused unless the name matches the song's singer). `guest_line` rows now
+  carry the player's `id`. Names are on trust: someone typing another guest's name could remove their song.
+- Also: the PC's address was seen as 192.168.4.100 (not .90) at 12:35 pm; no router reservation yet.
 
 Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
 

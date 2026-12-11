@@ -5447,6 +5447,16 @@ class Spotify:
         elif what == "next":
             r["boost"] = time.time()
 
+    def unpick(self, who, uri):
+        """A guest takes back a song they asked for themselves (the Bar Night page's ✕ Remove)."""
+        who = str(who or "").strip().lower()
+        r = next((r for r in self.requests if r["uri"] == uri), None)
+        if not r:
+            raise ValueError("That song isn't in line any more")
+        if not who or str(r.get("who") or "").strip().lower() != who:
+            raise ValueError("You can only take out your own songs")
+        self.requests.remove(r)
+
     def vote(self, who, uri):
         """Jukebox: a guest's 👍 on a song in line (once each; tap again to take it back)."""
         who = " ".join(str(who or "").split())[:14].lower()
@@ -6548,7 +6558,7 @@ class PiKaraoke:
         """Who's up next on PiKaraoke, plus songs still downloading, for the guests' page."""
         if self.app == "barkaoke":                            # our player lists songs still downloading in its line
             return [{"who": str(q.get("user") or ""), "track": str(q.get("song") or q.get("title") or ""), "uri": "",
-                     "getting": q.get("status") == "getting", "kind": q.get("kind"),
+                     "id": q.get("id"), "getting": q.get("status") == "getting", "kind": q.get("kind"),
                      "ready_in": self.left(q.get("ready_in")), "starts_in": self.left(q.get("starts_in")),
                      "progress": q.get("progress") or 0, "words_in": self.left(q.get("words_in")), "failed": q.get("status") == "failed"}
                     for q in self.queue if isinstance(q, dict)]
@@ -6584,6 +6594,20 @@ class PiKaraoke:
             self.send("/download", json.dumps(body).encode(), "application/json")
         else:
             raise ValueError("Pick a song")
+
+    def unpick(self, who, qid):
+        """A guest takes back a song they put in line themselves (the Bar Night page's ✕ Remove)."""
+        who = str(who or "").strip().lower()
+        e = next((q for q in self.queue if isinstance(q, dict) and q.get("id") and q.get("id") == qid), None)
+        if not e:
+            raise ValueError("That song isn't in line any more")
+        if not who or str(e.get("user") or "").strip().lower() != who:
+            raise ValueError("You can only take out your own songs")
+        try:
+            self.send("/api/control", json.dumps({"do": "remove", "id": qid}).encode(), "application/json", timeout=5)
+        except urllib.error.HTTPError as err:
+            raise ValueError(json.loads(err.read() or b"{}").get("error") or "The karaoke PC said no")
+        self.poll(with_queue=True)
 
     def pc_words(self, title):
         """Finished words from the karaoke PC's word finder (it reads them off the video and lines them up):
@@ -8391,6 +8415,11 @@ def make_handler(ctl, feed):
                             SPOTIFY.skip_soon()
                         elif a in ("remove", "next"):        # the owner's ✕ / ⬆ on the Music tab
                             SPOTIFY.host_edit(j.get("uri"), a)
+                        elif a == "unpick":                  # a guest takes their own song back out of the line
+                            if PIKARAOKE.active():
+                                PIKARAOKE.unpick(j.get("who"), j.get("id"))
+                                return self.send(200, {"ok": True, "pk": True, "requests": PIKARAOKE.guest_line()})
+                            SPOTIFY.unpick(j.get("who"), j.get("uri"))
                         elif a == "vote":                    # jukebox 👍 on Bar Night
                             SPOTIFY.vote(j.get("who"), j.get("uri"))
                         elif a == "vote_skip":               # jukebox 👎 on what's playing

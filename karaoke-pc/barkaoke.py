@@ -1134,11 +1134,15 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, {"ticker_up": STANDIN["up"], "ticker": STANDIN["ticker"], "running": standin_running(),
                                     "listening": standin_listening(), "front": FRONT["ok"], "note": STANDIN["note"], "ips": sorted(my_ips())})
         if u.path == "/api/ready":                             # every song on the PC, for the guest page's "ready now" marks:
-            out = {"karaoke": {}, "video": {}}                 # {kind: {song name squeezed: 1 words checked / 0 not yet}}
+            # {kind: {song name squeezed: [1 words checked / 0 not yet, youtube id, title, seconds, channel]}}: with the
+            # id in hand the guest page can put a ready song in line at once, without searching first
+            out = {"karaoke": {}, "video": {}}
             for y, v in list(LIB.items()):
                 k = norm(song_name(v.get("title"))).replace(" ", "").replace("'", "")
                 if k and v.get("kind") in out and have(y):
-                    out[v["kind"]][k] = max(out[v["kind"]].get(k, 0), 1 if WORDS_OK["ok"].get(y) else 0)
+                    ok = 1 if WORDS_OK["ok"].get(y) else 0
+                    if k not in out[v["kind"]] or ok > out[v["kind"]][k][0]:
+                        out[v["kind"]][k] = [ok, y, str(v.get("title") or "")[:160], int(v.get("dur") or 0), str(v.get("channel") or "")[:60]]
             return self.reply(200, out)
         if u.path == "/api/info":
             kinds = {k: sum(1 for y, v in LIB.items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}

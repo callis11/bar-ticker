@@ -78,6 +78,8 @@
   .idea span.t { flex:1; min-width:0; }
   .idea b { display:block; font-size:16px; } .idea small { color:var(--dim); font-size:13px; }
   .idea small.done { color:var(--ok); display:block; } .idea small.soon { display:block; }
+  .rowBtns { display:flex; gap:6px; align-items:center; flex:none; }
+  button.unpick { background:#3b1d22; color:#fca5a5; border:1px solid #7f1d1d; border-radius:10px; padding:8px 10px; font-weight:700; font-size:14px; }
   .idea button { flex:none; font:inherit; font-weight:700; font-size:15px; padding:8px 12px; border-radius:10px; border:0; background:var(--gold); color:#000; }
   .more { width:100%; margin-top:10px; font:inherit; font-weight:700; font-size:16px; padding:11px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:var(--gold); }
   .pager { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; }
@@ -227,7 +229,7 @@
       const v = view(); if (!u.includes("pid=demo")) delete v.me; return json(v);
     }
     if (u.startsWith("/api/songs")) {
-      if (u.includes("ready=1")) return json({video: {garthbrooksfriendsinlowplaces: 1, tennesseewhiskeychrisstapleton: 1, morganwallenwhiskeyglasses: 0}, karaoke: {neildiamondsweetcaroline: 1, garthbrooksfriendsinlowplaces: 1}});
+      if (u.includes("ready=1")) return json({video: {garthbrooksfriendsinlowplaces: [1, "demoVid1", "Garth Brooks - Friends In Low Places", 258, "Garth Brooks"], tennesseewhiskeychrisstapleton: [1, "demoVid2", "Chris Stapleton - Tennessee Whiskey", 293, "ChrisStapletonVEVO"], morganwallenwhiskeyglasses: [0, "demoVid3", "Morgan Wallen - Whiskey Glasses", 234, "MorganWallenVEVO"]}, karaoke: {neildiamondsweetcaroline: [1, "demoK1", "Sweet Caroline Karaoke", 203, "KaraFun"], garthbrooksfriendsinlowplaces: [1, "demoK2", "Friends In Low Places Karaoke", 258, "KaraFun"]}});
       const qm = u.match(/[?&]q=([^&]*)/), q = qm ? decodeURIComponent(qm[1]).replace(/\+/g, " ").toLowerCase() : null;
       if (u.includes("genre=")) return json({results: [["Whiskey Glasses", "Morgan Wallen"], ["Fast Car", "Luke Combs"], ["Last Night", "Morgan Wallen"],
         ["Tennessee Whiskey", "Chris Stapleton"], ["Something In The Orange", "Zach Bryan"], ["Austin", "Dasha"], ["Lose Control", "Teddy Swims"],
@@ -241,6 +243,7 @@
         if (r) { r.voters = r.voters || []; const w = String(body.who).toLowerCase(); r.voters = r.voters.includes(w) ? r.voters.filter(x => x !== w) : r.voters.concat(w); r.votes = r.voters.length; }
         return json({ok: true}); }
       if (body && body.action === "vote_skip") { K.skip = (K.skip || 0) + 1; const s = K.skip >= 3; if (s) K.skip = 0; return json({ok: true, skipped: s, left: 3 - K.skip}); }
+      if (body && body.action === "unpick") { K.requests = K.requests.filter(r => r.uri !== body.uri); return json({ok: true, requests: K.requests}); }
       if (body && body.uri && !body.action) {
         if (K.requests.filter(r => r.who.toLowerCase() === String(body.who).toLowerCase()).length >= 2) return json({error: "You've got 2 songs waiting. Sing those first!"});
         K.requests.push({who: body.who, track: body.track, artist: body.artist, uri: body.uri + ":" + Date.now(), votes: 1, voters: [String(body.who).toLowerCase()]}); return json({ok: true, requests: K.requests}); }
@@ -422,7 +425,8 @@ function singPaint() {
     (line.length ? line.map((r, i) => {
       const mine = (r.voters || []).includes(me);
       return `<div class="row ${r.who.toLowerCase() === me ? "me" : ""}"><span>${i + 1}. ${esc(r.track)}<br><small class="dim">${esc(r.who)}${r.starts_in != null && !r.getting ? ` · 🎤 up in ~${upIn(r.starts_in)}` : ""}</small>${prepBar(r)}</span>
-        ${juke ? `<button class="vote ${mine ? "on" : ""}" data-u="${esc(r.uri)}">👍 ${r.votes || 0}</button>` : `<span>${esc(r.who)}</span>`}</div>`; }).join("")
+        <span class="rowBtns">${juke ? `<button class="vote ${mine ? "on" : ""}" data-u="${esc(r.uri)}">👍 ${r.votes || 0}</button>` : ""}${
+          r.who.toLowerCase() === me && (r.id || r.uri) ? `<button class="unpick" data-id="${esc(r.id || "")}" data-u="${esc(r.uri || "")}">✕ Remove</button>` : juke ? "" : `<span>${esc(r.who)}</span>`}</span></div>`; }).join("")
     : '<p class="dim" style="margin:8px 0 0">Nobody in line. You could be first.</p>');
   if ((SG.spq || []).length) $("#sgLine").innerHTML += `<p class="dim" style="margin:12px 0 2px;font-size:14px">${line.length ? "Then" : "Coming up"} on Spotify:</p>` +
     SG.spq.map(t => `<div class="row" style="opacity:.75"><span>${esc(t.track)}</span><span>${esc(t.artist.split(",")[0])}</span></div>`).join("");
@@ -430,7 +434,16 @@ function singPaint() {
   if (typeof kindPaint === "function") kindPaint();
 }
 function upIn(v) { return v < 60 ? Math.max(5, Math.round(v / 5) * 5) + " s" : Math.round(v / 60) + " min"; }
-$("#sgLine").onclick = async e => { const b = e.target.closest("button.vote"); if (!b) return;
+$("#sgLine").onclick = async e => {
+  const u = e.target.closest("button.unpick");
+  if (u) {                                                // take my own song back out
+    u.disabled = true; u.textContent = "…";
+    const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({action: "unpick", who: name, id: u.dataset.id, uri: u.dataset.u})})).json().catch(() => ({error: "Couldn't reach the bar. Try again."}));
+    $("#sgMsg").textContent = a.error || "Removed. Pick another whenever you like.";
+    return singPoll();
+  }
+  const b = e.target.closest("button.vote"); if (!b) return;
   b.classList.toggle("on"); if (navigator.vibrate) navigator.vibrate(15);
   await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({action: "vote", who: name, uri: b.dataset.u})}).catch(() => {});
   singPoll(); };
@@ -470,12 +483,12 @@ function verTag(s, i, all) {
   return kind + who + best + words;
 }
 // tap once: the button asks "Tap again"; tap again within 4 s to go (no pop-up)
-function tapTwice(btn, label) {
+function tapTwice(btn, label, ms) {
   if (btn.dataset.armed === "1") { btn.dataset.armed = ""; clearTimeout(btn._arm); return true; }
   document.querySelectorAll("[data-armed='1']").forEach(x => { x.dataset.armed = ""; if (x._label != null) x.innerHTML = x._label; });
   btn._label = btn.innerHTML; btn.dataset.armed = "1";
   btn.innerHTML = label || "✓ Tap again";
-  btn._arm = setTimeout(() => { btn.dataset.armed = ""; btn.innerHTML = btn._label; }, 4000);
+  btn._arm = setTimeout(() => { btn.dataset.armed = ""; btn.innerHTML = btn._label; }, ms || 4000);
   if (navigator.vibrate) navigator.vibrate(15);
   return false;
 }
@@ -490,7 +503,7 @@ async function singFind() {
   $("#sgRes").onclick = async e => {
     const b = e.target.closest(".song"); if (!b) return;
     const s = r.results[+b.dataset.i];
-    if (!tapTwice(b, `<span><b>✓ Tap again to sing</b><small>${esc(s.track)}</small></span>`)) return;
+    if (b.dataset.busy === "1") return; b.dataset.busy = "1"; setTimeout(() => { b.dataset.busy = ""; }, 3000);   // one tap puts it in line (✕ Remove in Up next takes it back)
     const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
       body: JSON.stringify(Object.assign({who: name}, s))})).json();
     if (a.error) { $("#sgMsg").textContent = a.error; return; }
@@ -598,13 +611,18 @@ function readyLoad() {
   fetch("/api/songs?ready=1").then(r => r.json()).then(j => { READY = j && (j.karaoke || j.video) ? j : null; if (view === "sing") ideasPaint(); }).catch(() => {});
 }
 const sq = x => (x || "").toLowerCase().replace(/\(.*?\)|\[.*?\]| - .*$/g, "").replace(/[^a-z0-9]/g, "");
-function readyMark(s) {                                  // 1 ready now, 0 on the PC but words not checked yet, null not on the PC
+function readyHit(s) {                                   // this song's copy on the karaoke PC: [1 checked / 0 not yet, id, title, secs, channel], or null
   const M = READY && READY[sgKind]; if (!M) return null;
   const t = sq(s.track), a = sq((s.artist || "").split(/[,;&]/)[0]); if (t.length < 2) return null;
   let best = null;
-  for (const k in M) if (k.includes(t) && (!a || k.includes(a) || k === t)) { if (M[k]) return 1; best = 0; }
+  for (const k in M) if (k.includes(t) && (!a || k.includes(a) || k === t)) {
+    const v = Array.isArray(M[k]) ? M[k] : [M[k]];
+    if (v[0]) return v.concat([!!a && k.includes(a)]);
+    best = best || v.concat([!!a && k.includes(a)]);
+  }
   return best;
 }
+const readyMark = s => { const h = readyHit(s); return h ? h[0] : null; };   // 1 ready now, 0 on the PC but not checked yet, null not on the PC
 function ideaList() {
   const fav = s => ({track: s.track, artist: s.artist, uri: s.uri, sub: `played ${s.n}×` + (s.sung ? ` · sung ${s.sung}×` : "")});
   if (ideaTab === "home") return (SG.faves || []).slice(0, 10).map(fav);
@@ -633,7 +651,7 @@ function ideaList() {
 }
 function ideasPaint() {
   if (!SG) return;
-  if (ideaBusy) return;                                   // looking a song up: don't redraw under their finger
+  if (ideaBusy || document.querySelector('#sgIdeas [data-armed="1"]')) return;   // looking a song up, or waiting for the second tap: don't redraw under their finger
   if (SG.pk) readyLoad();
   const mode = SG.mode === "jukebox" ? "jukebox" : "karaoke";
   if (tabsMode !== mode) {                                // the owner switched Karaoke / Jukebox: different lists
@@ -679,8 +697,13 @@ function ideasPaint() {
     let pick = s.uri && !(SG && SG.pk) ? s : null;          // karaoke PC: find this song's karaoke version / music video first
     ideaBusy = true;
     if (!pick && b.dataset.armed === "1" && b._pick) pick = b._pick;   // second tap: same song, no new search
+    if (!pick && SG.pk) {                                   // already on the karaoke PC with its words checked: no search, no wait
+      const h = readyHit(s);
+      if (h && h[0] === 1 && h[1] && h[5]) pick = {yt: h[1], track: s.track, title: h[2] || s.track, artist: s.artist, secs: h[3] || 0, channel: h[4] || "", kind: sgKind, ready: true, words: 1};
+    }
     if (!pick) {
-      b.textContent = "…";
+      b.textContent = "🔎 Finding…"; b.disabled = true;
+      $("#sgMsg").textContent = `Finding the best version of "${s.track}"… a few seconds.`;
       try {
         const r = await (await fetch("/api/songs?kind=" + sgKind + "&q=" + encodeURIComponent(`${s.track} ${s.artist.split(",")[0]}`))).json();
         // the right song by the right artist: never just the first result (that's how odd uploads got picked)
@@ -688,17 +711,20 @@ function ideasPaint() {
         const ok = x => norm(x.track).includes(norm(s.track)) && (!aw.length || aw.some(w => norm(x.track + " " + (x.artist || "")).includes(w)));
         pick = (r.results || []).find(x => x.ready && ok(x)) || (r.results || []).find(ok) || null;
       } catch (err) {}
-      b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing";
+      b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing"; b.disabled = false;
+      $("#sgMsg").textContent = "";
       if (!pick) { ideaBusy = false; $("#sgMsg").textContent = `Couldn't find that one${SG.pk ? "" : " on Spotify"}. Try searching above.`; return; }
     }
     ideaBusy = false;
     b._pick = pick;
-    if (!tapTwice(b, SG.mode === "jukebox" ? "✓ Tap to play" : "✓ Tap to sing")) return;
+    b.disabled = true; b.textContent = "✓ Adding…";         // one tap puts it in line (✕ Remove in Up next takes it back)
     const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
       body: JSON.stringify(Object.assign({who: name}, pick))})).json();
+    b.disabled = false; b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing";
     if (a.error) { alert(a.error); return; }
     if (navigator.vibrate) navigator.vibrate(20);
-    $("#sgMsg").innerHTML = inLineMsg(pick);
+    $("#sgMsg").innerHTML = inLineMsg(pick) + ' <span class="dim">Changed your mind? Tap ✕ Remove next to it in Up next.</span>';
+    $("#sgMsg").scrollIntoView({block: "nearest", behavior: "smooth"});
     singPoll();
   };
 }
