@@ -191,7 +191,7 @@ async function wordsFor(st) {
   W.tries++; W.next = Date.now() + 4000;
   try {
     const r = await (await fetch(`http://${location.hostname}:5556/words?title=` + encodeURIComponent(key))).json();
-    if (r.status === "ready" && r.lines && r.lines.length) W.lines = r.lines;
+    if (r.status === "ready" && r.lines && r.lines.length) { W.lines = r.lines; W.fills = r.fills || {}; }
   } catch (e) {}
 }
 function drawWords() {
@@ -206,7 +206,13 @@ function drawWords() {
   if ($("#w2").textContent !== nxt) $("#w2").textContent = nxt;
   // blue sweep: the line takes most of the time until the next one starts (singers rest a beat), at most 8 s
   let p = 0;
-  if (i >= 0) {
+  const f = i >= 0 && W.fills && W.fills[i];
+  if (f && f.length) {                         // measured from the karaoke version's own color wipe: word by word
+    const dt = t - W.lines[i][0];
+    let q = dt <= f[0][0] ? f[0][1] : f[f.length - 1][1];
+    for (let k = 1; k < f.length; k++) if (dt < f[k][0]) { const [ta, a] = f[k - 1], [tb, b] = f[k]; q = a + (b - a) * (dt - ta) / (tb - ta); break; }
+    p = Math.max(0, Math.min(100, q * 100));
+  } else if (i >= 0) {
     const start = W.lines[i][0], gap = W.lines[i + 1] ? W.lines[i + 1][0] - start : 4;
     const dur = Math.max(0.8, Math.min(8, gap * 0.85));
     p = Math.max(0, Math.min(100, (t - start) / dur * 100));

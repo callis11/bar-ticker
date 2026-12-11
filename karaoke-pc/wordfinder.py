@@ -632,8 +632,11 @@ def video_from_karaoke(path):
         log(f"{os.path.basename(path)}: match to the karaoke version too weak ({len(pts)} pieces), not used")
         return None
     log(f"{os.path.basename(path)}: words from the karaoke version, shifted {pts[0][1]:+.2f} s ({len(pts)} pieces), {time.time() - t0:.0f} s")
-    return {"v": VERSION, "status": "ready", "source": "timed", "via": "karaoke version", "title": k.get("title"),
-            "artist": k.get("artist"), "shift": pts[0][1], "agree": len(pts), "lines": lines}
+    res = {"v": VERSION, "status": "ready", "source": "timed", "via": "karaoke version", "title": k.get("title"),
+           "artist": k.get("artist"), "shift": pts[0][1], "agree": len(pts), "lines": lines}
+    if k.get("fills_v") == FILL_V:                            # the blue fill follows the karaoke version's wipe
+        res["fills"], res["fills_v"] = dict(k.get("fills") or {}), FILL_V
+    return res
 
 
 def merge(shown):
@@ -823,7 +826,180 @@ def words_for_file(path):
             "shift": 0, "agree": 0, "lines": lines}
 
 
+
+# ---------- 3c. how each line's color wipe moves (so the TV's blue fill follows the singer, word by word) ----------
+FILL_V = 1                                    # bump to redo every song's fill timing
+FW, FH, FFPS = 256, 144, 8                    # small gray frames are plenty to see the wipe
+
+
+def fill_curves(path, lines):
+    """For each line of a karaoke version, how far its color wipe has got over time: {line no.: [[secs after the line
+    starts, 0..1], ...]}. Lines where no clear wipe is seen are left out (the TV then estimates)."""
+    from PIL import Image, ImageChops
+    starts = [float(t) for t, *_ in lines]
+    if not starts:
+        return {}
+    spans = []
+    for i, s0 in enumerate(starts):
+        e = starts[i + 1] if i + 1 < len(starts) else s0 + 6
+        spans.append((s0 - 0.25, min(e, s0 + 10)))
+    cmd = [FFMPEG, "-v", "error", "-i", path, "-an", "-vf", f"fps={FFPS},scale={FW}:{FH},format=gray", "-f", "rawvideo", "-"]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                         **({"creationflags": LOW} if os.name == "nt" else {}))
+    size, k, out = FW * FH, 0, {}
+    act = {}                                                  # line no. -> [ref frame, [(t, frame)]]
+    thr = lambda im: im.point(lambda v: 255 if v > 40 else 0)
+    try:
+        nxt = 0
+        while True:
+            buf = p.stdout.read(size)
+            if len(buf) < size:
+                break
+            t = k / FFPS
+            k += 1
+            while nxt < len(spans) and spans[nxt][0] <= t:  # a line starts: this frame is its "before the wipe" look
+                act[nxt] = [Image.frombytes("L", (FW, FH), buf), []]
+                nxt += 1
+            if not act:
+                continue
+            im = None
+            for i in list(act):
+                a, b = spans[i]
+                if t <= b:
+                    if im is None:
+                        im = Image.frombytes("L", (FW, FH), buf)
+                    act[i][1].append((t, im))
+                else:
+                    ref, fr = act.pop(i)
+                    c = _wipe(ref, fr, starts[i], thr, ImageChops)
+                    if c:
+                        out[str(i)] = c
+        for i, (ref, fr) in act.items():
+            c = _wipe(ref, fr, starts[i], thr, ImageChops)
+            if c:
+                out[str(i)] = c
+    finally:
+        try:
+            p.kill()
+        except Exception:
+            pass
+    return out
+
+
+def _wipe(ref, frames, s0, thr, ImageChops):
+    """The wipe of one line: which band of rows changes gradually from left to right around when the line starts.
+    Lines that vanish or a new page that appears change all at once, so they're told apart from the wipe."""
+    if len(frames) < 4:
+        return None
+    masks = [(t, thr(ImageChops.difference(im, ref))) for t, im in frames]
+    union = masks[0][1]
+    for _, m in masks[1:]:
+        union = ImageChops.lighter(union, m)
+    rows = list(union.resize((1, FH), 4).getdata())          # share of changed pixels in each row (0..255)
+    blocks, r = [], 0
+    while r < FH:
+        if rows[r] > 12:
+            r0 = r
+            while r + 1 < FH and rows[r + 1] > 12:
+                r += 1
+            if 2 <= r - r0 <= FH * 0.4:
+                blocks.append((r0, r))
+        r += 1
+    best = None
+    for r0, r1 in blocks:
+        cols = list(union.crop((0, r0, FW, r1 + 1)).resize((FW, 1), 4).getdata())
+        hit = [x for x, v in enumerate(cols) if v > 20]
+        if len(hit) < 15:
+            continue
+        left, right = hit[0], hit[-1]
+        width = right - left + 1
+        pts, prev = [], 0.0
+        for t, m in masks:
+            on = [v > 20 for v in m.crop((left, r0, right + 1, r1 + 1)).resize((width, 1), 4).getdata()]
+            share = sum(on) / width
+            if share - prev > 0.35:
+                break                                         # much of the line changed at once: the page turned
+            prev = max(prev, share)
+            # how far the wipe has got: the rightmost changed column that has changed neighbors (not a speck)
+            front = next((x for x in range(width - 1, -1, -1) if on[x] and sum(on[max(0, x - 6):x]) >= 2), None)
+            pts.append((t, 0.0 if front is None else (front + 1) / width))
+        if not pts:
+            continue
+        final = max(f for _, f in pts)
+        if final < 0.3:
+            continue
+        top, curve = 0.0, []
+        for t, f in pts:                                      # the wipe only moves forward
+            top = max(top, f / final)
+            curve.append((t, min(1.0, top)))
+        t10 = next((t for t, f in curve if f >= 0.1), None)
+        t90 = next((t for t, f in curve if f >= 0.9), None)
+        if t10 is None or t90 is None or t90 - t10 < 0.35 or not (s0 - 0.6 <= t10 <= s0 + 3):
+            continue                                          # not a wipe, or not this line's
+        if best is None or abs(t10 - s0) < abs(best[0] - s0):
+            best = (t10, curve)
+    if not best:
+        return None
+    keep, last = [], -1.0
+    for t, f in best[1]:
+        if not keep or f - last >= 0.04 or (f >= 0.999 and last < 0.999):
+            keep.append([round(t - s0, 2), round(f, 2)])
+            last = f
+    return keep
+
+
+def fill_one():
+    """Adds fill timing to one finished song (karaoke versions first, then the sing-along videos that borrow their
+    words). Returns True if it did something."""
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st == "ready"]
+        paths = dict(STATE["paths"])
+    vids = []
+    for base in bases:
+        if base in FILL_SEEN:
+            continue
+        c = cached(base)
+        if not c or c.get("fills_v") == FILL_V or not c.get("lines"):
+            FILL_SEEN.add(base)                               # nothing to do for this one (until it's redone)
+            continue
+        path = paths.get(base)
+        if not path or not os.path.exists(path):
+            continue
+        if is_video(path):
+            vids.append((base, path, c))
+            continue
+        if c.get("source") != "timed":
+            c["fills"], c["fills_v"] = {}, FILL_V
+        else:
+            t0 = time.time()
+            try:
+                c["fills"] = fill_curves(path, c["lines"])
+            except Exception as e:
+                log("fill timing failed:", base, e)
+                c["fills"] = {}
+            c["fills_v"] = FILL_V
+            log(f"{base}: fill timing for {len(c['fills'])} of {len(c['lines'])} lines, {time.time() - t0:.0f} s")
+            FILL_STATS["done"] += 1
+            FILL_STATS["lines"] += len(c["lines"])
+            FILL_STATS["filled"] += len(c["fills"])
+        with open(cache_path(base), "w", encoding="utf-8") as f:
+            json.dump(c, f)
+        return True
+    for base, path, c in vids:                                # karaoke versions are done: copy to the videos
+        twin = karaoke_twin(path) if c.get("via") == "karaoke version" else None
+        k = cached(os.path.basename(twin)) if twin else None
+        if twin and (not k or k.get("fills_v") != FILL_V):
+            continue                                          # its karaoke version isn't done yet
+        c["fills"] = dict(k.get("fills") or {}) if k and len(k.get("lines") or []) == len(c["lines"]) else {}
+        c["fills_v"] = FILL_V
+        with open(cache_path(base), "w", encoding="utf-8") as f:
+            json.dump(c, f)
+        return True
+    return False
+
 # ---------- background service ----------
+FILL_STATS = {"done": 0, "lines": 0, "filled": 0}
+FILL_SEEN = set()
 STATE = {"files": {}, "paths": {}, "titles": {}, "busy": None, "took": {}}     # base -> status; base -> path; norm title -> base
 LOCK = threading.Lock()
 
@@ -987,6 +1163,11 @@ def worker():
                 STATE["files"][todo[0]] = "working" if job else "missing"
                 STATE["busy"], STATE["busy_at"] = todo[0], time.time()
         if not job:
+            try:
+                if fill_one():
+                    continue
+            except Exception as e:
+                log("fill timing:", e)
             time.sleep(2)
             continue
         base = os.path.basename(job)
@@ -1011,6 +1192,7 @@ def worker():
             st = "failed"
         with LOCK:
             STATE["files"][base] = st
+            FILL_SEEN.discard(base)
             STATE["busy"] = None
 
 
@@ -1051,7 +1233,8 @@ class H(BaseHTTPRequestHandler):
                         "avg_video": med([x["secs"] for b, x in STATE["took"].items() if is_video_name(b)], 30),
                         "busy_for": round(time.time() - STATE.get("busy_at", time.time())) if STATE["busy"] else 0,
                         "order": [b for b, st in STATE["files"].items() if st == "queued"],
-                        "songs_dir": CFG.get("songs_dir"), "took": dict(STATE["took"]), "ocr": OCR_PICK}
+                        "songs_dir": CFG.get("songs_dir"), "took": dict(STATE["took"]), "ocr": OCR_PICK,
+                        "fills": dict(FILL_STATS)}
         else:
             self.send_response(404)
             self.end_headers()
