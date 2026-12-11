@@ -1114,6 +1114,7 @@ def grade(c, base, lib=None):
         g["speed"] = L(total, (30, 60, 120))
         g["secs"] = {"download": dl, "words": took, "total": round(total, 1)}
     g["checked"] = "careful" if c.get("depth") == "careful" else "quick"
+    g["text"], g["line_err"] = chk.get("text"), chk.get("line_err")
     rank = "ABCDF"
     g["overall"] = max((g.get(k) for k in ("words", "on_time") if g.get(k)), key=rank.index, default=None)
     return g
@@ -1148,9 +1149,22 @@ def grade_summary():
 
 
 # ---------- 3e. keep at it until each song is acceptable ----------
+ACCEPT = {"line_err": 0.5,      # each line starts within half a second of the karaoke video's own wipe (median)
+          "text": 0.85,         # 85% of the lines match the words printed in the karaoke video
+          "fill": 0.7}          # 70% of lines have a measured word-by-word fill (those land within ~0.2 s)
+
+
 def acceptable(g, video=False):
-    ok = lambda v: v in ("A", "B")
-    return ok(g.get("overall")) and ok(g.get("on_time")) and (video or ok(g.get("fill")))
+    """Good enough to leave alone: words right, lines on time and the color fill measured (numbers in ACCEPT)."""
+    if g.get("words") == "F":
+        return False
+    if g.get("text") is not None and g["text"] < ACCEPT["text"]:
+        return False
+    if g.get("line_err") is not None and g["line_err"] > ACCEPT["line_err"]:
+        return False
+    if g.get("on_time") in ("C", "D", "F"):                   # timing nobody checked (lyrics site as is) or a weak match
+        return False
+    return g.get("fill_share") is not None and g["fill_share"] >= ACCEPT["fill"]
 
 
 def g_rank(g):
@@ -1409,6 +1423,9 @@ def careful_one():
         c = cached(base)
         vid = is_video(path)
         if not c or c.get("depth") == "careful" or (not vid and c.get("source") not in ("timed", "screen")):
+            CAREFUL_SKIP.add(base)
+            continue
+        if acceptable(grade(c, base, _lib()), vid):          # already good enough: leave it alone
             CAREFUL_SKIP.add(base)
             continue
         if vid:                                               # sing alongs: after their karaoke version is careful
