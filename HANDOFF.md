@@ -455,6 +455,15 @@ Why: voice timing takes ~5 min a song on the karaoke PC's processor; Andrew is f
   build images), exact price per song, cold-start time. Listed price seen Dec 11: RTX 3090 $0.50/h, RTX 4090 $0.89/h.
   RunPod's own guides are readable through `mcp__Runpod__list-guides` / `read-guide` (golden paths 03, 05, 09, 23, 26).
 - The gaming PC with an NVIDIA card was the free alternative; Andrew leaned to RunPod.
+- **Status 2:05 pm: $50 credit added. Plan + price shown to Andrew (one serverless endpoint `karaoke-words`, pools
+  AMPERE_24 at $0.75/h serverless, fallback AMPERE_16 at $0.58/h, min 0 / max 1 worker, 60 s idle, no volume; a public
+  PyTorch image that fetches the handler from this repo at start, because `create-endpoint` needs an image and the MCP
+  tools can't build one). He has NOT said go. Nothing created, nothing spent.**
+- **TWO CHATS ARE NOW WORKING ON VOICE TIMING.** Andrew started a second chat at extra effort on the "5 minutes a
+  song" problem (`TASK-voice-timing.md`). To avoid stepping on each other: that chat owns `karaoke-pc/voicealign.py`
+  and the voice parts of `karaoke-pc/wordfinder.py` until it reports; this chat holds off on those files. Whoever
+  works next: `git pull` first, read items 10-20, and bump `pc-version.txt` from whatever main says (82 at 2:05 pm).
+  The extra-effort design may assume a rented graphics card is available (this item).
 
 **First check by ear (Dec 11, 12:47 pm):** Andrew sang Zach Bryan "Nine Ball" (voice-timed 7:45 am, every line
 kept): "almost perfect". Same hour, "Sweet Caroline" (still quick timing, not voice-timed) was two lines ahead at the
