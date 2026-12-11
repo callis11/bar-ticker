@@ -3,7 +3,8 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 82 (merged ~2:40 pm Dec 11; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-19 below for today's changes; each item says how far it's been confirmed.
+- **Main = karaoke PC version 83 (merged ~2:50 pm Dec 11 by Andrew's clock; the first chat's afternoon times in this file run about an hour ahead of it; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-21 below for today's changes; each item says how far it's been confirmed.
+- **NEW in 83: fast voice timing (item 21).** About 17 s a song on a 2-core cloud machine instead of ~320 s on the PC, 95% of lines within 0.4 s on 20 real test songs. It tests itself on the PC first and only then changes what plays. NOT yet seen running on the PC. First check: `http://localhost:5556/status?voice=1` -> `voice.fast` (`off`, `done`, `secs_a_song`, `same_songs`, `trusted`, `why`).
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -471,11 +472,99 @@ Why: voice timing takes ~5 min a song on the karaoke PC's processor; Andrew is f
   vs ~320 s today, 95% of lines within 0.4 s of hand-made timing, 97% within 1 s; a lighter tool removes the music
   and a small model built for sung lyrics does the listening; both MIT-licensed from GitHub.** If that holds on the
   karaoke PC, a rented graphics card isn't needed for timing at all. RunPod stays parked until that's settled.
+- **The second chat reported (2:50 pm by Andrew's clock): fast voice timing is built and merged as PC version 83, see item 21. It
+  did not need a graphics card. The voice parts of `wordfinder.py` are free for either chat again; `git pull` first.**
 - **TWO CHATS ARE NOW WORKING ON VOICE TIMING.** Andrew started a second chat at extra effort on the "5 minutes a
   song" problem (`TASK-voice-timing.md`). To avoid stepping on each other: that chat owns `karaoke-pc/voicealign.py`
   and the voice parts of `karaoke-pc/wordfinder.py` until it reports; this chat holds off on those files. Whoever
   works next: `git pull` first, read items 10-20, and bump `pc-version.txt` from whatever main says (82 at 2:05 pm).
   The extra-effort design may assume a rented graphics card is available (this item).
+
+**21. FAST VOICE TIMING: the same job in seconds (PC version 83, merged Dec 11 ~2:50 pm by Andrew's clock). Built in the second chat
+(the extra-effort one). NOT yet seen running on the PC.**
+Andrew's ask: make voice timing much faster than 5 minutes a song (`TASK-voice-timing.md`).
+
+*What it is* (`karaoke-pc/fastvoice.py`, new; same command line and result file as `voicealign.py`, which is untouched):
+1. Music taken away by Spleeter's 2-stem U-Net: Deezer's published weights (`2stems.tar.gz` from their GitHub release,
+   MIT) run in PyTorch. `read_checkpoint()` reads the TensorFlow checkpoint with plain Python; TensorFlow isn't needed.
+2. Listening by a small model made for SUNG lyrics: Huang, Benetos & Ewert, "Improving Lyrics Alignment through Joint
+   Pitch Detection" (ICASSP 2022), `github.com/jhuang448/LyricsAlignment-MTL` (MIT; three checkpoints, pinned to commit
+   `dde5139` and checked by size and SHA-256 on arrival). Their "Baseline" model sets the timing, their "BDR" helper
+   says where lines start, their "MTL" model lines the song up a second time by itself.
+3. The lyrics as sounds (CMU dictionary via `pip cmudict`; unknown words sounded out with the weights inside
+   `g2p_en`, installed `--no-deps` because its own code needs nltk downloads) laid over that with the same forced
+   alignment as `voicealign.py`.
+4. **`sure`**: a line both models put within 0.3 s of each other. Per song, `sure` = the share of such lines.
+Models: about 200 MB, fetched once into `C:\ProgramData\karaoke\models\fast` (by `apply.ps1`, or on first use).
+
+*Measured in the cloud workspace (2 cores, no graphics card) on JamendoLyrics, English: 20 real songs (pop, rock,
+hip-hop, reggae, metal, R&B), 868 lines, word times made by hand.* Run through the real program, one song at a time:
+
+| | Lines within 0.4 s | Within 1 s | Typical miss | More than 5 s out | Seconds a song |
+|---|---|---|---|---|---|
+| **Fast voice timing (as shipped)** | **94.7%** | **97.1%** | 0.04 s | 1.2% | **17** (2 threads, whole program) |
+| Slow voice timing on the PC (10 country songs, vs label captions; different songs and yardstick) | 74% | 87% | 0.13-0.32 s | clumps of 15-35 s | 320 |
+
+- Where the 17 s go: start-up and loading 3-4, decoding 0.9, taking the music away 6.5, listening (three models) 5.5,
+  fitting 0.7. One listening model and no second opinion: about 10 s.
+- **`sure` works as a warning, which `conf` never did for the slow way:** sure lines (90% of all) are within 0.4 s
+  98.0% of the time; unsure lines 64.7%. Songs with `sure` >= 0.85: 17 of 20, every one of them 90%+ on time. The three
+  below 0.85 scored 77%, 79%, 80%.
+- Why these parts (all on the same 20 songs): MTL model alone 89.5% / 92.2% (5% of lines more than 5 s out); Baseline
+  alone 92.7% / 96.0%; Baseline + line starts 94.7% / 97.1%; averaging the two models + line starts 94.9% / 96.8% (no
+  better, so the second model is only the second opinion); vocals net alone instead of both Spleeter nets: 1 point worse.
+- Same failure kinds as the slow way, just rarer: a line after a long instrumental break put at the start of the break
+  (40 s out), sung "ah / whoa" lines, a repeated chorus slid by one repeat, one R&B song it hears poorly (`sure` 0.38).
+- What plays after the word finder's own rules (`fast_apply` = `voice_merge` + the gates), starting from rough timings
+  like the quick method's: 19 of 20 songs used; on those about 98% of lines within 0.4 s and none more than 5 s out
+  when the rough timing's spacing is right (86-93% over all 20 songs depending on how bad the rough timing was; the
+  20th song is left as it was).
+- The "near" try (lines held within 20 s of the rough timing) never won on these songs, with good or bad rough
+  timing. It costs half a second, so it's still there.
+
+*In the word finder* (`wordfinder.py`, section 3h: `fast_one`, `fast_apply`, `fast_summary`, `fast_verdict`,
+`fast_on`, `fix_secs`; the slow way's code is unchanged except one line in `voice_apply` and one in `want_voice`):
+- `fast_one()` runs first in the worker's loop. Nobody singing: every sing-along that hasn't had it, the
+  label-captioned ones first. Result in `words-cache/voice/<song>.fast.json`, notes in the song's cache under `fa`
+  (`sure`, `took`, `vs_caps`, `vs_voice` = against the slow way's result, `vs_now`, `use`).
+- **The test (`fast_verdict`): it changes nothing that plays until, on THIS PC, it has been scored against the label's
+  captions on at least 5 songs / 150 lines that the slow way was also scored on, and is no more than 5 points behind
+  the slow way (and at least 60%).** The evidence is kept in `words-cache/voice/fast_test.json` and only grows.
+  `"fast_use": true / false` in wordfinder.json overrides the test; `"fast": false` stops it running at all;
+  `"fast_test": {"songs": .., "lines": .., "behind": .., "least": ..}` changes the bar.
+- Once it passes: used on sing-alongs the slow way hasn't done (`va` missing). Same rules as the slow way: lines that
+  break from their neighbors are put back, label captions keep their line times and get the word-by-word fill. Needs
+  `sure` >= 0.6 and 70% of lines kept. Grade A when both are 0.85+, else B (`vcheck.how` = "fast"). Old lines stay in
+  `lines_before_voice`. **The slow way still does every such song later, when nobody's singing, and its result then
+  replaces the fast one** (that order can be flipped once the PC's numbers are in).
+- While people are singing (and only once it's in use): only the songs they picked, on 2 threads. A picked or HELD
+  song (item 19) gets the fast pass first, so the hold should last seconds; if the fast result isn't good enough the
+  slow job takes over exactly as before. `/status` `voice_secs` says ~25 s for a held song the fast way hasn't tried.
+- It gives way to a new song's first words, and background work gives way when somebody gets in line.
+- Safety: 4 failures in a row switch it off (`voice.fast.off` says why); a failed model download is retried after 15
+  minutes; a song whose words are redone is scored again by itself.
+- `/fast?file=<video file name>`: do this song next (by hand). `/status?voice=1` -> `voice.fast`. Phone app: Karaoke ->
+  report cards -> "Fast voice timing" box (done / to go, seconds a song, fast vs slow on the same songs, in use or not).
+
+*Tested:* the alignment numbers above (real songs, real program). Live in the cloud workspace with the real word
+finder, the real `fastvoice.py`, a stand-in player and 13 of the test songs set up as sing-alongs whose words were 3-8 s
+off: it downloaded its models, passed its test on 5 label-captioned songs, then fixed the 8 failing songs (319 lines:
+0% within 0.4 s before, 95.6% after, 98.7% within 1 s, worst line 3.2 s), a picked song during another song (2
+threads, 17 s), a held song, and gave way to a new song. Also run under torch 2.5.1 (the PC's version).
+*NOT tested:* Windows and the karaoke PC itself (speed, the installs in `apply.ps1`, written without PowerShell here);
+country songs; videos with a talking intro; the slow way on the same test songs (its models can't be downloaded in
+the cloud workspace, so the head-to-head happens on the PC, against the label's captions).
+
+*Check on the PC first:* update.log shows "fast voice timing: models ready"; `status?voice=1` -> `voice.fast.off`
+empty, `done` climbing, `secs_a_song`; after a few idle minutes `same_songs` (fast vs slow) and `trusted` / `why`;
+wordfinder.log lines "fast voice timing worked out in N s" and "fast voice timing put to use". Then Andrew's ear.
+
+*RunPod (item 20):* if the PC's numbers hold, a rented graphics card isn't needed for timing. Leave it parked.
+
+*Next, once the PC has numbers:* (a) if fast is as good as slow, make it the main method and run the slow way only on
+songs where `sure` is low; (b) hold a NEW sing-along the ~20 s until its fast timing is in, so first plays are
+voice-timed from the first line (add "no fast timing yet" to `fixable()`); (c) keep `fastvoice.py` loaded between
+songs to save the 3-4 s start-up; (d) numbers in lyrics ("24", "1999") are skipped, spell them out.
 
 **First check by ear (Dec 11, 12:47 pm):** Andrew sang Zach Bryan "Nine Ball" (voice-timed 7:45 am, every line
 kept): "almost perfect". Same hour, "Sweet Caroline" (still quick timing, not voice-timed) was two lines ahead at the
@@ -487,6 +576,8 @@ Still open: ~~Spotify on the karaoke PC~~ for "Jukebox on the PC" (Andrew has to
 ~5.5 min a song means the ~180 sing-alongs take about two quiet nights.
 
 ## Next (recommended to Andrew)
+00. **Confirm fast voice timing on the PC (item 21)**: is it running, how many seconds a song, did it pass its own
+    test against the label's captions, and does Andrew's ear agree on 5 songs it fixed. Then decide the RunPod plan.
 0. **(A first version of this was built and switched on Dec 11, 7:30 am; what's left is at the bottom of `TASK-voice-timing.md`.) With Andrew, at higher effort: the full brief is `TASK-voice-timing.md`.** Andrew will switch Fable 5.2 from medium to extra effort
    for this one conversation, then back. Start by reminding him to switch it. The job: read the voice timing scores
    (`localhost:5556/status?voice=1`: voice timing vs label captions, next to today's way on the same songs) and

@@ -2061,7 +2061,7 @@ def want_voice(path):
     if not c or c.get("status") not in ("ready", "none"):
         return                                                # its words aren't done yet: look again next time round
     WANTED.add(base)
-    if len(c.get("lines") or []) >= 6 and (c.get("va") or {}).get("v") != VA_V:
+    if len(c.get("lines") or []) >= 6 and (c.get("va") or {}).get("v") != VA_V and not (c.get("fa") or {}).get("use"):
         VA_FIRST.append(base)
         VA_SKIP.discard(base)
         log(f"{base}: picked by a singer and not voice-timed yet, so it's next in line for voice timing")
@@ -2392,7 +2392,8 @@ def voice_apply(c, r, label=False):
     times, kept, fixed = voice_merge(vl, [t for t, _ in lines])
     va = c.setdefault("va", {})
     va.update(kept=kept, put_back=fixed)
-    if times is None or kept < VOICE_OK["kept"] or (r.get("heard") or 0) < VOICE_OK["heard"]:
+    weak = (r.get("sure") or 0) < FAST_OK["sure"] if r.get("by") == "fast" else (r.get("heard") or 0) < VOICE_OK["heard"]
+    if times is None or kept < VOICE_OK["kept"] or weak:
         va["use"] = ""
         return ""
     if label:
@@ -2556,7 +2557,9 @@ def voice_one():
         time.sleep(2)
         # started at full speed with nothing playing: stop the moment a guest's song starts (it comes back gently).
         # started gently during a song: keep going, but always give way to a new song that needs its first words
-        if (not busy and STATE.get("playing") and base not in WANTED) or queued_now() or time.time() - t0 > limit:
+        held = STATE.get("holding")                           # the player is holding another song the fast way can fix in seconds
+        if ((not busy and STATE.get("playing") and base not in WANTED) or queued_now() or time.time() - t0 > limit
+                or (held and held != base and fast_on() and ((raw_cached(held) or {}).get("fa") or {}).get("v") != FA_V)):
             kill_tree(p)
             p.wait(20)
             VA["running"] = ""
@@ -2770,6 +2773,332 @@ def voice_summary():
     return dict(s, running=VA["running"] or HEAR["running"], off=VA["off"], wrote_failed=HEAR["failed"])
 
 
+# ---------- 3h. FAST voice timing (fastvoice.py): the same job in seconds instead of minutes ----------
+# A lighter tool takes the music away and a small model made for sung lyrics does the listening: about 10 s a song
+# where voicealign.py needs 5 minutes. Scored Dec 11 on 20 real songs with hand-made timings: 95% of lines within
+# 0.4 s. It marks each line "sure" when its two models agree (those are right 98% of the time).
+# It runs on every sing-along and scores itself against the label's captions, next to the slow way on the SAME songs.
+# It is put to use only once that test says it's as good as the slow way on THIS PC's songs (fast_verdict), and then
+# only on songs the slow way hasn't done: those get voice timing in seconds (a held song plays almost at once) and
+# the slow way still does them later, when nobody's singing.
+# wordfinder.json: "fast": false = never run it; "fast_use": true / false = use it / never use it, whatever the test says.
+FA_V = 1
+FA = {"off": "", "running": "", "done": 0, "failed": 0, "wait": 0, "caught_up": False, "streak": 0}
+FA_SKIP = {}                                  # song -> when its saved words last changed: looked at again if they change
+FA_FIRST = []                                 # asked for by hand (/fast?file=...)
+FA_TESTS = {"at": 0, "rows": {}}              # the test so far: song -> its two scores against the label's captions
+FA_SUM = {"at": 0, "sum": {}}
+FAST_OK = {"sure": 0.6}                       # under this share of sure lines the fast timing is scored but not used
+FAST_TEST = {"songs": 5, "lines": 150, "behind": 0.05, "least": 0.6}
+FAST_TEST.update(CFG.get("fast_test") or {})  # the test it has to pass: label-captioned songs and lines scored both ways,
+                                              # at most this far behind the slow way, and never under "least"
+
+
+def fast_file(base):
+    return os.path.join(voice_dir(), re.sub(r"[^\w.-]+", "_", base)[:150] + ".fast.json")
+
+
+def fast_saved(base):
+    try:
+        with open(fast_file(base), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def fast_seen(base, forget=False):
+    """Remember that this song has been looked at as its saved words stand now (forget=True: look again next time)."""
+    if forget:
+        FA_SKIP.pop(base, None)
+        return
+    try:
+        FA_SKIP[base] = os.path.getmtime(cache_path(base))
+    except OSError:
+        FA_SKIP[base] = 0
+
+
+def fast_skip(base):
+    try:
+        return base in FA_SKIP and FA_SKIP[base] == os.path.getmtime(cache_path(base))
+    except OSError:
+        return base in FA_SKIP
+
+
+def fast_tests(add=None):
+    """The test's evidence, kept in its own file so it only ever grows (the review redoes songs and their saved notes
+    start again; a score once measured still counts): {song: {"fast": score, "slow": score}} against label captions."""
+    f = os.path.join(voice_dir(), "fast_test.json")
+    if not FA_TESTS["at"]:
+        FA_TESTS["at"] = time.time()
+        try:
+            with open(f, encoding="utf-8") as fh:
+                FA_TESTS["rows"] = json.load(fh)
+        except Exception:
+            FA_TESTS["rows"] = {}
+    new = {b: x for b, x in (add or {}).items() if FA_TESTS["rows"].get(b) != x}
+    if new:
+        FA_TESTS["rows"].update(new)
+        try:
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump(FA_TESTS["rows"], fh)
+        except OSError:
+            pass
+    return FA_TESTS["rows"]
+
+
+def by_line(a, b):
+    """Two timings of the same lines, compared line by line: {"n", "med", "within"} (within = share within 0.4 s)."""
+    d = sorted(abs(x - y) for x, y in zip(a, b) if x is not None and y is not None)
+    if len(d) < 4:
+        return None
+    return {"n": len(d), "med": round(d[len(d) // 2], 2), "within": round(sum(1 for x in d if x <= 0.4) / len(d), 2)}
+
+
+def fast_summary():
+    """The fast way's scorecard (for the phone app and /status?voice=1), with the test that decides whether it's used."""
+    if time.time() - FA_SUM["at"] < 60 and FA_SUM["sum"]:
+        return dict(FA_SUM["sum"], running=FA["running"], off=FA["off"])
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st == "ready" and is_video_name(b)]
+    rows, left, errs = [], 0, 0
+    for b in bases:
+        c = raw_cached(b) or {}
+        fa = c.get("fa")
+        if not fa or fa.get("v") != FA_V:
+            left += 1 if len(c.get("lines") or []) >= 6 else 0
+        elif fa.get("error"):
+            errs += 1
+        else:
+            rows.append((b, fa, c.get("va") or {}))
+    def pool(xs):
+        n = sum(x["n"] for x in xs)
+        return None if not n else {"songs": len(xs), "lines": n, "med": _median([x["med"] for x in xs]),
+                                   "within": round(sum(x["within"] * x["n"] for x in xs) / n, 2)}
+    tests = fast_tests({b: {"fast": fa["vs_caps"], "slow": va["vs_caps"]} for b, fa, va in rows if fa.get("vs_caps") and va.get("vs_caps")})
+    both = [(x["fast"], x["slow"]) for x in tests.values()]
+    took = [fa["took"] for _, fa, _ in rows if fa.get("took")]
+    s = {"done": len(rows), "left": left, "failed": errs, "secs_a_song": _median(took) if took else None,
+         "sure": _median([fa.get("sure") or 0 for _, fa, _ in rows]) if rows else None,
+         "used": {k: sum(1 for _, fa, _ in rows if fa.get("use") == k) for k in ("lines", "fill", "")},
+         "vs_captions": pool([fa["vs_caps"] for _, fa, _ in rows if fa.get("vs_caps")]),
+         "same_songs": {"fast": pool([f for f, _ in both]), "slow": pool([v for _, v in both])} if both else None,
+         "vs_slow": pool([fa["vs_voice"] for _, fa, _ in rows if fa.get("vs_voice")]),
+         "weakest": [{"title": title_of(b)[:60], "sure": fa.get("sure"), "vs_caps": fa.get("vs_caps")}
+                     for b, fa, _ in sorted(rows, key=lambda x: x[1].get("sure") or 0)[:8]]}
+    s["trusted"], s["why"] = fast_verdict(s)
+    FA_SUM.update(at=time.time(), sum=s)
+    return dict(s, running=FA["running"], off=FA["off"])
+
+
+def fast_verdict(s):
+    """(use it?, why) from the scorecard: the fast way has to score about as well as the slow way against captions a
+    person timed, on the same songs on this PC, before it changes anything that plays."""
+    u = CFG.get("fast_use")
+    if u is True or u is False:
+        return u, "switched on by hand" if u else "switched off by hand"
+    same = s.get("same_songs")
+    if not same or same["fast"]["songs"] < FAST_TEST["songs"] or same["fast"]["lines"] < FAST_TEST["lines"]:
+        have = same["fast"]["songs"] if same else 0
+        return False, f"still testing: {have} of {FAST_TEST['songs']} label-captioned songs scored both ways"
+    f, v = same["fast"]["within"], same["slow"]["within"]
+    ok = f >= max(FAST_TEST["least"], v - FAST_TEST["behind"])
+    return ok, (f"{round(100 * f)}% of lines within 0.4 s of the label's captions, the slow way {round(100 * v)}%, "
+                f"on the same {same['fast']['songs']} songs: " + ("as good, so it's in use" if ok else "not as good, so it's not used"))
+
+
+def fast_on():
+    """True when the fast timing may change what plays."""
+    return (bool(CFG.get("fast", True)) and bool(CFG.get("voice", True)) and bool(CFG.get("voice_use", True))
+            and not FA["off"] and bool(fast_summary().get("trusted")))
+
+
+def fast_apply(c, r, label=False):
+    """Put a fast voice timing to use on this sing-along's words, by the same rules as the slow way (voice_apply):
+    lines that break from their neighbors are put back, label captions keep their line times. A line both models
+    agree on counts as clearly heard. Returns "lines", "fill" or "" (not good enough); its notes go in c["fa"]."""
+    r2 = dict(r, lines=[dict(ln, conf=0.9 if ln.get("sure") else min(ln.get("conf") or 0, 0.4)) for ln in r.get("lines") or []])
+    had = c.pop("va", None)
+    did = voice_apply(c, r2, label)
+    v = c.pop("va", None) or {}
+    if had is not None:
+        c["va"] = had
+    c.setdefault("fa", {}).update(kept=v.get("kept"), put_back=v.get("put_back"), use=did)
+    if did == "lines":                                        # graded on the weaker of: lines kept, lines both models agree on
+        c["vcheck"].update(how="fast", sure=r.get("sure"), kept=min(v.get("kept") or 0, r.get("sure") or 0))
+    return did
+
+
+def fast_one():
+    """One sing-along gets its fast voice timing. With nobody singing: any of them (the label-captioned ones first:
+    they are the test). While people are singing: only once it's in use, only the songs they picked, on two
+    processor threads. It always gives way to a new song that needs its first words."""
+    if FA["off"] or not CFG.get("fast", True) or time.time() < FA["wait"] or queued_now():
+        return False
+    script = os.path.join(HERE, "fastvoice.py")
+    if not os.path.exists(script):
+        FA["off"] = "fastvoice.py isn't installed"
+        return False
+    playing = bool(STATE.get("playing"))
+    quiet = idle()
+    use = fast_on()
+    if not quiet and not use and not FA_FIRST:
+        return False
+    if use and not FA["caught_up"]:                           # just switched on: songs scored before that get looked at again
+        FA["caught_up"] = True
+        FA_SKIP.clear()
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st == "ready"]
+        paths = dict(STATE["paths"])
+    picked = set(VA_FIRST) | set(STATE.get("line") or ()) | {STATE.get("holding") or ""}
+    todo, lib = [], None
+    for base in bases:
+        path = paths.get(base)
+        if not path or not is_video(path) or fast_skip(base) or not os.path.exists(path):
+            continue
+        c = cached(base)
+        if not c or len(c.get("lines") or []) < 6:
+            fast_seen(base)
+            continue
+        fa, slow = c.get("fa") or {}, (c.get("va") or {}).get("v") == VA_V
+        if fa.get("v") == FA_V:
+            if use and not slow and "use" not in fa and not fa.get("error"):   # scored before it was in use: put it to use now
+                r0 = fast_saved(base)
+                if r0 and len(r0.get("lines") or []) == len(c["lines"]):
+                    did = fast_apply(c, r0, label_caps(base, c))
+                    with open(cache_path(base), "w", encoding="utf-8") as f:
+                        json.dump(c, f)
+                    GRADES["at"] = FA_SUM["at"] = FIX["at"] = 0
+                    if did:
+                        FILL_SEEN.discard(base)
+                        if base in VA_FIRST:
+                            VA_FIRST.remove(base)
+                        log(f"{base}: fast voice timing put to use ({did}; {c['fa'].get('kept')} of its lines kept, {r0.get('sure')} sure)")
+            fast_seen(base)
+            continue
+        if base in FA_FIRST:
+            rank = -1
+        elif base in picked and not slow:
+            rank = 0                                          # a singer is waiting on this one
+        elif (c.get("va") or {}).get("vs_caps"):
+            rank = 1                                          # the test: a person's captions, and the slow way already scored
+        elif label_caps(base, c):
+            rank = 2
+        else:
+            lib = lib or _lib()
+            rank = 4 if acceptable(grade(c, base, lib), True) else 3
+        todo.append((rank, base, path, c))
+    if not quiet:
+        todo = [x for x in todo if x[0] <= 0]
+    if not todo:
+        return False
+    rank, base, path, c = min(todo, key=lambda x: x[0])
+    if base in FA_FIRST:
+        FA_FIRST.remove(base)
+    FA["running"] = base
+    t0 = time.time()
+    out = fast_file(base)
+    lyr = out + ".lyrics"
+    with open(lyr, "w", encoding="utf-8") as f:
+        json.dump([[t, x] for t, x in c["lines"]], f)
+    try:
+        os.remove(out)
+    except OSError:
+        pass
+    models = os.path.join(os.path.dirname(os.path.abspath(CFG["cache"])), "models")
+    first_time = not os.path.exists(os.path.join(models, "fast", "checkpoint_BDR"))
+    p = subprocess.Popen([sys.executable, script, path, lyr, out, models, "--ffmpeg=" + FFMPEG]
+                         + (["--threads=%d" % int(CFG.get("voice_busy_threads", 2))] if playing else []),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **({"creationflags": LOW} if os.name == "nt" else {}))
+    limit = int(CFG.get("fast_limit", 240)) + (900 if first_time else 0)      # the first run also downloads the models (200 MB)
+    stopped = False
+    while p.poll() is None:
+        time.sleep(1)
+        # a new song needs its first words, or (this one being background work) somebody has just got in line
+        gave_way = queued_now() or (rank > 0 and not idle() and base not in (STATE.get("line") or ()) and base != STATE.get("holding"))
+        if gave_way or time.time() - t0 > limit:
+            kill_tree(p)
+            p.wait(20)
+            stopped = True
+            if gave_way and time.time() - t0 <= limit:        # a guest's song comes first: this one gets its turn again
+                FA["running"] = ""
+                return False
+            break
+    FA["running"] = ""
+    try:
+        os.remove(lyr)
+    except OSError:
+        pass
+    try:
+        with open(out, encoding="utf-8") as f:
+            r = json.load(f)
+    except Exception:
+        r = {"error": "took too long" if stopped else "no result"}
+    fa = {"v": FA_V, "at": time.strftime("%m-%d %H:%M"), "took": round(time.time() - t0)}
+    if r.get("error") or not r.get("lines"):
+        err = fa["error"] = r.get("error") or "no lines"
+        if "No module named" in err or "ModuleNotFoundError" in err:
+            FA["off"] = "not installed on this PC yet: " + err[:120]             # don't try every song
+            log("fast voice timing isn't installed on this PC yet:", err[:120])
+            return False
+        if "download" in err or "urlopen" in err or "URLError" in err or "timed out" in err:
+            FA["wait"] = time.time() + 900                    # its models couldn't be fetched: try again in a while
+            log("fast voice timing: couldn't fetch its models, trying again in 15 minutes:", err[:160])
+            return False
+        FA["failed"] += 1
+        FA["streak"] += 1
+        log(f"{base}: fast voice timing failed: {err}")
+        if FA["streak"] >= 4:                                 # something's wrong with the tool itself: don't walk the whole library
+            FA["off"] = "stopped after 4 failures in a row: " + err[:120]
+            log("fast voice timing stopped:", FA["off"])
+    else:
+        FA["streak"] = 0
+        mine = [(ln.get("t"), x) for ln, (_, x) in zip(r["lines"], c["lines"])]
+        fa.update(heard=r.get("heard"), sure=r.get("sure"), how=r.get("how"), lines=sum(1 for t, _ in mine if t is not None),
+                  secs=r.get("secs"), vs_now=compare_lines(mine, c["lines"]))
+        try:
+            cap = captions(path)
+        except Exception:
+            cap = None
+        if cap and cap[0] == "manual":                        # a person timed these: the truth to score against
+            fa["vs_caps"] = compare_lines(mine, cap[1])
+        slow = voice_saved(base)
+        if slow and len(slow.get("lines") or []) == len(r["lines"]):
+            fa["vs_voice"] = by_line([ln.get("t") for ln in r["lines"]], [ln.get("t") for ln in slow["lines"]])
+        FA["done"] += 1
+        log(f"{base}: fast voice timing worked out in {fa['took']} s ({fa.get('sure')} of its lines sure, vs captions {fa.get('vs_caps')}, "
+            f"vs the slow way {fa.get('vs_voice')}, vs the words in use {fa.get('vs_now')})")
+    c2 = cached(base) or c                                    # the song may have been redone meanwhile
+    c2["fa"] = fa
+    FA_SUM["at"] = 0
+    if not fa.get("error") and (c2.get("va") or {}).get("v") != VA_V and c2.get("lines") == c.get("lines") and fast_on():
+        did = fast_apply(c2, r, label_caps(base, c2))
+        FIX["at"] = 0
+        if did:
+            GRADES["at"] = 0
+            FILL_SEEN.discard(base)
+            if base in VA_FIRST:
+                VA_FIRST.remove(base)                         # fixed: the slow way does it later, when nobody's singing
+            log(f"{base}: fast voice timing put to use ({did}; {c2['fa'].get('kept')} of its lines kept, {c2['fa'].get('put_back')} put back by their neighbors)")
+            review_note("better" if did == "lines" else "same", base, ok=True)
+    with open(cache_path(base), "w", encoding="utf-8") as f:
+        json.dump(c2, f)
+    fast_seen(base)
+    return True
+
+
+def fix_secs():
+    """About how long a held song waits for its words to be fixed: seconds when the fast way is in use and hasn't
+    had its go at that song yet, otherwise the slow way's minutes."""
+    slow = (VA_SUM.get("sum") or {}).get("secs_a_song") or 300
+    h = STATE.get("holding")
+    try:
+        if h and fast_on() and ((raw_cached(h) or {}).get("fa") or {}).get("v") != FA_V:
+            return ((FA_SUM.get("sum") or {}).get("secs_a_song") or 20) + 5
+    except Exception:
+        pass
+    return slow
+
+
 def worker():
     time.sleep(20)                                            # let the watcher find the songs first
     try:
@@ -2778,6 +3107,13 @@ def worker():
         log("OCR test failed:", e)
     while True:
         job = None
+        try:
+            if fast_one():                                    # seconds a song: before the minutes-long work below
+                continue
+        except Exception as e:
+            FA["running"] = ""
+            FA["wait"] = time.time() + 300
+            log("fast voice timing:", e)
         quiet = not STATE.get("playing")                      # nothing on the TV (a held song counts as nothing on)
         if VA_FIRST and not queued_now() and (quiet or (CFG.get("voice_while_playing", True) and time.time() - VA.get("busy_try", 0) > 20)):
             did = False                                       # picked by a singer or asked for by hand: before the overnight work
@@ -2908,12 +3244,13 @@ class H(BaseHTTPRequestHandler):
                         "fills": dict(FILL_STATS), "lrclib": dict(LRC_STATS)}
             body["review"] = dict(REVIEW)
             body["fixable"] = fixable()
-            body["voice_secs"] = (VA_SUM.get("sum") or {}).get("secs_a_song") or 300
+            body["voice_secs"] = fix_secs()
             body["voice_running"] = VA["running"]
             if q.get("grades"):
                 body["grades"] = grade_summary()
             if q.get("grades") or q.get("voice"):
                 body["voice"] = voice_summary()
+                body["voice"]["fast"] = fast_summary()
         elif u.path == "/ok":                                  # {youtube id: 1 good to go / 0 not yet}: the guest page's badge
             body = {}
             grade_summary()
@@ -2921,6 +3258,18 @@ class H(BaseHTTPRequestHandler):
                 m = re.search(r"---([\w-]{6,})\.\w+$", fb)
                 if m:
                     body[m.group(1)] = 1 if ok else 0
+        elif u.path == "/fast":                                # work out this song's FAST voice timing next (a test by hand)
+            base = q.get("file", [""])[0]
+            c = cached(base)
+            ok = bool(c) and base in STATE["files"] and is_video_name(base)
+            if ok:
+                if c.pop("fa", None) is not None:
+                    with open(cache_path(base), "w", encoding="utf-8") as f:
+                        json.dump(c, f)
+                fast_seen(base, forget=True)
+                FA["off"], FA["wait"], FA["streak"] = "", 0, 0
+                FA_FIRST.append(base)
+            body = {"ok": ok, "file": base, "note": "next in line for fast voice timing; see /status?voice=1 (voice.fast)" if ok else "no such sing-along"}
         elif u.path == "/voice":                               # work out this song's voice timing next (a test by hand)
             base = q.get("file", [""])[0]
             c = cached(base)

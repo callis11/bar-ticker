@@ -66,6 +66,17 @@ if ($LASTEXITCODE -ne 0) {
 }
 Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/voicealign.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\voicealign.py"
 
+Write-Host "apply: fast voice timing (the same job in seconds: a lighter separator and a model made for sung lyrics)"
+# two small packages (how words are said) and about 200 MB of models from GitHub, one time. If any of it fails the word
+# finder carries on without it and says so on /status?voice=1 (voice.fast.off).
+& $py -c "import cmudict, importlib.util as u, sys; sys.exit(0 if u.find_spec('g2p_en') else 1)" 2>$null
+if ($LASTEXITCODE -ne 0) {
+  & $py -m pip install --quiet cmudict==1.1.3 2>&1 | Out-String | Write-Host
+  & $py -m pip install --quiet --no-deps g2p_en==2.1.0 2>&1 | Out-String | Write-Host
+}
+Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/fastvoice.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\fastvoice.py"
+& $py "$K\fastvoice.py" --fetch "$K\models" 2>&1 | Out-String | Write-Host
+
 Write-Host "apply: word finder"
 Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/wordfinder.py?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\wordfinder.py"
 @{ ffmpeg = "$($ff.FullName)"; tesseract = $tess } | ConvertTo-Json | Set-Content "$K\wordfinder.json" -Encoding ASCII

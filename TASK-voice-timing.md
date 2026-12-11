@@ -80,3 +80,25 @@ their neighbors put back by the old timing's spacing, label captions kept on top
 - use the saved `alt` try and the per-letter confidence to choose per line instead of the 1.5 s neighbor rule;
 - speed: 5.5 min a song is too slow for the whole library (smaller Demucs model, skip separation where captions exist);
 - whether on-the-fly songs can get a quick voice pass on only the first minute.
+
+## Update Dec 11, 2:50 pm: the speed part is done (PC version 83)
+
+See HANDOFF.md item 21. `karaoke-pc/fastvoice.py` does the same job in about 17 s a song on a 2-core machine (the slow
+way: about 320 s on the PC): a lighter separator (Spleeter's U-Net) and a small model made for sung lyrics. On 20 real
+songs with hand-made timings: 95% of lines within 0.4 s, 97% within 1 s. Each line is marked sure when two models
+agree, and that mark does what `conf` couldn't: sure lines are right 98% of the time.
+
+Answers to this brief's open questions, from that evidence:
+- **(b) the cut-off**: use `sure` (two models within 0.3 s), not `conf`. Song level: `sure` >= 0.85 picked out every
+  song that was 90%+ on time.
+- **(c) mixing**: unsure lines that break from their neighbors are put back by the rough timing's spacing (same rule
+  as before).
+- **(e) fast enough**: yes. The whole library is about an hour of idle time, and a picked song is seconds.
+- **On-the-fly voice pass**: now practical for every song, not just the first minute.
+
+Still open, to settle on the PC's own numbers (`status?voice=1` -> `voice.fast`):
+- fast vs slow against the label's captions on the same songs (the word finder runs this test itself and only then
+  puts the fast timing to use);
+- whether the slow way is still worth running at all, or only on songs with low `sure`;
+- holding a brand-new sing-along the ~20 s until its fast timing is in;
+- the hard songs in step 4 (Plastic Cigarette, Nine Ball, What Kinda Man, Burn It Down) and Andrew's ear on five.
