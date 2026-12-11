@@ -2081,13 +2081,15 @@ def watcher():
                 remember(n["file"], first=True)               # our player says which file is on
                 want_voice(n["file"])
             q = pk_get("/get_queue") or []
-            line = set()
+            line, order = set(), []
             for it in (q if isinstance(q, list) else []):
                 f = it.get("file") if isinstance(it, dict) else None
                 if f and os.path.exists(f):
                     remember(f, first=True)
                     want_voice(f)
                     line.add(os.path.basename(f))
+                    order.append(os.path.basename(f))
+            STATE["line_order"] = order                       # the line in play order (the set below has no order)
             if isinstance(q, list) and q:
                 line.add("(line)")                            # someone's waiting even if their song isn't here yet
             STATE["line"] = line
@@ -2530,7 +2532,12 @@ def voice_one():
     if not todo:                                                                                     # label captions last (already a person's timing)
         return False
     first = [x for x in todo if x[1] in VA_FIRST]
-    first.sort(key=lambda x: (x[1] != STATE.get("holding"), x[1] not in (STATE.get("line") or ())))   # the one being held, then ones in line
+    if busy or not idle():                                    # people are singing: only the next few songs in line that
+        nxt = next_up({x[1] for x in first}, int(CFG.get("voice_window", 3)))   # need it; the rest wait for a quiet moment
+        first = [x for x in first if x[1] in nxt]
+        first.sort(key=lambda x: (x[1] != STATE.get("holding"), x[0], nxt.index(x[1])))   # held one, failing ones, play order
+    else:
+        first.sort(key=lambda x: (x[1] != STATE.get("holding"), x[1] not in (STATE.get("line") or ())))   # the one being held, then ones in line
     if (busy or not idle()) and not first:
         return False
     _, base, path, c = first[0] if first else sorted(todo, key=lambda x: x[0])[0]
@@ -2857,7 +2864,7 @@ def by_line(a, b):
 def fast_summary():
     """The fast way's scorecard (for the phone app and /status?voice=1), with the test that decides whether it's used."""
     if time.time() - FA_SUM["at"] < 60 and FA_SUM["sum"]:
-        return dict(FA_SUM["sum"], running=FA["running"], off=FA["off"])
+        return dict(FA_SUM["sum"], running=FA["running"], off=FA["off"], helper=helper_info())
     with LOCK:
         bases = [b for b, st in STATE["files"].items() if st == "ready" and is_video_name(b)]
     rows, left, errs = [], 0, 0
@@ -2880,6 +2887,8 @@ def fast_summary():
     steps = fast_steps([fa for _, fa, _ in rows])
     if (steps.get("quick") or {}).get("n", 0) >= 3:           # the way it runs now, once a few songs have been through it
         took = [steps["quick"]["total"]]
+    if helper_url() and (steps.get("helper") or {}).get("n", 0) >= 3:
+        took = [steps["helper"]["total"]]
     s = {"done": len(rows), "left": left, "failed": errs, "secs_a_song": _median(took) if took else None, "steps": steps,
          "sure": _median([fa.get("sure") or 0 for _, fa, _ in rows]) if rows else None,
          "used": {k: sum(1 for _, fa, _ in rows if fa.get("use") == k) for k in ("lines", "fill", "")},
@@ -2890,7 +2899,14 @@ def fast_summary():
                      for b, fa, _ in sorted(rows, key=lambda x: x[1].get("sure") or 0)[:8]]}
     s["trusted"], s["why"] = fast_verdict(s)
     FA_SUM.update(at=time.time(), sum=s)
-    return dict(s, running=FA["running"], off=FA["off"])
+    return dict(s, running=FA["running"], off=FA["off"], helper=helper_info())
+
+
+def helper_info():
+    """For the scorecard: is a helper there, what is it, how many songs has it done since the word finder started."""
+    seen = HELPER["seen"] or 0
+    return {"on": bool(helper_url()), "name": HELPER["name"], "device": HELPER["device"], "jobs": HELPER["jobs"],
+            "fails": HELPER["fails"], "error": HELPER["error"], "seen_ago": round(time.time() - seen) if seen else None}
 
 
 def fast_steps(fas):
@@ -2898,14 +2914,19 @@ def fast_steps(fas):
     lowest priority, as every job ran before PC version 85 and still does while a song is on the TV; quick = the way
     it runs when nothing's on the TV). start = getting going (the program starting, PyTorch, loading the models),
     sep = reading the video's sound and taking the music away, listen = listening and fitting the words."""
-    groups = {"gentle": [], "quick": []}
+    groups = {"gentle": [], "quick": [], "helper": []}
     for fa in fas:
         secs, took = fa.get("secs") or {}, fa.get("took")
         if not took or not secs.get("separate"):
             continue
         work = sum(v for v in secs.values() if isinstance(v, (int, float)))
         sep, listen = secs.get("decode", 0) + secs["separate"], secs.get("listen", 0) + secs.get("align", 0)
-        key = "quick" if ((fa.get("mode") or {}).get("pri") == "below") else "gentle"
+        pri = (fa.get("mode") or {}).get("pri")
+        if pri == "helper":                                   # done on the helper: "start" = unpacking the sound here + sending it
+            sep, listen = secs["separate"], secs.get("listen", 0) + secs.get("align", 0)
+            groups["helper"].append((took, max(0.0, took - sep - listen), sep, listen, (fa.get("mode") or {}).get("device")))
+            continue
+        key = "quick" if pri == "below" else "gentle"
         groups[key].append((took, max(0.0, took - work) + secs.get("torch", 0) + secs.get("load", 0), sep, listen,
                             (fa.get("mode") or {}).get("set")))
     out = {}
@@ -2915,6 +2936,8 @@ def fast_steps(fas):
                         "sep": round(_median([x[2] for x in g])), "listen": round(_median([x[3] for x in g]))}
             if key == "quick":
                 out[key]["set"] = g[-1][4]                    # did Windows take the settings ({"cpu","mem","qos","io"})
+            if key == "helper":
+                out[key]["device"] = g[-1][4]                 # "cuda" = its graphics card did the work, "cpu" = its processor
     return out
 
 
@@ -2954,6 +2977,111 @@ def fast_apply(c, r, label=False):
     if did == "lines":                                        # graded on the weaker of: lines kept, lines both models agree on
         c["vcheck"].update(how="fast", sure=r.get("sure"), kept=min(v.get("kept") or 0, r.get("sure") or 0))
     return did
+
+
+def next_up(cands, n=3):
+    """Of these songs, the ones among the next n to be sung (the one the player is holding, then the line in play
+    order), in that order. With a long line only the songs about to come up get worked on; as songs finish and the
+    line moves up, the next ones come into view."""
+    order = []
+    for b in [STATE.get("holding") or ""] + list(STATE.get("line_order") or []):
+        if b and b not in order:
+            order.append(b)
+    return [b for b in order[:n] if b in cands]
+
+
+# A HELPER: a faster computer on the home network (best with an NVIDIA graphics card) running `fastvoice.py --serve`.
+# It says "I'm here" every half minute (/helper); while it's there, fast voice timing sends it the song's sound and gets
+# the timing back in seconds, and this PC only unpacks the sound. No helper, or it doesn't answer: done here as before.
+# wordfinder.json: "fast_helper": false = never use one; "fast_helper": "http://192.168.4.50:5560" = this one, always.
+HELPER = {"url": "", "name": "", "device": "", "seen": 0, "down": 0, "jobs": 0, "fails": 0, "error": ""}
+
+
+def helper_url():
+    h = CFG.get("fast_helper")
+    if h is False or time.time() < HELPER["down"]:
+        return ""
+    if isinstance(h, str) and h:
+        return h.rstrip("/")
+    return HELPER["url"] if time.time() - HELPER["seen"] < 120 else ""
+
+
+def fast_remote(url, path, base, lines):
+    """Have the helper time this song: unpack the video's sound here (a second), send it with the lyrics, get the same
+    result fastvoice.py would have written. None when the helper can't be reached or fails (then it's done here);
+    the helper is left alone for a minute after that."""
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(url + "/ping", timeout=3) as r:
+            info = json.loads(r.read() or b"{}")
+        if not info.get("ok"):
+            raise RuntimeError("not a karaoke helper")
+        pcm = run([FFMPEG, "-v", "error", "-i", path, "-vn", "-t", "1200", "-ac", "2", "-ar", "44100", "-f", "s16le", "-"],
+                  timeout=120, check=True, capture_output=True).stdout
+        t1 = time.time()
+        head = json.dumps({"fmt": "s16", "name": title_of(base)[:80], "lines": [[t, x] for t, x in lines]}).encode("utf-8") + b"\n"
+        req = urllib.request.Request(url + "/align", data=head + pcm, method="POST", headers={"Content-Type": "application/octet-stream"})
+        with urllib.request.urlopen(req, timeout=int(CFG.get("fast_helper_limit", 150))) as r:
+            res = json.loads(r.read())
+        if not isinstance(res, dict) or not (res.get("lines") or res.get("error")):
+            raise RuntimeError("no result")
+        if res.get("lines"):
+            there = sum(v for v in (res.get("secs") or {}).values() if isinstance(v, (int, float)))
+            res.setdefault("secs", {}).update(unpack=round(t1 - t0, 1), send=round(max(0.0, time.time() - t1 - there), 1))
+        HELPER["jobs"] += 1
+        HELPER.update(name=info.get("name") or HELPER["name"], device=info.get("device") or HELPER["device"], error="")
+        return res
+    except Exception as e:
+        HELPER.update(down=time.time() + 60, fails=HELPER["fails"] + 1, error=f"{type(e).__name__}: {e}"[:160])
+        log(f"{base}: the helper at {url} didn't do it ({HELPER['error']}); doing it here, and leaving the helper alone for a minute")
+        return None
+
+
+def fast_local(script, base, path, c, rank, playing, t0):
+    """fastvoice.py on this PC, as its own program. Returns its result, or None when it gave way to a guest's song."""
+    out = fast_file(base)
+    lyr = out + ".lyrics"
+    with open(lyr, "w", encoding="utf-8") as f:
+        json.dump([[t, x] for t, x in c["lines"]], f)
+    try:
+        os.remove(out)
+    except OSError:
+        pass
+    models = os.path.join(os.path.dirname(os.path.abspath(CFG["cache"])), "models")
+    first_time = not os.path.exists(os.path.join(models, "fast", "checkpoint_BDR"))
+    # A song on the TV: two threads at Windows' lowest priority, so the video never stutters. Nothing on the TV: work
+    # properly (below-normal priority, one thread per real core; fastvoice.py also undoes the slow-lane disk and
+    # power-saving settings a background task hands down). "fast_gentle": true in wordfinder.json = always the gentle way.
+    gentle = playing or bool(CFG.get("fast_gentle"))
+    cores = os.cpu_count() or 4
+    threads = (int(CFG.get("voice_busy_threads", 2)) if playing else max(1, cores - 1) if gentle
+               else int(CFG.get("fast_threads") or max(2, cores // 2)))
+    p = subprocess.Popen([sys.executable, script, path, lyr, out, models, "--ffmpeg=" + FFMPEG, "--threads=%d" % threads]
+                         + ([] if gentle else ["--priority=below"]),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         **({"creationflags": LOW if gentle else 0x08004000} if os.name == "nt" else {}))   # no window + below normal
+    limit = int(CFG.get("fast_limit", 240)) + (900 if first_time else 0)      # the first run also downloads the models (200 MB)
+    stopped = False
+    while p.poll() is None:
+        time.sleep(1)
+        # a new song needs its first words, or (this one being background work) somebody has just got in line
+        gave_way = queued_now() or (rank > 0 and not idle() and base not in (STATE.get("line") or ()) and base != STATE.get("holding"))
+        if gave_way or time.time() - t0 > limit:
+            kill_tree(p)
+            p.wait(20)
+            stopped = True
+            if gave_way and time.time() - t0 <= limit:        # a guest's song comes first: this one gets its turn again
+                return None
+            break
+    try:
+        os.remove(lyr)
+    except OSError:
+        pass
+    try:
+        with open(out, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {"error": "took too long" if stopped else "no result"}
 
 
 def fast_one():
@@ -3019,56 +3147,36 @@ def fast_one():
         todo = [x for x in todo if x[0] <= 0]
     if not todo:
         return False
-    rank, base, path, c = min(todo, key=lambda x: x[0])
+    hp = helper_url()
+    mine = [x for x in todo if x[0] == 0]                     # songs singers are waiting on
+    if mine and not quiet:
+        # in play order, failing ones first. When this PC does the work itself, only the next few in line that
+        # need it (a long line would keep the mini PC busy all night); with a helper they all get done
+        nxt = next_up({x[1] for x in mine}, 99 if hp else int(CFG.get("voice_window", 3)))
+        lib = lib or _lib()
+        keep = sorted((x for x in mine if x[1] in nxt),
+                      key=lambda x: (x[1] != STATE.get("holding"), acceptable(grade(x[3], x[1], lib), True), nxt.index(x[1])))
+        todo = [x for x in todo if x[0] < 0] + keep
+        if not todo:
+            return False
+    rank, base, path, c = min(todo, key=lambda x: x[0]) if todo[0][0] != 0 else todo[0]
     if base in FA_FIRST:
         FA_FIRST.remove(base)
     FA["running"] = base
     t0 = time.time()
-    out = fast_file(base)
-    lyr = out + ".lyrics"
-    with open(lyr, "w", encoding="utf-8") as f:
-        json.dump([[t, x] for t, x in c["lines"]], f)
-    try:
-        os.remove(out)
-    except OSError:
-        pass
-    models = os.path.join(os.path.dirname(os.path.abspath(CFG["cache"])), "models")
-    first_time = not os.path.exists(os.path.join(models, "fast", "checkpoint_BDR"))
-    # A song on the TV: two threads at Windows' lowest priority, so the video never stutters. Nothing on the TV: work
-    # properly (below-normal priority, one thread per real core; fastvoice.py also undoes the slow-lane disk and
-    # power-saving settings a background task hands down). "fast_gentle": true in wordfinder.json = always the gentle way.
-    gentle = playing or bool(CFG.get("fast_gentle"))
-    cores = os.cpu_count() or 4
-    threads = (int(CFG.get("voice_busy_threads", 2)) if playing else max(1, cores - 1) if gentle
-               else int(CFG.get("fast_threads") or max(2, cores // 2)))
-    p = subprocess.Popen([sys.executable, script, path, lyr, out, models, "--ffmpeg=" + FFMPEG, "--threads=%d" % threads]
-                         + ([] if gentle else ["--priority=below"]),
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         **({"creationflags": LOW if gentle else 0x08004000} if os.name == "nt" else {}))   # no window + below normal
-    limit = int(CFG.get("fast_limit", 240)) + (900 if first_time else 0)      # the first run also downloads the models (200 MB)
-    stopped = False
-    while p.poll() is None:
-        time.sleep(1)
-        # a new song needs its first words, or (this one being background work) somebody has just got in line
-        gave_way = queued_now() or (rank > 0 and not idle() and base not in (STATE.get("line") or ()) and base != STATE.get("holding"))
-        if gave_way or time.time() - t0 > limit:
-            kill_tree(p)
-            p.wait(20)
-            stopped = True
-            if gave_way and time.time() - t0 <= limit:        # a guest's song comes first: this one gets its turn again
-                FA["running"] = ""
-                return False
-            break
+    r = fast_remote(hp, path, base, c["lines"]) if hp else None
+    if r is not None and r.get("lines"):
+        try:
+            with open(fast_file(base), "w", encoding="utf-8") as f:   # kept beside the song, as the local way does
+                json.dump(r, f)
+        except OSError:
+            pass
+    if r is None:
+        r = fast_local(script, base, path, c, rank, playing, t0)
+        if r is None:                                         # it gave way to a guest's song: its turn comes again
+            FA["running"] = ""
+            return False
     FA["running"] = ""
-    try:
-        os.remove(lyr)
-    except OSError:
-        pass
-    try:
-        with open(out, encoding="utf-8") as f:
-            r = json.load(f)
-    except Exception:
-        r = {"error": "took too long" if stopped else "no result"}
     fa = {"v": FA_V, "at": time.strftime("%m-%d %H:%M"), "took": round(time.time() - t0)}
     if r.get("error") or not r.get("lines"):
         err = fa["error"] = r.get("error") or "no lines"
@@ -3294,6 +3402,22 @@ class H(BaseHTTPRequestHandler):
                 m = re.search(r"---([\w-]{6,})\.\w+$", fb)
                 if m:
                     body[m.group(1)] = 1 if ok else 0
+        elif u.path == "/helper":                              # a helper on the home network says it's there
+            import ipaddress
+            ip = self.client_address[0]
+            try:
+                home = ipaddress.ip_address(ip.split("%")[0])
+                home = home.is_private or home.is_loopback or home.is_link_local
+            except ValueError:
+                home = False
+            port = q.get("port", ["5560"])[0]
+            if home and port.isdigit():
+                url = ("http://[%s]:%s" if ":" in ip else "http://%s:%s") % (ip, port)
+                if url != HELPER["url"] or time.time() - HELPER["seen"] > 120:
+                    log(f"a helper is here: {q.get('name', ['?'])[0][:40]} at {url} ({q.get('device', ['?'])[0][:20]})")
+                    FA_SUM["at"] = 0
+                HELPER.update(url=url, name=q.get("name", [""])[0][:40], device=q.get("device", [""])[0][:20], seen=time.time())
+            body = {"ok": bool(home)}
         elif u.path == "/fast":                                # work out this song's FAST voice timing next (a test by hand)
             base = q.get("file", [""])[0]
             c = cached(base)

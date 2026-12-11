@@ -15,6 +15,11 @@ within 0.4 s, 97% within 1 s; sure lines 98% within 0.4 s; about 10 s a song on 
     python fastvoice.py <video> <lyrics.json> <out.json> [models folder] [--ffmpeg=...] [--threads=N] [--priority=below]
     (--priority=below: nothing is on the TV, so don't crawl at Windows' idle priority; see unthrottle)
     python fastvoice.py --fetch <models folder>          (only download the models, about 200 MB, one time)
+    python fastvoice.py --serve <models folder> [--port=5560] [--karaoke=karaoke]
+        HELPER: stays running on a faster computer on the home network (best with an NVIDIA graphics card), keeps
+        the models loaded and times the songs the karaoke PC sends it. It tells the karaoke PC it's there; the
+        karaoke PC does the job itself whenever no helper answers. Set up by setup-helper.ps1.
+    python fastvoice.py --selftest <models folder>       (which processor or graphics card it would use, and how fast)
 lyrics.json = ["line", ...] or [[rough seconds or null, "line"], ...]
 out.json = {"lines": [{"t", "end", "conf", "sure", "words"}], "how", "heard", "sure", "by": "fast", "secs": {...}}
 
@@ -72,6 +77,20 @@ def decode(path, rate=SR, channels=2):
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True,
                          **({"creationflags": HIDE} if HIDE else {})).stdout
     a = np.frombuffer(raw, dtype=np.float32)
+    return a[: len(a) // channels * channels].reshape(-1, channels).T.copy()
+
+
+def decode_bytes(data, fmt, rate=SR, channels=2):
+    """The sound the karaoke PC sent, as floats (channels, samples). fmt "s16" = plain 16-bit samples at 44.1 kHz
+    stereo; "file" = the video's own sound track, still packed (a tenth the size), unpacked here with ffmpeg."""
+    if fmt == "s16":
+        a = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768.0
+    else:
+        raw = subprocess.run([ffmpeg_bin(), "-v", "error", "-i", "pipe:0", "-vn", "-t", str(MAX_SECS), "-ac", str(channels),
+                              "-ar", str(rate), "-f", "f32le", "-"], input=data,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True,
+                             **({"creationflags": 0x08000000} if os.name == "nt" else {})).stdout
+        a = np.frombuffer(raw, dtype=np.float32)
     return a[: len(a) // channels * channels].reshape(-1, channels).T.copy()
 
 
@@ -305,12 +324,14 @@ def load_unet(vars_, n):
     return net.eval()
 
 
-def separate(wav, nets, batch=4):
-    """wav [2, samples] at 44.1 kHz -> the singer alone, mono at 22.05 kHz. Each net says how loud its part (voice,
-    everything else) is in every corner of the sound picture; the voice keeps its share of the mix (Spleeter's way)."""
+def separate(wav, nets, batch=4, device="cpu"):
+    """wav [2, samples] at 44.1 kHz -> the singer alone, mono at 22.05 kHz (a tensor on `device`). Each net says how
+    loud its part (voice, everything else) is in every corner of the sound picture; the voice keeps its share of the
+    mix (Spleeter's way)."""
     import torch
     import torch.nn.functional as F
-    X = torch.stft(torch.from_numpy(wav), N_FFT, HOP, window=torch.hann_window(N_FFT), return_complex=True)[:, :BINS]
+    X = torch.stft(torch.from_numpy(wav).to(device), N_FFT, HOP, window=torch.hann_window(N_FFT, device=device),
+                   return_complex=True)[:, :BINS]
     T = X.shape[-1]
     mag = F.pad(X.abs().permute(0, 2, 1), (0, 0, 0, (-T) % PATCH))        # [2, T padded, 1024]
     patches = mag.reshape(2, -1, PATCH, BINS).permute(1, 0, 2, 3)         # [pieces, 2, 512, 1024]
@@ -322,9 +343,9 @@ def separate(wav, nets, batch=4):
     v2, a2 = (torch.cat(o).permute(1, 0, 2, 3).reshape(2, -1, BINS)[:, :T] ** 2 for o in outs)
     mask = (v2 + 5e-11) / (v2 + a2 + 1e-10)
     V = (X * mask.permute(0, 2, 1)).mean(0)                   # mono, [1024, T]
-    V = torch.cat([V, torch.zeros(1, T, dtype=V.dtype)])      # 1025 bins = a 2048-point transform at half the rate
-    y = torch.istft(V, N_FFT // 2, HOP // 2, window=torch.hann_window(N_FFT // 2), length=wav.shape[1] // 2) * 0.5
-    return y.numpy()
+    V = torch.cat([V, torch.zeros(1, T, dtype=V.dtype, device=device)])   # 1025 bins = a 2048-point transform at half the rate
+    return torch.istft(V, N_FFT // 2, HOP // 2, window=torch.hann_window(N_FFT // 2, device=device),
+                       length=wav.shape[1] // 2) * 0.5
 
 
 # ---------- 2. which sound is sung when ----------
@@ -362,12 +383,13 @@ def mel_bank(sr=22050, n_fft=512, n_mels=128):
 
 
 def listen(voice, nets, piece=2580, edge=12):
-    """voice (mono, 22.05 kHz) -> each model's answers [about 29 a second]. The first layers only look a few frames to
-    each side, so they run in pieces (a long song then doesn't need gigabytes); the layer that reads along the
-    whole song runs once over all of it. piece and edge are multiples of 3 (the models answer every third frame)."""
+    """voice (mono, 22.05 kHz, a tensor) -> each model's answers [about 29 a second] as numpy. The first layers only
+    look a few frames to each side, so they run in pieces (a long song then doesn't need gigabytes); the layer that
+    reads along the whole song runs once over all of it. piece and edge are multiples of 3 (the models answer every
+    third frame)."""
     import torch
-    S = torch.stft(torch.from_numpy(voice), 512, 256, window=torch.hann_window(512), return_complex=True).abs() ** 2
-    mel = (S.T @ mel_bank()).T                                # [128, T]
+    S = torch.stft(voice, 512, 256, window=torch.hann_window(512, device=voice.device), return_complex=True).abs() ** 2
+    mel = (S.T @ mel_bank().to(voice.device)).T               # [128, T]
     T = mel.shape[1]
     n = int(len(voice) / 22050 // STEP)
     out = []
@@ -379,7 +401,7 @@ def listen(voice, nets, piece=2580, edge=12):
                 f = net.front(mel[None, None, :, lo:hi])[0]
                 f0 = (a - lo) // 3
                 feats.append(f[f0:f0 + (min(T, a + piece) - a) // 3])
-            out.append(net.back(torch.cat(feats)[None]).numpy()[:n])
+            out.append(net.back(torch.cat(feats)[None]).float().cpu().numpy()[:n])
     return out
 
 
@@ -629,6 +651,43 @@ def sure_share(res):
     return round(sum(1 for r in have if r.get("sure")) / len(have), 3) if have else 0.0
 
 
+class Engine:
+    """The five models, loaded once on one device ("cpu", or "cuda" on a computer with an NVIDIA card)."""
+    def __init__(self, models, device="cpu"):
+        t0 = time.time()
+        folder = fetch(models)
+        v = read_checkpoint(os.path.join(folder, "2stems", "model"))
+        self.device = device
+        self.seps = [load_unet(v, 0).to(device), load_unet(v, 1).to(device)]
+        self.main = load_acoustic(os.path.join(folder, "checkpoint_Baseline"), 41).to(device)
+        self.second = load_acoustic(os.path.join(folder, "checkpoint_MTL"), (41, 47)).to(device)
+        self.helper = load_acoustic(os.path.join(folder, "checkpoint_BDR"), 1).to(device)
+        for net in (self.main, self.second, self.helper):     # tidy for a graphics card after the move (nothing on a processor)
+            for rnn in (net.l1, net.l2, net.l3):
+                rnn.flatten_parameters()
+        self.load_secs = round(time.time() - t0, 1)
+
+    def run(self, wav, lines, rough=None):
+        """wav = [2, samples] floats at 44.1 kHz -> the result (see align_song), with the seconds each step took."""
+        import torch
+        if wav.shape[1] < SR * 20:
+            return {"error": "no sound to speak of in this video"}
+        t2 = time.time()
+        voice = separate(wav, self.seps, batch=4 if self.device == "cpu" else 8, device=self.device)
+        if self.device != "cpu":
+            torch.cuda.synchronize()
+        t3 = time.time()
+        E, E2, starts = listen(voice, [self.main, self.second, self.helper])
+        del voice
+        t4 = time.time()
+        res, how, alt = align_lyrics(E, E2, starts, lines, rough)
+        if res is None:
+            return {"error": "the lyrics don't fit this video's length"}
+        return {"lines": res, "how": how, "heard": heard(res), "sure": sure_share(res), "by": "fast", "frames": int(E.shape[0]),
+                "step": STEP, "alt": alt,
+                "secs": {"separate": round(t3 - t2, 1), "listen": round(t4 - t3, 1), "align": round(time.time() - t4, 1)}}
+
+
 def align_song(path, lines, rough=None, threads=None, models="."):
     """{"lines": [{"t", "end", "conf", "sure", "words"}], "how": "free"/"near", "heard": 0..1, "sure": 0..1 (the share
     of lines both models agree on), "by": "fast", "secs": {...}, "frames": n}"""
@@ -637,29 +696,224 @@ def align_song(path, lines, rough=None, threads=None, models="."):
     torch.set_num_threads(max(1, threads or (os.cpu_count() or 4) - 1))
     torch.set_flush_denormal(True)
     t0 = time.time()
-    folder = fetch(models)
-    v = read_checkpoint(os.path.join(folder, "2stems", "model"))
-    seps = [load_unet(v, 0), load_unet(v, 1)]
-    main = load_acoustic(os.path.join(folder, "checkpoint_Baseline"), 41)
-    second = load_acoustic(os.path.join(folder, "checkpoint_MTL"), (41, 47))
-    helper = load_acoustic(os.path.join(folder, "checkpoint_BDR"), 1)
+    eng = Engine(models)
     t1 = time.time()
     wav = decode(path)
-    if wav.shape[1] < SR * 20:
-        return {"error": "no sound to speak of in this video"}
     t2 = time.time()
-    voice = separate(wav, seps)
-    del wav
-    t3 = time.time()
-    E, E2, starts = listen(voice, [main, second, helper])
-    t4 = time.time()
-    res, how, alt = align_lyrics(E, E2, starts, lines, rough)
-    if res is None:
-        return {"error": "the lyrics don't fit this video's length"}
-    return {"lines": res, "how": how, "heard": heard(res), "sure": sure_share(res), "by": "fast", "frames": int(E.shape[0]),
-            "step": STEP, "alt": alt,
-            "secs": {"torch": round(t0 - ta, 1), "load": round(t1 - t0, 1), "decode": round(t2 - t1, 1), "separate": round(t3 - t2, 1),
-                     "listen": round(t4 - t3, 1), "align": round(time.time() - t4, 1)}}
+    res = eng.run(wav, lines, rough)
+    if not res.get("error"):
+        res["secs"] = dict({"torch": round(t0 - ta, 1), "load": round(t1 - t0, 1), "decode": round(t2 - t1, 1)}, **res["secs"])
+    return res
+
+
+# ---------- 5. the helper: a faster computer on the home network that keeps the models loaded ----------
+def pick_device():
+    """("cuda", "the card's name") when an NVIDIA card is there AND really works with this PyTorch, else ("cpu", why)."""
+    import torch
+    try:
+        if not torch.cuda.is_available():
+            return "cpu", "no NVIDIA graphics card that this PyTorch can use"
+        name = torch.cuda.get_device_name(0)
+        x = torch.randn(1, 2, 64, 64, device="cuda")
+        y = torch.nn.functional.conv2d(x, torch.randn(4, 2, 3, 3, device="cuda"))          # a real sum on the card
+        torch.stft(torch.randn(8192, device="cuda"), 512, 256, window=torch.hann_window(512, device="cuda"), return_complex=True)
+        float(y.sum().cpu())
+        return "cuda", name
+    except Exception as e:
+        return "cpu", f"graphics card not usable: {type(e).__name__}: {e}"[:160]
+
+
+class Helper:
+    """Keeps an Engine loaded and does one song at a time. The models are let go after a while with no songs (a
+    graphics card's memory goes back to whatever else wants it) and loaded again when the next song comes."""
+    def __init__(self, models, idle_secs=900):
+        import threading
+        self.models, self.idle_secs = models, idle_secs
+        self.lock = threading.Lock()
+        self.eng, self.last, self.jobs, self.busy = None, 0.0, 0, False
+        self.device, self.what = pick_device()
+
+    def engine(self):
+        if self.eng is None:
+            try:
+                self.eng = Engine(self.models, self.device)
+            except Exception as e:
+                if self.device == "cpu":
+                    raise
+                self.what = f"graphics card gave up loading the models ({type(e).__name__}), using the processor"
+                self.device = "cpu"
+                self.eng = Engine(self.models, "cpu")
+        return self.eng
+
+    def align(self, wav, lines, rough):
+        import torch
+        with self.lock:
+            self.busy = True
+            try:
+                t0 = time.time()
+                eng = self.engine()
+                load = round(time.time() - t0, 1)
+                try:
+                    res = eng.run(wav, lines, rough)
+                except Exception as e:                        # the card ran out of memory or its driver hiccuped:
+                    if self.device == "cpu":                  # once more on the processor, and stay there
+                        raise
+                    self.what = f"graphics card failed on a song ({type(e).__name__}: {e})"[:160] + ", using the processor"
+                    self.eng, self.device = None, "cpu"
+                    try:
+                        torch.cuda.empty_cache()
+                    except Exception:
+                        pass
+                    res = self.engine().run(wav, lines, rough)
+                if not res.get("error"):
+                    res["secs"]["load"] = load
+                self.jobs += 1
+                return res
+            finally:
+                self.busy = False
+                self.last = time.time()
+
+    def tidy(self):
+        """Let the models go when no song has come for a while."""
+        if self.eng is not None and not self.busy and time.time() - self.last > self.idle_secs and self.lock.acquire(False):
+            try:
+                self.eng = None
+                if self.device != "cpu":
+                    import torch
+                    torch.cuda.empty_cache()
+            finally:
+                self.lock.release()
+
+
+def local_only(addr):
+    """True for an address on the home network (or this computer): the helper answers nobody else."""
+    import ipaddress
+    try:
+        ip = ipaddress.ip_address(addr.split("%")[0])
+        return ip.is_private or ip.is_loopback or ip.is_link_local
+    except ValueError:
+        return False
+
+
+def serve(models, port=5560, karaoke=("karaoke", "karaoke.local"), version_url=None):
+    """The helper's little web server: GET /ping (who am I, am I busy), POST /align (the song's sound and lyrics in,
+    the timing out). Every half minute it tells the karaoke PC's word finder where it is."""
+    import socket
+    import threading
+    import urllib.request
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import torch
+    torch.set_flush_denormal(True)
+    H = Helper(models)
+    started = time.time()
+    me = socket.gethostname()
+
+    def about():
+        return {"ok": True, "helper": HELPER_V, "name": me, "device": H.device, "what": H.what, "busy": H.busy,
+                "jobs": H.jobs, "loaded": H.eng is not None, "up": round(time.time() - started),
+                "ffmpeg": bool(_have_ffmpeg())}
+
+    class Web(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def send(self, code, body):
+            b = json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_GET(self):
+            if not local_only(self.client_address[0]):
+                return self.send(403, {"error": "home network only"})
+            self.send(200, about())
+
+        def do_POST(self):
+            if not local_only(self.client_address[0]):
+                return self.send(403, {"error": "home network only"})
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                if not self.path.startswith("/align") or n <= 0 or n > 400_000_000:
+                    return self.send(400, {"error": "bad request"})
+                body = self.rfile.read(n)
+                cut = body.index(b"\n")                       # first line: what the song is; the rest: its sound
+                head = json.loads(body[:cut].decode("utf-8"))
+                t0 = time.time()
+                wav = decode_bytes(body[cut + 1:], head.get("fmt", "s16"))
+                del body
+                t1 = time.time()
+                lines = head["lines"]
+                rough = None
+                if lines and isinstance(lines[0], list):
+                    rough, lines = [x[0] for x in lines], [x[1] for x in lines]
+                res = H.align(wav, lines, rough)
+                if not res.get("error"):
+                    res["secs"]["decode"] = round(t1 - t0, 1)
+                res["mode"] = {"pri": "helper", "host": me, "device": H.device, "what": H.what}
+                print(time.strftime("%H:%M:%S"), head.get("name", "a song"), "->", res.get("error") or res.get("secs"), flush=True)
+                self.send(200, res)
+            except Exception as e:
+                print(time.strftime("%H:%M:%S"), "failed:", f"{type(e).__name__}: {e}"[:200], flush=True)
+                self.send(500, {"error": f"{type(e).__name__}: {e}"[:300]})
+
+    def announce():                                           # "I'm here" to the karaoke PC, and housekeeping
+        seen_version = None
+        while True:
+            for host in karaoke:
+                try:
+                    q = f"http://{host}:5556/helper?port={port}&name={me}&device={H.device}"
+                    with urllib.request.urlopen(q, timeout=4) as r:
+                        r.read()
+                    break
+                except Exception:
+                    continue
+            H.tidy()
+            if version_url and not H.busy:                    # the karaoke PC got an update: fetch mine and start again
+                try:
+                    with urllib.request.urlopen(version_url + "?t=%d" % time.time(), timeout=8) as r:
+                        v = r.read().decode().strip()
+                    if seen_version is None:
+                        seen_version = v
+                    elif v != seen_version:
+                        print(time.strftime("%H:%M:%S"), "new version", v, "- restarting to pick it up", flush=True)
+                        os._exit(3)                           # the scheduled task starts it again with the new file
+                except Exception:
+                    pass
+            time.sleep(30)
+
+    print(time.strftime("%H:%M:%S"), f"karaoke helper on port {port}: {H.device} ({H.what})", flush=True)
+    threading.Thread(target=announce, daemon=True).start()
+    ThreadingHTTPServer(("0.0.0.0", port), Web).serve_forever()
+
+
+HELPER_V = 1
+
+
+def _have_ffmpeg():
+    import shutil
+    f = ffmpeg_bin()
+    return f if (os.path.isabs(f) and os.path.exists(f)) or shutil.which(f) else ""
+
+
+def selftest(models):
+    """Which device would do the work, and how long a made-up 60-second song takes on it."""
+    import torch
+    torch.set_flush_denormal(True)
+    device, what = pick_device()
+    t0 = time.time()
+    eng = Engine(models, device)
+    rng = np.random.default_rng(0)
+    wav = (rng.standard_normal((2, SR * 60)) * 0.05).astype(np.float32)
+    lines = ["hello hello is anybody there", "sing it again for me now", "one more time around the sun"] * 4
+    eng.run(wav, lines)                                       # the first run on a graphics card warms it up
+    t1 = time.time()
+    res = eng.run(wav, lines)
+    return {"device": device, "what": what, "load": round(t1 - t0, 1), "minute_of_song": round(time.time() - t1, 1),
+            "secs": res.get("secs"), "error": res.get("error"), "torch": torch.__version__}
 
 
 def unthrottle(level):
@@ -710,6 +964,18 @@ def main():
         except Exception as e:
             print("fast voice timing: models not fetched:", f"{type(e).__name__}: {e}"[:200])
             sys.exit(1)
+        return
+    if "--selftest" in sys.argv[1:]:                          # fastvoice.py --selftest <models folder>
+        try:
+            print("fast voice timing self-test:", json.dumps(selftest(os.path.join(args[0], "fast"))))
+        except Exception as e:
+            print("fast voice timing self-test FAILED:", f"{type(e).__name__}: {e}"[:300])
+            sys.exit(1)
+        return
+    if "--serve" in sys.argv[1:]:                             # fastvoice.py --serve <models folder> [--port=5560] [--karaoke=name]
+        opt = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
+        names = tuple(x for x in opt.get("karaoke", "karaoke,karaoke.local").split(",") if x)
+        serve(os.path.join(args[0], "fast"), int(opt.get("port", 5560)), names, opt.get("version"))
         return
     video, lyr, out = args[0], args[1], args[2]
     models = os.path.join(args[3] if len(args) > 3 else ".", "fast")

@@ -3,6 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
+- **Version 87 (~4:25 pm by Andrew's clock, item 23, second chat): a HELPER on the home network (the gaming PC's graphics card) can do the fast voice timing; the karaoke PC does it itself when no helper answers. Andrew runs `setup-helper.ps1` on the gaming PC once. Also: while people sing, only the next 3 songs in line are voice-timed on the karaoke PC. The settings change in 85 was measured (about 54 s a song, 3-5 s better): the chip is the limit.**
 - **Version 85 (~3:30 pm by Andrew's clock, item 22; 84 was the first chat's 'dance' fix): the fast job no longer crawls at idle priority when nothing is on the TV, and the scorecard shows where its seconds go (`voice.fast.steps`). Check that first, then decide between keeping it loaded and the gaming-PC helper.**
 - **Main = karaoke PC version 83 (merged ~2:50 pm Dec 11 by Andrew's clock; the first chat's afternoon times in this file run about an hour ahead of it; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-21 below for today's changes; each item says how far it's been confirmed.
 - **Fast voice timing on the PC, THIRD reading, 4:12 pm Dec 11 (first chat). Still nothing new installed: PC `version.txt` 86 (dated 3:34 pm), main at 86, no commit to the code since 3:29 pm. If a change was meant to be measured here, it has not been pushed.**
@@ -634,6 +635,66 @@ Which of these matters, and how much, is NOT known yet: nobody has looked at the
 - Not touched: the Scheduled Task's own priority (`New-ScheduledTaskSettingsSet -Priority 4` in apply.ps1 would lift
   the word finder and everything it starts to normal disk and memory priority). Worth trying if `mode.set.io` comes
   back false or "getting started" stays slow.
+
+**23. A HELPER ON THE HOME NETWORK does the fast voice timing (PC version 87, Dec 11 ~4:25 pm by Andrew's clock; second
+chat). Built and tested with a stand-in helper; the graphics-card path has NEVER RUN. Andrew said yes to building it.**
+Why: item 22's brakes were not the problem. Three readings on the PC (3:54, 4:05, 4:12 pm) settled at about 54 s a
+song with every Windows setting accepted; 46 of those seconds are taking the music away (26) and listening (20). That
+is this chip's real speed, about four times slower than the cloud machine the 17 s came from. Andrew has a gaming PC
+with an NVIDIA card on the same network.
+
+*How it works:*
+- `fastvoice.py --serve <models> --port=5560` on the faster computer: keeps the five models loaded (on the card when
+  PyTorch can really use it, `pick_device()`; otherwise that computer's processor), one song at a time, lets the
+  models go after 15 idle minutes. `GET /ping`, `POST /align` (first line = JSON with the lyrics, then the song's
+  sound as plain 16-bit samples). Answers the home network only.
+- Every 30 s it tells the karaoke PC "I'm here": `GET http://karaoke:5556/helper?port=5560&name=..&device=..`
+  (tries `karaoke`, then `karaoke.local`). The word finder remembers the caller's address (`HELPER`, good for 120 s).
+  No address has to be typed anywhere. `"fast_helper": "http://x.x.x.x:5560"` in wordfinder.json pins one;
+  `"fast_helper": false` = never use one.
+- Word finder `fast_one`: helper there -> `fast_remote()`: unpack the video's sound here with ffmpeg (about a second),
+  send it with the lyrics, get back the same result `fastvoice.py` would have written (`mode.pri` = "helper",
+  `mode.device` = "cuda" or "cpu"). Helper missing, busy-failing or erroring -> `fast_local()` (the old way) for that
+  song, and the helper is left alone for a minute. Same test, same gates, same `fast_apply` either way.
+- The sound goes as plain samples (about 40 MB a song) so the result is the same, line for line, as the local way
+  (checked). Sending the packed sound track (4 MB) also works (`fmt: "file"`) but shifted a tenth of the lines on the
+  test song, so it is not used. On Wi-Fi the 40 MB may cost a few seconds; that shows up as "unpacking and sending".
+- The helper restarts itself when `pc-version.txt` on main changes, fetching the new `fastvoice.py` first.
+- Scorecard: `voice.fast.helper` = `{on, name, device, jobs, fails, error, seen_ago}`; `voice.fast.steps.helper` =
+  `{n, total, start, sep, listen, device}` (start = unpacking + sending). The app's Fast voice timing box shows
+  "Helper on: NAME (its graphics card does the work)" and the helper's own time line.
+
+*Setting it up (Andrew, once, on the gaming PC, PowerShell as administrator):*
+`Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/setup-helper.ps1 | iex`
+It finds the card (nvidia-smi), installs Python 3.12 if missing, a private venv in `C:\ProgramData\karaoke-helper` with
+`torch==2.7.1` from PyTorch's `cu126` index (`cu128` for an RTX 50-series card, `cpu` with no NVIDIA card), the timing
+program and models, a firewall rule (port 5560, local subnet only) and a start-up task "Karaoke helper" (SYSTEM).
+It ends with a test run and says whether the card was used and whether the karaoke PC answered. Remove with
+`$env:KARAOKE_HELPER = "remove";` in front of the same line. Log: `C:\ProgramData\karaoke-helper\helper.log`.
+WRITTEN WITHOUT POWERSHELL OR WINDOWS TO TEST ON. If a step fails, the window says which.
+
+*Also in 87, Andrew's ask from 3:35 pm (a long line and the mini PC):* while people are singing, only songs among the
+next 3 in line (`"voice_window"` in wordfinder.json; the held song counts first) get voice-timed on this PC, in play
+order with failing ones first, for both the fast way (`fast_one`) and the slow way (`voice_one`). As songs finish and
+the line moves up, the next ones come into view. With a helper on, every picked song is done (it costs this PC a
+second each). The watcher keeps the line's order in `STATE["line_order"]`. This also fixes the first chat's note from
+3:25 pm (Zombie done ahead of Dreams).
+
+*Tested in the cloud workspace (real word finder, real `fastvoice.py`, a stand-in player, the helper running on the
+same machine's processor):* results through the helper identical to the local way; six songs in line with one
+playing and no helper -> only the next three done, in order; line moves up -> the next ones done; helper comes on ->
+the rest done at once through it; idle library pass through the helper; helper killed mid-song -> that song done
+locally, helper left alone, retried later. Also run under torch 2.5.1.
+*NOT tested:* a graphics card (none here: `.to("cuda")` paths are written carefully but unrun), torch 2.7.1 on
+Windows, the setup script, name lookup of `karaoke` from the gaming PC, Windows firewall both ways.
+
+*First things to check after Andrew runs the setup:* the setup window's last lines (card used? karaoke PC answered?);
+`status?voice=1` -> `voice.fast.helper.on` true and `device` "cuda"; `voice.fast.steps.helper.total` (hoping for
+under 10 s); wordfinder.log "a helper is here: NAME at http://..."; if the karaoke PC didn't answer by name, rerun the
+setup with `$env:KARAOKE_PC = "<its address>";` in front, and give the PC a router reservation.
+
+*Not done:* the slow way (Demucs) and writing words down (Whisper) still run on the karaoke PC; the helper could take
+those too. Keeping `fastvoice.py` loaded on the karaoke PC (saves 7 s when there's no helper).
 
 **First check by ear (Dec 11, 12:47 pm):** Andrew sang Zach Bryan "Nine Ball" (voice-timed 7:45 am, every line
 kept): "almost perfect". Same hour, "Sweet Caroline" (still quick timing, not voice-timed) was two lines ahead at the
