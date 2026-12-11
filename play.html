@@ -501,7 +501,7 @@ function addedMsg(pick, a) {
   let pos = -1; line.forEach((r, i) => { if (r.who.toLowerCase() === me) pos = i; });
   const where = SG && SG.pk && !pick.ready ? "Getting it ready: about a minute, then it joins the line."
     : pos >= 0 ? `You're number ${pos + 1} in line.` : "It's starting now!";
-  const heads = SG && SG.pk && pick.ready && pick.words === 0 ? "<small>Heads up: its words aren't checked yet and may drift. The PC starts fixing it now.</small>" : "";
+  const heads = SG && SG.pk && pick.ready && pick.words === 0 ? "<small>Its words aren't checked yet, so the PC gets them right first: up to about 5 minutes. Songs marked Ready now go ahead of it.</small>" : "";
   return `✓ ${esc(pick.track || "Your song")} is in<small>${where}</small>${heads}`;
 }
 function tapTwice(btn, label, ms) {

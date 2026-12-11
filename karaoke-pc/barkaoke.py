@@ -35,6 +35,8 @@ CFG = {
     "ytdlp": "", "ffmpeg": "", "browser": "",
     "open_tv": True,                                           # open the TV screen in a full-screen browser at start
     "intro_secs": 8,
+    "fix_first": True,                                         # a sing-along with failing words is fixed before it plays, like a new song
+    "fix_wait": 420,                                           # ...but it's held this long at most
     "words_wait": 120,                                         # up to this long on the "up next" card while the words get lined up                                           # the "up next" card between songs
     "height": 720,                                             # video size to download (the PC plays 720p smoothly)
 }
@@ -389,17 +391,28 @@ def word_finder_loop():
         time.sleep(4)
 
 
+def needs_fix(e):
+    """True for a sing-along whose words fail their grade and that voice timing can still fix: it's treated like a
+    brand-new song (held until its words are right), not played with words everyone can see are off."""
+    if not e or not CFG.get("fix_first", True) or e.get("kind") != "video" or e.get("no_fix") or time.time() - WF["at"] > 15:
+        return False
+    return e.get("yt") in ((WF["st"] or {}).get("fixable") or ())
+
+
 def words_pending(e):
-    """True while the word finder is still lining up this song's words (it's in its line or working on it)."""
+    """True while the word finder is still lining up this song's words (it's in its line or working on it), or while
+    it's fixing words that failed their grade."""
     if not e or time.time() - WF["at"] > 15:                  # word finder not answering: don't wait on it
         return False
     base = os.path.basename(entry_file(e) or "")
-    return ((WF["st"] or {}).get("files") or {}).get(base) in ("queued", "working")
+    return ((WF["st"] or {}).get("files") or {}).get(base) in ("queued", "working") or needs_fix(e)
 
 
 def words_eta(e):
     """About how many seconds until the word finder has this song's words (its line, then its average time)."""
     st = WF["st"] or {}
+    if needs_fix(e):                                          # voice timing: about five minutes a song on this PC
+        return float(st.get("voice_secs") or 300)
     avg = float(st.get("avg_video" if e.get("kind") == "video" else "avg_karaoke") or st.get("avg") or 60)
     base = os.path.basename(entry_file(e) or "")
     state = (st.get("files") or {}).get(base)
@@ -790,7 +803,8 @@ def advance():
     with LOCK:
         if STATE["now"]:
             STATE["history"] = ([STATE["now"]] + STATE["history"])[:30]
-        nxt = next((e for e in STATE["queue"] if e["status"] == "ready"), None)
+        ready = [e for e in STATE["queue"] if e["status"] == "ready"]
+        nxt = next((e for e in ready if not needs_fix(e)), None) or (ready[0] if ready else None)   # songs being fixed let the others go first
         if nxt:
             STATE["queue"].remove(nxt)
             nxt["phase"], nxt["phase_at"], nxt["seek"] = "intro", time.time(), 0.0
@@ -832,7 +846,21 @@ def watchdog():
                     continue
                 if now.get("phase") == "intro" and time.time() - now["phase_at"] >= float(CFG["intro_secs"]):
                     waited = time.time() - now["phase_at"] - float(CFG["intro_secs"])
-                    if words_pending(now) and waited < float(CFG["words_wait"]):   # no words yet: hold the song a bit
+                    fixing = needs_fix(now)
+                    cap = float(CFG["fix_wait"] if fixing else CFG["words_wait"])
+                    if fixing and waited >= 8:                 # someone else's song is ready now: it goes first, this one keeps cooking
+                        other = next((e for e in STATE["queue"] if e["status"] == "ready" and not needs_fix(e)), None)
+                        if other:
+                            now["wait_words"] = False
+                            now.pop("phase", None)
+                            STATE["queue"].insert(0, now)
+                            STATE["now"] = None
+                            advance()
+                            continue
+                    if fixing and waited >= cap:
+                        now["no_fix"] = True                   # took too long: it plays as it is, and isn't held again
+                    if words_pending(now) and waited < cap:   # no words yet: hold the song a bit
+                        now["wait_cap"], now["fixing"] = cap, fixing
                         if not now.get("wait_words"):
                             now["wait_words"] = True
                             now["wait_from"] = time.time()
@@ -865,10 +893,12 @@ def tv_state():
             st["wait_words"] = bool(now.get("wait_words"))
             if st["wait_words"]:                                 # countdown so everyone can see it's working, not stuck
                 gone = time.time() - now.get("wait_from", time.time())
-                cap = float(CFG["words_wait"]) - gone               # the song starts anyway at this point
+                top = float(now.get("wait_cap") or CFG["words_wait"])
+                cap = top - gone                                    # the song starts anyway at this point
                 est = float(now.get("wait_est") or 60)
                 st["words_left"] = round(max(0.0, min(cap, est - gone)), 1)
-                st["words_total"] = round(min(est, float(CFG["words_wait"])), 1)
+                st["words_total"] = round(min(est, top), 1)
+                st["fixing"] = bool(now.get("fixing"))
                 st["start_anyway"] = round(max(0.0, cap), 1)
             st["src"] = "/media/" + urllib.parse.quote(os.path.relpath(entry_file(now) or "", CFG["songs"]).replace("\\", "/"))
             st["seek"] = now.get("seek", 0.0)
@@ -881,6 +911,7 @@ def now_playing():
         now = STATE["now"]
         if not now or now.get("phase") != "play":
             return {"now_playing": None, "now_playing_user": None, "now_playing_position": None, "is_paused": False,
+                    "holding_file": (entry_file(now) or "") if now and now.get("wait_words") else "",
                     "up_next": STATE["queue"][0]["title"] if STATE["queue"] else None,
                     "next_user": STATE["queue"][0]["who"] if STATE["queue"] else None}
         p = STATE["player"]

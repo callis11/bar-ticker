@@ -2072,6 +2072,11 @@ def watcher():
         try:
             n = pk_get("/now_playing") or {}
             STATE["playing"] = bool(isinstance(n, dict) and n.get("now_playing") and not n.get("is_paused"))
+            hold = n.get("holding_file") if isinstance(n, dict) else None   # the player is holding this one for its words
+            STATE["holding"] = os.path.basename(hold) if hold else ""
+            if hold and os.path.exists(hold):
+                remember(hold, first=True)
+                want_voice(hold)
             if isinstance(n, dict) and n.get("file") and os.path.exists(n["file"]):
                 remember(n["file"], first=True)               # our player says which file is on
                 want_voice(n["file"])
@@ -2446,6 +2451,35 @@ def compare_lines(mine, truth, far=15.0):
     return {"n": len(d), "med": round(d[len(d) // 2], 2), "within": round(sum(1 for x in d if x <= 0.4) / len(d), 2)}
 
 
+FIX = {"at": 0, "yts": []}
+
+
+def fixable():
+    """YouTube ids of sing-alongs whose words fail their grade and haven't had voice timing yet: the player holds one of
+    these when it's picked, like a brand-new song, until voice timing has fixed it. (Counted again every 15 s.)"""
+    if time.time() - FIX["at"] < 15:
+        return FIX["yts"]
+    out = []
+    if voice_on() and os.path.exists(os.path.join(HERE, "voicealign.py")):
+        with LOCK:
+            items = [(b, p) for b, p in STATE["paths"].items() if STATE["files"].get(b) == "ready"]
+        lib = _lib()
+        for b, p in items:
+            m = re.search(r"---([\w-]{6,})\.\w+$", b)
+            if not m or not is_video(p):
+                continue
+            c = raw_cached(b)
+            if not c or len(c.get("lines") or []) < 6 or (c.get("va") or {}).get("v") == VA_V:
+                continue
+            try:
+                if not acceptable(grade(c, b, lib), True):
+                    out.append(m.group(1))
+            except Exception:
+                pass
+    FIX.update(at=time.time(), yts=out)
+    return out
+
+
 def queued_now():
     with LOCK:
         return any(st == "queued" for st in STATE["files"].values())
@@ -2456,7 +2490,9 @@ def voice_one():
     stops at once for a guest. While a song IS playing: only songs singers have picked (playing or waiting in line)
     that aren't right yet, on two processor threads so the video on the TV isn't disturbed; a song waiting in line
     can then be fixed before its turn. It always gives way to a new song that needs its first words."""
-    busy = not idle()
+    busy = bool(STATE.get("playing"))                         # a song is actually on the TV (a song being held doesn't count)
+    if not busy and not idle() and not VA_FIRST:
+        return False                                          # people are in line: only their songs, not the overnight work
     if VA["off"] or not CFG.get("voice", True) or (busy and (not CFG.get("voice_while_playing", True) or not VA_FIRST)):
         return False
     script = os.path.join(HERE, "voicealign.py")
@@ -2493,10 +2529,9 @@ def voice_one():
     if not todo:                                                                                     # label captions last (already a person's timing)
         return False
     first = [x for x in todo if x[1] in VA_FIRST]
-    if busy:
-        first.sort(key=lambda x: x[1] not in (STATE.get("line") or ()))   # one waiting in line before the one already on
-        if not first:
-            return False
+    first.sort(key=lambda x: (x[1] != STATE.get("holding"), x[1] not in (STATE.get("line") or ())))   # the one being held, then ones in line
+    if (busy or not idle()) and not first:
+        return False
     _, base, path, c = first[0] if first else sorted(todo, key=lambda x: x[0])[0]
     if base in VA_FIRST:
         VA_FIRST.remove(base)
@@ -2521,7 +2556,7 @@ def voice_one():
         time.sleep(2)
         # started at full speed with nothing playing: stop the moment a guest's song starts (it comes back gently).
         # started gently during a song: keep going, but always give way to a new song that needs its first words
-        if (not busy and not idle()) or (busy and queued_now()) or time.time() - t0 > limit:
+        if (not busy and STATE.get("playing") and base not in WANTED) or queued_now() or time.time() - t0 > limit:
             kill_tree(p)
             p.wait(20)
             VA["running"] = ""
@@ -2571,6 +2606,7 @@ def voice_one():
     if not va.get("error") and voice_on() and c2.get("lines") == c.get("lines"):
         did = voice_apply(c2, r, label_caps(base, c2))
         c2["va"]["use"] = did
+        FIX["at"] = 0
         if did:
             GRADES["at"] = 0
             FILL_SEEN.discard(base)
@@ -2742,8 +2778,8 @@ def worker():
         log("OCR test failed:", e)
     while True:
         job = None
-        quiet = idle()
-        if VA_FIRST and (quiet or (CFG.get("voice_while_playing", True) and not queued_now() and time.time() - VA.get("busy_try", 0) > 20)):
+        quiet = not STATE.get("playing")                      # nothing on the TV (a held song counts as nothing on)
+        if VA_FIRST and not queued_now() and (quiet or (CFG.get("voice_while_playing", True) and time.time() - VA.get("busy_try", 0) > 20)):
             did = False                                       # picked by a singer or asked for by hand: before the overnight work
             if not quiet:
                 VA["busy_try"] = time.time()                  # during a song: look at most every 20 s
@@ -2755,7 +2791,7 @@ def worker():
                 del VA_FIRST[:]
             if did:
                 continue
-            if quiet and idle():
+            if quiet and not STATE.get("playing") and not queued_now():
                 del VA_FIRST[:1]                              # nothing it could do for the first one: move on
                 continue
             # a song is playing and there was nothing to start: carry on with the usual work below
@@ -2871,6 +2907,9 @@ class H(BaseHTTPRequestHandler):
                         "songs_dir": CFG.get("songs_dir"), "took": dict(STATE["took"]), "ocr": OCR_PICK,
                         "fills": dict(FILL_STATS), "lrclib": dict(LRC_STATS)}
             body["review"] = dict(REVIEW)
+            body["fixable"] = fixable()
+            body["voice_secs"] = (VA_SUM.get("sum") or {}).get("secs_a_song") or 300
+            body["voice_running"] = VA["running"]
             if q.get("grades"):
                 body["grades"] = grade_summary()
             if q.get("grades") or q.get("voice"):

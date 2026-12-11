@@ -158,7 +158,7 @@ function show(st) {
       const wl = Math.max(0, st.words_left || 0), wt = st.words_total || 60;
       $("#inLeft").textContent = wl > 0 ? mmss(Math.ceil(wl)) : "…"; $("#inLeft").style.fontSize = "1.9vw";
       $("#inRing").style.setProperty("--p", Math.round(100 * (1 - wl / wt)));
-      document.querySelector("#intro .kicker").textContent = wl > 0 ? "Lining up the words…" : "Almost there…";
+      document.querySelector("#intro .kicker").textContent = wl > 0 ? (st.fixing ? "Getting the words right…" : "Lining up the words…") : "Almost there…";
       $("#inWait").textContent = st.start_anyway > 0 ? `Starts by itself in ${mmss(Math.ceil(st.start_anyway))} either way` : "";
     } else {
       $("#inLeft").textContent = left; $("#inLeft").style.fontSize = "";

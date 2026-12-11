@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 81 (merged ~2:10 pm Dec 11; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-18 below for today's changes; each item says how far it's been confirmed.
+- **Main = karaoke PC version 82 (merged ~2:40 pm Dec 11; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-19 below for today's changes; each item says how far it's been confirmed.
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -419,6 +419,26 @@ TV's video stays smooth while it runs. Watch the first party night; the log says
 is playing".
 A song that starts straight away (empty line) still plays its first time on whatever words it has: 5 minutes of
 work can't be done in zero seconds.
+
+**19. A picked song with FAILING words is fixed before it plays, like a brand-new song (PC version 82, merged Dec 11
+~2:40 pm).** Andrew: "not really on the fly, but process it like it was the first time if it gets failing grades."
+- Word finder: `fixable()` = sing-alongs whose grade fails and that haven't had voice timing; in `/status` as
+  `fixable` (+ `voice_secs`, `voice_running`). The player's `/now_playing` gives `holding_file` while it holds a song;
+  the watcher puts that song first for voice timing. Voice timing now treats "a song is on the TV" as the busy case
+  (held song = nothing on, so it runs at full speed); a picked song's job is no longer killed when another song starts.
+- Player (`barkaoke.py`): `needs_fix(e)`; the "up next" card holds such a song with a countdown ("Getting the words
+  right…") until the word finder says it's fixed, at most `fix_wait` (420 s), then it plays as it is and isn't held
+  again. `advance()` lets ready songs go ahead of ones being fixed; a held song steps aside after 8 s when another
+  singer's ready song is waiting, and keeps being fixed during that song. Off switch: `"fix_first": false` in
+  barkaoke.json.
+- Guest page: picking an unchecked song says it may take up to about 5 minutes and that Ready now songs go first.
+- LIVE-TESTED in the cloud workspace with the real player and word finder and a 14 s stand-in for the heavy tool:
+  (1) failing song alone: held, fixed, released, plays; (2) failing song then a ready one: ready one plays first, the
+  failing one is fixed meanwhile and plays next with the new words. NOT tested on the PC with the real 5-minute job:
+  watch the first real hold (TV shows the countdown; log: "picked by a singer…", "voice timing put to use").
+- Only FAILING songs are held. A song that passes its grade but isn't voice-timed yet plays at once and is
+  voice-timed in the background (item 18).
+Note for Andrew's "Nine Ball was fast": it had no wait because its 5 minutes were done at 7:45 am, in the background.
 
 **First check by ear (Dec 11, 12:47 pm):** Andrew sang Zach Bryan "Nine Ball" (voice-timed 7:45 am, every line
 kept): "almost perfect". Same hour, "Sweet Caroline" (still quick timing, not voice-timed) was two lines ahead at the
