@@ -1327,8 +1327,12 @@ def vocal_check(path, res, rate=10, move=True):
                     "worst": max((abs(p["off"]) for p in clear), default=None)}
     if len(clear) >= max(2, 0.4 * len(parts)) and not off and whole != "unclear":
         chk["result"] = "fixed" if fixed else whole           # "ok" or "moved": checked all the way through
-    elif off and len(off) >= max(1, 0.25 * len(clear)):
-        chk["result"] = "off"
+    elif off and len([p for p in off if strong(p)]) >= max(2, 0.5 * len(clear)):
+        chk["result"] = "off"                                 # most of the song clearly sits somewhere else
+    elif off:
+        chk["result"] = "unclear"                             # this check alone isn't sure enough to call a song off: on the
+        # night of Dec 11 it said "off" for 90 of 123 real sing-alongs, including ones whose label captions and voice
+        # timing agreed with each other to a fifth of a second
     elif whole in ("ok", "moved") and not off:
         chk["result"] = whole                                 # the whole-song check is sure, too few parts to add to it
         chk["thin"] = True

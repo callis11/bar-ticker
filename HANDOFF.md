@@ -160,6 +160,42 @@ v66: the singing check's whole-song move needs a solid match (>= 0.25; "Lean On"
   Seen but not fixed: the karaoke-version picker takes odd uploads as replacements ("Ukulele Karaoke", "Stripped
   Version", "with backing vocals"); it needs the same kind of rules the sing-along picker got.
 
+## Dec 11, 5:30 am: voice timing on TEN real songs (PC version 68)
+All ten official videos with label captions, run by hand overnight, scored line by line against the captions.
+Where the line counts differ the lines in use weren't the captions, and each voice line was scored against the
+nearest caption, which makes those rows rougher (marked *).
+
+| Song | Lines | Within 0.4 s | Within 1 s | Typical miss | Worst | Secs |
+|---|---|---|---|---|---|---|
+| Parker McCollum, What Kinda Man | 46 | 93% | 45 | 0.13 | 1.1 | 523 |
+| Koe Wetzel, Good Die Young | 29 | 93% | 27 | 0.16 | 18.6 | 287 |
+| Kacey Musgraves, Mexico Honey * | 41 | 87% | 41 | 0.22 | 0.8 | 365 |
+| Parker McCollum, Burn It Down | 42 | 83% | 41 | 0.30 | 1.2 | 369 |
+| Kacey Musgraves, Dry Spell * | 35 | 77% | 32 | 0.18 | 4.9 | 388 |
+| Post Malone / Blake Shelton, Pour Me A Drink | 57 | 73% | 55 | 0.18 | 1.5 | 289 |
+| Post Malone / Luke Combs, Guy For That | 37 | 67% | 27 | 0.26 | 34.8 | 288 |
+| Carly Pearce / Riley Green, If I Don't Leave * | 34 | 61% | 32 | 0.32 | 1.2 | 320 |
+| Kane Brown, Woman * | 51 | 60% | 32 | 0.13 | 2.7 | 316 |
+| Thomas Rhett, After All The Bars Are Closed | 66 | 59% | 51 | 0.32 | 3.7 | 302 |
+| **All ten** | **438** | **74%** | **87%** | 0.13 to 0.32 | | about 320 a song |
+
+What it shows:
+- When it's right it's very right (typical miss a fifth of a second), and it's right for most lines of every song.
+- **It fails in clumps, at the start and the end.** "Guy For That": the first lines were put 15 to 35 s early (on
+  the video's talking intro) and the repeated closing line ("Ain't got a guy for that", six times) 4 to 21 s late.
+  "Good Die Young": first line 18.6 s early, last line 14.6 s late. Repeated lines and non-song speech are the
+  weak spots: the fit is free to slide a repeated line onto any of its repeats.
+- **`conf` is only a weak warning.** Under 0.3: 40% of lines within 0.6 s. 0.3-0.5: 77%. 0.5-0.7: 87%. 0.7+: 85%.
+  Several of the worst misses had conf 0.6 to 0.9. A conf cut-off alone will not catch the clumps.
+- The clumps are far from any sane timing (15 to 35 s), so a cross-check against the rough timing already in use
+  (captions, lyrics site) should catch them: keep voice timing where the two agree within a few seconds, and where
+  they don't, fit that stretch again held near the rough timing. That is the first thing to try tomorrow.
+- About 5.5 minutes a song once the models are on the PC. 113 sing-alongs = about 10 hours.
+
+v68: the simple singing check said "off" for 90 of 123 sing-alongs overnight, including songs where label captions
+and voice timing agree to a fifth of a second. It can't be trusted to fail a song by itself: "off" now needs most
+of the song clearly elsewhere on strong matches; otherwise the song is "unclear" (not checked, grade C).
+
 ## Next (recommended to Andrew)
 0. **Tomorrow (Dec 11), with Andrew, at higher effort: the full brief is `TASK-voice-timing.md`.** Andrew will switch Fable 5.2 from medium to extra effort
    for this one conversation, then back. Start by reminding him to switch it. The job: read the voice timing scores

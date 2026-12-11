@@ -34,7 +34,13 @@ built-in listener (Vosk) hears too little to place lines, and `conf` could not b
 **Update 3:35 am: voice timing works on real songs.** Two Parker McCollum videos against the label's captions:
 93% and 83% of lines within 0.4 s, typical miss 0.13 and 0.30 s, worst 1.2 s, about 6 to 9 minutes a song. Low
 `conf` did not pick out the wrong lines in these two. Details and the table are in HANDOFF.md ("FIRST REAL VOICE
-TIMING SCORES"). More songs were queued overnight; read `status?voice=1` for the full set before deciding.
+TIMING SCORES"). 
+**Update 5:30 am: ten songs.** 438 lines: 74% within 0.4 s of the label captions, 87% within 1 s, about 5.5 minutes
+a song. It fails in clumps at the start and end of a song (talking intros, a closing line repeated many times):
+misses of 15 to 35 s in "Guy For That" and "Good Die Young". `conf` is only a weak warning (bad lines with conf
+0.6 to 0.9), so a cut-off alone won't do. First thing to try: cross-check against the rough timing in use and
+re-fit, held near it, any stretch that disagrees by more than a few seconds. Full table in HANDOFF.md ("voice
+timing on TEN real songs"). The per-song files are in `words-cache\voice` on the PC.
 
 ## Step 2: decide (this is the part worth the extra effort)
 a. **When does voice timing win?** Against label captions, automatic captions, the karaoke version's timing, the
