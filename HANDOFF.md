@@ -7,7 +7,7 @@ Start here in a new chat. Andrew wants direct recommendations based on numbers, 
 - **Karaoke PC** (wo-we P7, Windows 11, karaoke.local): `karaoke-pc/barkaoke.py` (player :5555, TV page `tv.html`) and `karaoke-pc/wordfinder.py` (words + report cards :5556). Updates when `karaoke-pc/pc-version.txt` changes (checks every 15 min), or right away in admin PowerShell:
   `Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/apply.ps1 | iex`
   The TV shows the installed version in its bottom-right corner.
-- **PC version: 56.** Andrew had 54 at last check; 55 and 56 not confirmed.
+- **PC version: 57.** Andrew had 54 at last check; 55 to 57 not confirmed.
 
 ## Done Dec 10-11 (all pushed)
 - Sing along picks: official music video, then album version (YouTube "Topic"), then the artist's own uploads. Stranger, lyric and stock-footage uploads rejected; junk already downloaded moved to `songs\retired` every 10 min.
@@ -16,6 +16,8 @@ Start here in a new chat. Andrew wants direct recommendations based on numbers, 
 - One tap: Game day / Live / Chill take the LEDs back from karaoke words (PC keeps playing); Karaoke PC puts them back.
 - Phone app Music tab: "Basement Top 10: remove songs" (hidden, not deleted).
 - Word finder: sing-alongs checked against the music video's own singing (one overall shift: moved if off, graded C "not checked" if unclear). Before, sing-alongs were graded on their karaoke twin, which is how "Zach Bryan - Plastic Cigarette" played way off while graded A.
+
+- v57: sing-alongs use the music video's own YouTube captions first (label captions as they are; auto captions to place the real lyrics), karaoke-version timing only when there are none. Not yet tested on a real video. Caption-timed songs have no measured color fill.
 
 ## Next (recommended to Andrew)
 1. **Line-by-line listening for sing-alongs.** Vosk is installed on the PC but unused. Isolate the singer (middle of the mix, voice range), recognize sung words with times, match to the lyrics, place every line where it's sung, grade on-time from that, run overnight on every sing-along, redo failures. Tonight's check only catches a constant offset.

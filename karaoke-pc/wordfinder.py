@@ -875,11 +875,12 @@ def _words_for_file(path, deep=False):
     base = os.path.basename(path)
     title = title_of(base)
     if is_video(path):                                        # a music video: no words on screen to read
-        res = video_from_karaoke(path)
-        if res:
-            return res
         recs, track, artist = candidates(title)
-        res = from_captions(path, recs)                       # no karaoke twin: YouTube's captions for this video
+        res = from_captions(path, recs)                       # first choice: this exact video's own captions
+        if not res:
+            res = video_from_karaoke(path)                    # no usable captions: timing from its karaoke version
+            if res:
+                return res
         if res:
             res.update(title=(recs[0].get("trackName") if recs else None) or track,
                        artist=(recs[0].get("artistName") if recs else None) or artist)
@@ -1123,7 +1124,7 @@ def fill_one():
             json.dump(c, f)
         return True
     for base, path, c in vids:                                # karaoke versions are done: copy to the videos
-        if c.get("via") != "karaoke version":                 # its karaoke version arrived later: line it up by sound
+        if c.get("via") not in ("karaoke version", "captions", "auto captions"):   # captions are this video's own timing: keep them
             tw = karaoke_twin(path)
             tc = cached(os.path.basename(tw)) if tw else None
             if tc and tc.get("source") == "timed" and base not in TWIN_REDONE:
