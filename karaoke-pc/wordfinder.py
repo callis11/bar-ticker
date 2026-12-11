@@ -115,7 +115,7 @@ if os.path.isdir(BIN):
     os.environ["PATH"] = BIN + os.pathsep + os.environ.get("PATH", "")      # yt-dlp needs deno from here
 RETRY = 5                                    # bump to redo only the weak songs (read off the screen / not lined up)
 VERSION = 3                                  # bump to redo every cached song when the method changes
-REVIEW_V = 2                                 # bump to have the overnight review look at every song again, start to finish
+REVIEW_V = 3                                 # bump to have the overnight review look at every song again, start to finish
 
 
 def log(*a):
@@ -836,6 +836,40 @@ def merge(shown):
 CAP_JUNK = re.compile(r"[♪♫♬]|\[[^\]]*\]|\((music|applause|instrumental|laughs?)\)", re.I)
 
 
+VTT_TIME = re.compile(r"^(?:(\d+):)?(\d+):(\d+\.\d+)\s+-->")
+
+
+def vtt_cues(path):
+    """A label's own captions often come as a .vtt file: [(start, text)] for the sung lines. Labels mark lyrics with
+    music notes and also caption the video's talking and sound effects ([SPLASH], - THERE HE IS): when most cues have
+    notes, only those are kept. None if the file is YouTube's automatic kind (word times inside the text)."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        raw = f.read()
+    if re.search(r"<\d+:\d+:\d+\.\d+>", raw):
+        return None
+    cues = []
+    for block in re.split(r"\n\s*\n", raw):
+        lines = [x.strip() for x in block.strip().splitlines() if x.strip()]
+        k = next((i for i, x in enumerate(lines) if VTT_TIME.match(x)), None)
+        if k is None:
+            continue
+        h, m, sec = VTT_TIME.match(lines[k]).groups()
+        text = re.sub(r"<[^>]+>", "", " ".join(lines[k + 1:]))
+        cues.append((int(h or 0) * 3600 + int(m) * 60 + float(sec), text))
+    noted = [c for c in cues if re.search(r"[♪♫♬]", c[1])]
+    if len(noted) >= max(4, 0.4 * len(cues)):
+        cues = noted
+    out = []
+    for t, text in cues:
+        text = re.sub(r"\s+", " ", CAP_JUNK.sub(" ", text)).strip(" -")
+        if not text or re.match(r"^-", text.strip()):
+            continue
+        if text.isupper():
+            text = re.sub(r"\b[iI](?=\b|['’])", "I", text.capitalize())
+        out.append((round(t, 2), text))
+    return out
+
+
 def captions(path):
     """Download the video's English captions (the label's own, or YouTube's automatic ones) and return
     (kind, cues, words): cues = [(start, text)] per caption, words = [(time, word)] for automatic captions."""
@@ -845,7 +879,8 @@ def captions(path):
     yt, folder = m.group(1), os.path.join(CFG["cache"], "captions")
     os.makedirs(folder, exist_ok=True)
     have = glob.glob(os.path.join(folder, yt + ".*.json3"))
-    if not have and YTDLP and not os.path.exists(os.path.join(folder, yt + ".none")):
+    vtts = glob.glob(os.path.join(folder, yt + ".*.vtt"))
+    if not have and not vtts and YTDLP and not os.path.exists(os.path.join(folder, yt + ".none")):
         try:
             run([YTDLP, "--skip-download", "--no-warnings", "--write-subs", "--write-auto-subs",
                  "--sub-langs", "en,en-US,en-GB,en-orig", "--sub-format", "json3",
@@ -854,7 +889,8 @@ def captions(path):
         except Exception as e:
             log(f"captions {yt}: {e}")
         have = glob.glob(os.path.join(folder, yt + ".*.json3"))
-        if not have:
+        vtts = glob.glob(os.path.join(folder, yt + ".*.vtt"))
+        if not have and not vtts:
             open(os.path.join(folder, yt + ".none"), "w").close()  # none on YouTube: don't ask again
     best = None
     for f in sorted(have, key=lambda f: ("orig" in f, len(f))):   # plain 'en' first
@@ -881,6 +917,16 @@ def captions(path):
         kind = "auto" if timed > 0.3 * len(cues) else "manual"
         if best is None or (kind == "manual" and best[0] == "auto"):
             best = (kind, cues, words)
+    if best is None or best[0] == "auto":                      # the label's own captions, as a .vtt (these used to be thrown away)
+        for f in sorted(vtts, key=len):
+            try:
+                cues = vtt_cues(f)
+            except Exception as e:
+                log(f"captions {yt}: {e}")
+                continue
+            if cues and len(cues) >= 4:
+                best = ("manual", cues, [])
+                break
     return best
 
 

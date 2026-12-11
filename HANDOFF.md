@@ -87,6 +87,12 @@ and `C:\ProgramData\karaoke` is readable (logs, cache). No shell on the PC from 
   recording, "Unofficial Music Video" uploads, a KPop dance cover, drone footage, a "Kids Songs" upload.
 - Voice timing had not started yet (it runs after the review).
 
+- **v61: label captions were being thrown away.** yt-dlp saved the label's own captions as `.vtt` for about 10 of
+  the 76 videos checked (json3 only came for YouTube's automatic ones); the code only read json3 and wrote `.none`.
+  `vtt_cues()` reads them now (music-note cues = lyrics; talking and sound effects dropped). Seen on the PC:
+  Parker McCollum "What Kinda Man" (first sung line at 80.9 s after a skit), "Burn It Down" (a known problem song).
+  Captions on the PC's sing-alongs: about 11 label-made, 33 automatic, 32 none. `REVIEW_V` 3.
+
 ## Next (recommended to Andrew)
 1. **Line-by-line listening for sing-alongs.** Vosk is installed on the PC but unused. Isolate the singer (middle of the mix, voice range), recognize sung words with times, match to the lyrics, place every line where it's sung, grade on-time from that, run overnight on every sing-along, redo failures. Tonight's check only catches a constant offset.
 2. Confirm on real hardware: v56 installed; Plastic Cigarette redone ("words are off" on its Music tab report card); TV crawl, countdown and version label look right.
