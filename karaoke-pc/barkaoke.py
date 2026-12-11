@@ -85,8 +85,9 @@ KARAOKE_CHANNELS = ("sing king", "karafun", "stingray karaoke", "the karaoke cha
 
 
 # Which video a sing along uses, best first (Andrew's order):
-#   1. the artist's VEVO upload   2. the official video on the artist's or label's own channel (then their official
-#   audio / album upload)   3. a cover   4. a concert / live / TV performance   5. an acoustic version
+#   1. the artist's VEVO upload   2. the official video on the artist's or label's own channel   3. their official
+#   audio / album upload   4. a concert / live / TV performance   5. an acoustic version   6. a cover (a different
+#   singer, and the hardest to line the words up with)
 # ...unless the search itself says "cover", "live"/"concert" or "acoustic": then that kind comes first.
 # NEVER: "unofficial" and fan videos, dance and drone videos, kids' channels, remixes and sped-up takes.
 # Only 1 and 2 are ever fetched ahead of time.
@@ -137,9 +138,9 @@ def rank(r, kind, q=""):
         take, asked = other_take(t), norm(q).split()
         if NEVER_RECORD.search(t):
             sc = -10.0                                          # fan video, dance video, remix...: never
-        elif take:                                              # cover 3, concert 2, acoustic 1; first when asked for
+        elif take:                                              # concert 3, acoustic 2, cover 1; first when asked for
             said = asked if take == "acoustic" else asked[-2:]   # "... live" at the end asks for it; "Live Like You Were Dying" doesn't
-            sc = 13.0 if any(w in said for w in ASKS[take]) else {"cover": 3.0, "live": 2.0, "acoustic": 1.0}[take]
+            sc = 13.0 if any(w in said for w in ASKS[take]) else {"live": 3.0, "acoustic": 2.0, "cover": 1.0}[take]
             sc += 0.5 if trusted else 0
         elif ch.endswith("vevo"):
             sc = 12.0                                           # 1. VEVO

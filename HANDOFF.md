@@ -101,7 +101,7 @@ and `C:\ProgramData\karaoke` is readable (logs, cache). No shell on the PC from 
 
 - **v63 (Andrew's order for sing alongs), `rank()` in `barkaoke.py`:** 1. VEVO (12)  2. official video on the
   artist's/label's own channel (9), their official audio / album upload (7), a stranger's "official video" (5)
-  3. cover (3)  4. concert / live / TV performance (2)  5. acoustic (1). When the search ends with "live", "concert"
+  3. concert / live / TV performance (3)  4. acoustic (2)  5. cover (1) (v64: covers moved to the bottom). When the search ends with "live", "concert"
   or "cover", or contains "acoustic", that kind goes first (13). `NEVER_RECORD` (-10): unofficial/fan, dance, drone,
   kids, remix/sped-up. Only VEVO / own-channel uploads are fetched ahead of time or auto-picked as the other
   version. New downloads are marked `auto` (fetched ahead) or not (a guest's pick); guests' picks are never retired.
