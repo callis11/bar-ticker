@@ -12,7 +12,8 @@ A second model from the same paper does step 2 and 3 again by itself: a line bot
 (within 0.3 s) is marked "sure". On 20 real songs with hand-made timings (JamendoLyrics, English): 95% of lines
 within 0.4 s, 97% within 1 s; sure lines 98% within 0.4 s; about 10 s a song on two processor cores.
 
-    python fastvoice.py <video> <lyrics.json> <out.json> [models folder] [--ffmpeg=...] [--threads=N]
+    python fastvoice.py <video> <lyrics.json> <out.json> [models folder] [--ffmpeg=...] [--threads=N] [--priority=below]
+    (--priority=below: nothing is on the TV, so don't crawl at Windows' idle priority; see unthrottle)
     python fastvoice.py --fetch <models folder>          (only download the models, about 200 MB, one time)
 lyrics.json = ["line", ...] or [[rough seconds or null, "line"], ...]
 out.json = {"lines": [{"t", "end", "conf", "sure", "words"}], "how", "heard", "sure", "by": "fast", "secs": {...}}
@@ -631,6 +632,7 @@ def sure_share(res):
 def align_song(path, lines, rough=None, threads=None, models="."):
     """{"lines": [{"t", "end", "conf", "sure", "words"}], "how": "free"/"near", "heard": 0..1, "sure": 0..1 (the share
     of lines both models agree on), "by": "fast", "secs": {...}, "frames": n}"""
+    ta = time.time()
     import torch
     torch.set_num_threads(max(1, threads or (os.cpu_count() or 4) - 1))
     torch.set_flush_denormal(True)
@@ -656,8 +658,47 @@ def align_song(path, lines, rough=None, threads=None, models="."):
         return {"error": "the lyrics don't fit this video's length"}
     return {"lines": res, "how": how, "heard": heard(res), "sure": sure_share(res), "by": "fast", "frames": int(E.shape[0]),
             "step": STEP, "alt": alt,
-            "secs": {"load": round(t1 - t0, 1), "decode": round(t2 - t1, 1), "separate": round(t3 - t2, 1),
+            "secs": {"torch": round(t0 - ta, 1), "load": round(t1 - t0, 1), "decode": round(t2 - t1, 1), "separate": round(t3 - t2, 1),
                      "listen": round(t4 - t3, 1), "align": round(time.time() - t4, 1)}}
+
+
+def unthrottle(level):
+    """Windows: how hard this program is allowed to work. "idle" = the lowest priority there is (a song is on the TV:
+    never get in its way). "below" = nothing is on the TV, so work properly: below-normal priority (still behind
+    anything a person is doing), and undo what a background task hands down to the programs it starts: slow-lane
+    disk reads, memory that's taken back first, and Windows 11's power saving for background work (a slower clock).
+    Returns what took, e.g. {"cpu": True, "mem": True, "io": True, "qos": True}; {} anywhere but Windows."""
+    if os.name != "nt":
+        return {}
+    out = {}
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k32.SetPriorityClass.restype = wintypes.BOOL
+        h = k32.GetCurrentProcess()
+        out["cpu"] = bool(k32.SetPriorityClass(h, 0x4000 if level == "below" else 0x40))
+        if level != "below":
+            return out
+        k32.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        k32.SetProcessInformation.restype = wintypes.BOOL
+        mem = wintypes.ULONG(5)                               # ProcessMemoryPriority (0) = MEMORY_PRIORITY_NORMAL (5)
+        out["mem"] = bool(k32.SetProcessInformation(h, 0, ctypes.byref(mem), ctypes.sizeof(mem)))
+
+        class Throttle(ctypes.Structure):                     # PROCESS_POWER_THROTTLING_STATE
+            _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
+        st = Throttle(1, 1, 0)                                # ProcessPowerThrottling (4): execution-speed throttling off
+        out["qos"] = bool(k32.SetProcessInformation(h, 4, ctypes.byref(st), ctypes.sizeof(st)))
+        nt = ctypes.WinDLL("ntdll")
+        nt.NtSetInformationProcess.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.ULONG]
+        nt.NtSetInformationProcess.restype = ctypes.c_long
+        io = wintypes.ULONG(2)                                # ProcessIoPriority (33) = IoPriorityNormal (2)
+        out["io"] = nt.NtSetInformationProcess(h, 33, ctypes.byref(io), ctypes.sizeof(io)) == 0
+    except Exception as e:
+        out["error"] = f"{type(e).__name__}: {e}"[:120]
+    return out
 
 
 def main():
@@ -672,12 +713,8 @@ def main():
         return
     video, lyr, out = args[0], args[1], args[2]
     models = os.path.join(args[3] if len(args) > 3 else ".", "fast")
-    if os.name == "nt":
-        try:
-            import ctypes
-            ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x40)   # idle priority
-        except Exception:
-            pass
+    level = "below" if "--priority=below" in sys.argv[1:] else "idle"
+    took = unthrottle(level)
     threads = next((int(a.split("=", 1)[1]) for a in sys.argv[1:] if a.startswith("--threads=") and a.split("=", 1)[1].isdigit()), None)
     try:
         with open(lyr, encoding="utf-8") as f:
@@ -688,6 +725,7 @@ def main():
         res = align_song(video, lines, rough, threads, models)
     except Exception as e:
         res = {"error": f"{type(e).__name__}: {e}"[:300]}
+    res["mode"] = {"pri": level, "threads": threads, "set": took}      # how it was run: for the scorecard's timings
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f)
 

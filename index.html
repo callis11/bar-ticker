@@ -4269,11 +4269,13 @@ $("#panelCheckBtn").onclick = async () => {
            ${vo.wrote || vo.wrote_failed ? `✍️ Songs with no words anywhere: written down from the singing for ${vo.wrote || 0}${vo.wrote_failed ? `, ${vo.wrote_failed} couldn't be made out` : ""}<br>` : ""}
            <small class="dim">Against captions a person timed:</small><br>🎙️ Voice timing: ${pc(vo.vs_captions)}<br>📝 Today's way: ${pc(vo.now_vs_captions)}`) + `</div>`;
       const fo = vo.fast || {}, ss = fo.same_songs, pct = x => x ? Math.round(100 * x.within) + "%" : "–";
+      const stp = fo.steps || {}, sg = x => `<b>${x.total} s a song</b>: getting started ${x.start} s · taking the music away ${x.sep} s · listening ${x.listen} s <small class="dim">(${x.n} song${x.n === 1 ? "" : "s"})</small>`;
+      const fsteps = !stp.gentle && !stp.quick ? "" : `<br><small class="dim">Where the time goes, typical song:</small>${stp.quick ? `<br>🏃 Nothing on the TV: ${sg(stp.quick)}` : ""}${stp.gentle ? `<br>🐢 Gentle (a song is on, or before version 85): ${sg(stp.gentle)}` : ""}`;
       const fline = !vo.fast ? "" : `<div class="revBox">⚡ <b>Fast voice timing</b> <small class="dim">(the same job in seconds; ${fo.trusted ? "in use" : "being tested, not used yet"})</small><br>` + (fo.off ? `Not running: ${esc(fo.off)}`
         : `${fo.done || 0} done, ${fo.left || 0} to go${fo.failed ? `, ${fo.failed} failed` : ""}${fo.secs_a_song ? ` · about ${Math.round(fo.secs_a_song)} s a song` : ""}${fo.running ? " · working on one now" : ""}<br>
            ${fo.used && (fo.used.lines || fo.used.fill) ? `In use on ${(fo.used.lines || 0) + (fo.used.fill || 0)} sing alongs until the slow way has done them<br>` : ""}
            <small class="dim">Same songs, against captions a person timed:</small><br>⚡ Fast: ${ss ? pct(ss.fast) : "–"} of lines within 0.4 s · 🎙️ Slow: ${ss ? pct(ss.slow) : "–"}${ss ? ` (${ss.fast.songs} songs)` : ""}<br>
-           <small class="dim">${esc(fo.why || "")}</small>`) + `</div>`;
+           <small class="dim">${esc(fo.why || "")}</small>${fsteps}`) + `</div>`;
       $("#pkCardsBody").innerHTML = `<p><b>${g.acceptable || 0} of ${g.songs || 0} songs good to go</b> (B or better, checked against the video itself).</p>${kline}${rline}${vline}${fline}<div class="grades">${counts}</div>
         <p style="margin:10px 0 4px"><b>Weakest songs</b></p>` + (g.worst || []).map(r =>
         `<div class="cardRow"><span class="crT">${r.video ? "🎶" : "🎤"} ${esc(r.title)}${r.parts ? `<br><small class="dim">${r.parts[0]} of ${r.parts[1]} parts of the song checked${r.vcheck === "off" ? " · parts are off" : r.vcheck === "unclear" ? " · couldn't check it" : ""}</small>` : ""}</span><span class="grades">${chip("", r.overall)}${chip("Fill", r.fill)}</span><button class="btn ghost" data-redo="${esc(r.file)}">Redo</button></div>`).join("");
