@@ -15,7 +15,7 @@
 #   - a task "Karaoke helper" that starts it with Windows. It updates its one program file from the bar-ticker repo
 #     when the karaoke PC gets an update.
 # To take it all off again: paste the same line with  $env:KARAOKE_HELPER = "remove";  in front of irm.
-# If the karaoke PC isn't found by name, give its address first:  $env:KARAOKE_PC = "192.168.4.90";
+# If the karaoke PC isn't found by name, give its address first:  $env:KARAOKE_PC = "192.168.4.100";
 $ErrorActionPreference = "Continue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -120,7 +120,7 @@ foreach ($n in $names.Split(",")) {
 }
 if (-not $seen) {
   Write-Host "    The karaoke PC did NOT answer by name. Is it on, and on version 87 or later? If it is, run this again with its" -ForegroundColor Yellow
-  Write-Host "    address in front, for example:  `$env:KARAOKE_PC = `"192.168.4.90`"; then the same line as before." -ForegroundColor Yellow }
+  Write-Host "    address in front, for example:  `$env:KARAOKE_PC = `"192.168.4.100`"; then the same line as before." -ForegroundColor Yellow }
 
 Write-Host ""
 Write-Host "Done. Nothing else to do here: leave this computer on (not asleep) on karaoke nights." -ForegroundColor Green
