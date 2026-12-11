@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 73, confirmed installed on the PC at 8:53 am Dec 11 (74, songs-with-no-words go first, is on branch `claude/hear-first` until Andrew says merge).** By 8:47 am voice timing was in use on 17 sing-alongs, no errors in the log. The Whisper step (item 8) had NOT run yet: it was last in the queue, behind ~170 songs; v74 moves it to the front. Everything below is merged. No open branches with unmerged work.
+- **Main = karaoke PC version 74, confirmed on the PC 10:17 am Dec 11 (75, the heard-words cleanup, is on branch `claude/heard-cleanup` until Andrew says merge).** 438 songs. Voice timing in use on 17+ sing-alongs; the Whisper step ran for real and works (item 10).
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -310,6 +310,16 @@ v71 is merged (8:20 am).
 "Yes" on the Windows prompt). It shows installed vs latest version, starts the "Karaoke PC sync" task if they differ,
 waits for it, then shows player version / songs / free space and what the word finder is doing. To pin it: right-click
 -> Show more options -> Pin to taskbar. NOT tested on Windows (written and syntax-read only; no PowerShell here).
+
+**10. FIRST REAL RUN of writing words down (item 8): it works.** Dec 11, 9:58 am, PC on v74, Ashley Wineland
+"Heartbreak Boots": 47 lines, 98% of what was heard kept, 682 s including the one-time model download. The words read
+as real lyrics ("And take off your heartbreak boots", "Hey, I've seen your car before"), with ordinary mishearings
+("trouble with the capital city" for "capital T"). Two cleanup flaws seen and fixed in v75 (branch
+`claude/heard-cleanup`): long pieces weren't cut into lines (15+ words on one line) -> `cut_line` cuts at commas/full
+stops, max 8 words; "Oh, oh, oh" x100 over a held note -> trimmed to three. `HEAR_V` = 2 so songs written down by v74
+are redone; the raw Whisper pieces are now saved (`chunks` in the .heard.json).
+Also Dec 11 ~9:45 am: Andrew swapped the PC's memory to 2 x 8 GB Kingston DDR4-2666 (was 1 x 8 GB with 3.1 GB held
+by the graphics, only 4.9 GB usable, 84% in use). Not yet confirmed on Task Manager (expect 16.0 GB, 2 of 2 slots).
 
 Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
 

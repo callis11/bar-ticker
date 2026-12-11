@@ -254,9 +254,28 @@ def align_song(path, lines, rough=None, threads=None):
 WRITER = "openai/whisper-small"               # speech to text; ~1 GB download the first time
 
 
-def tidy_heard(chunks, most=9):
-    """Whisper's pieces -> [[seconds, "line"]]: empty and non-sung bits dropped ("[Music]", "Thank you for watching",
-    the same line over and over is a sign it's making things up over an instrumental), long ones cut in two."""
+def cut_line(words, most=8):
+    """A long run of words -> lines of at most `most` words, cut after a comma or full stop where there is one."""
+    out, cur = [], []
+    for i, w in enumerate(words):
+        cur.append(w)
+        left = len(words) - i - 1
+        stop = w[-1:] in ".?!" or (w[-1:] in ",;" and len(cur) >= 4)
+        if left and ((stop and len(cur) >= 3 and left >= 2) or len(cur) >= most):
+            out.append(cur)
+            cur = []
+    if cur:
+        if out and len(cur) == 1 and len(out[-1]) < most:     # never a line of one leftover word
+            out[-1].extend(cur)
+        else:
+            out.append(cur)
+    return out
+
+
+def tidy_heard(chunks, most=8):
+    """Whisper's pieces -> [[seconds, "line"]]: empty and non-sung bits dropped ("[Music]", "Thank you for watching"),
+    a word said over and over ("oh, oh, oh" a hundred times: it does that over a held note) cut to three, the same
+    line 4+ times in a row dropped, long pieces cut into lines with their share of the piece's time."""
     junk = re.compile(r"^\W*$|^[\[\(].*[\]\)]$|thank(s| you) for watching|subscribe|subtitles? by|amara\.org", re.I)
     out, last, run = [], "", 0
     for c in chunks:
@@ -264,17 +283,28 @@ def tidy_heard(chunks, most=9):
         x = re.sub(r"\s+", " ", re.sub(r"[♪♫♬]", " ", c.get("text") or "")).strip()
         if ts[0] is None or junk.search(x):
             continue
-        key = re.sub(r"[^a-z0-9 ]", "", x.lower())
+        w, n_all = [], len(x.split())
+        for word in x.split():                                # "oh, oh, oh, oh, oh..." -> "oh, oh, oh"
+            k = re.sub(r"\W", "", word.lower())
+            if len(w) >= 3 and all(re.sub(r"\W", "", y.lower()) == k for y in w[-3:]):
+                continue
+            w.append(word)
+        key = re.sub(r"[^a-z0-9 ]", "", " ".join(w).lower())
         run = run + 1 if key == last else 0
         last = key
-        if run >= 3:                                          # a 4th identical line in a row: not singing
+        if run >= 3 or not w:                                 # a 4th identical line in a row: not singing
             continue
-        w = x.split()
         end = ts[1] if ts[1] is not None and ts[1] > ts[0] else ts[0] + 4
-        parts = [w] if len(w) <= most else [w[:len(w) // 2], w[len(w) // 2:]]
-        for k, part in enumerate(parts):
-            out.append([round(float(ts[0]) + k * (end - ts[0]) / len(parts), 2), " ".join(part)])
+        if n_all > 2 * len(w):                                # most of the piece was the repeat: its timing means nothing
+            end = min(end, ts[0] + 0.6 * len(w) + 2)
+        at = 0
+        for part in cut_line(w, most):
+            out.append([round(float(ts[0]) + at * (end - ts[0]) / len(w), 2), " ".join(part).rstrip(",;")])
+            at += len(part)
     return out
+
+
+RAW = []                                      # what Whisper said before tidying (saved, so the tidying can be redone without listening again)
 
 
 def write_down(voice):
@@ -283,6 +313,7 @@ def write_down(voice):
     asr = pipeline("automatic-speech-recognition", model=WRITER, chunk_length_s=30, stride_length_s=5, device="cpu")
     r = asr({"raw": voice, "sampling_rate": RATE}, return_timestamps=True,
             generate_kwargs={"language": "en", "task": "transcribe"})
+    RAW[:] = [{"timestamp": list(c.get("timestamp") or (None, None)), "text": c.get("text")} for c in r.get("chunks") or []]
     return tidy_heard(r.get("chunks") or [])
 
 
@@ -302,7 +333,7 @@ def hear_song(path, threads=None):
     res, how = align_lyrics(E, vocab, blank, [x for _, x in heard_lines], [t for t, _ in heard_lines], slack=8.0)
     if res is None:
         return {"error": "the words heard don't fit the song", "heard_lines": heard_lines}
-    return {"heard_lines": heard_lines, "lines": res, "how": how, "heard": heard(res), "frames": int(E.shape[0]),
+    return {"heard_lines": heard_lines, "chunks": list(RAW), "lines": res, "how": how, "heard": heard(res), "frames": int(E.shape[0]),
             "secs": {"separate": round(t1 - t0, 1), "write": round(t2 - t1, 1), "align": round(time.time() - t2, 1)}}
 
 

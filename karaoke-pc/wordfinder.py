@@ -2548,7 +2548,7 @@ TURN = [False]
 # ---------- 3g. a sing-along with no words anywhere (no lyrics site, no karaoke version, no captions) ----------
 # The PC writes the words down itself: voicealign.py --hear isolates the voice, Whisper turns it into text, and the
 # same voice timing then places every word. A machine heard these, so the words grade C at best.
-HEAR_V = 1
+HEAR_V = 2                                    # 2: long pieces cut into lines, "oh oh oh" x100 trimmed
 HEAR_SKIP = set()
 HEAR = {"done": 0, "failed": 0, "running": ""}
 
@@ -2598,7 +2598,8 @@ def hear_one():
         if base in HEAR_SKIP or not path or not is_video(path) or not os.path.exists(path):
             continue
         c = raw_cached(base)
-        if not c or c.get("v") != VERSION or c.get("lines") or c.get("status") != "none" or c.get("hear_v") == HEAR_V:
+        redo = bool(c) and c.get("words_from") == "heard" and c.get("via") == "voice" and c.get("hear_v") != HEAR_V   # written down by an older version
+        if not c or c.get("v") != VERSION or c.get("hear_v") == HEAR_V or not (redo or (not c.get("lines") and c.get("status") == "none")):
             HEAR_SKIP.add(base)
             continue
         HEAR_SKIP.add(base)
