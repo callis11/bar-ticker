@@ -196,6 +196,16 @@ v68: the simple singing check said "off" for 90 of 123 sing-alongs overnight, in
 and voice timing agree to a fifth of a second. It can't be trusted to fail a song by itself: "off" now needs most
 of the song clearly elsewhere on strong matches; otherwise the song is "unclear" (not checked, grade C).
 
+## Dec 11, 6:50 am: where the night ended (PC version 68, no errors in the log since 4:08)
+- Library 415 songs (225 karaoke, 190 sing-along) after the 4 am batch. Graded 408: B 180, C 110, D 90, F 28.
+  Good to go: karaoke 108 of 220, sing-along 51 of 188. Reviewed start to finish so far: 67 (20 improved); 218 left.
+  39 weaker copies swapped out (in `karaoke-songs\retired`).
+- The PC's own scorecard (`status?voice=1`), 10 songs: voice timing vs label captions 77% of 403 lines within
+  0.4 s, typical miss 0.23 s. **On the 4 of those songs whose words in use were NOT the captions, today's way was
+  within 0.4 s on only 29% of 130 lines, typical miss 5 s.** Voice timing is far better than today's way wherever
+  there are no label captions to lean on. 326 s a song. 180 sing-alongs still to do (it only runs after the review).
+- The overnight watch ended here; no check is scheduled.
+
 ## Next (recommended to Andrew)
 0. **Tomorrow (Dec 11), with Andrew, at higher effort: the full brief is `TASK-voice-timing.md`.** Andrew will switch Fable 5.2 from medium to extra effort
    for this one conversation, then back. Start by reminding him to switch it. The job: read the voice timing scores
