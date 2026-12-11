@@ -84,19 +84,31 @@ KARAOKE_CHANNELS = ("sing king", "karafun", "stingray karaoke", "the karaoke cha
                     "cc karaoke", "zzang karaoke", "karaokey", "sunfly", "musisi karaoke", "karaoke hits", "singsong")
 
 
-# A sing along must be the record itself. These in a title mean it isn't: a concert, a TV performance, a cover,
-# a fan's video, a dance or drone video, a kids' channel, an acoustic or sped-up take. (Seen in the bar's library:
-# "live@Paradiso", "Paycor Stadium - August 3", "Unofficial Music Video", "Dance Performance", "Drone Footage".)
-NOT_THE_RECORD = re.compile(
-    r"unofficial|fan[- ]?made|\btribute\b|\breaction\b|\bdance\b|\bdrone\b|\bkids? songs?\b|\bfor kids\b|\bkidz\b|\bperformance\b|\bsessions?\b|\bacoustic\b"
-    r"|live\s*@|[\(\[]\s*live\b|\blive\s*[\)\]]|\blive (at|from|in|on|version|performance)\b|-\s*live\s*$"
-    r"|[\(\[]\s*cover\b|\bcover\s*[\)\]]|\bcover (by|version)\b|\b(stadium|arena|amphitheat\w+|concert|festival|finale|tour)\b"
-    r"|the voice|american idol|tiny desk|opry|\b(8d|slowed|sped up|nightcore|remix|mashup|instrumental|tutorial)\b"
+# A sing along should be the record itself: the true music video first. Two kinds of "not the record":
+#  NEVER: a cover, a fan's or "unofficial" video, a dance or drone video, a kids' channel, a sped-up or remixed take.
+#  OTHER TAKE: a concert / live / TV performance, or an acoustic version. A concert is allowed but always ranks under
+#  the true video; acoustic only when that's what was asked for. Neither is fetched ahead of time.
+# (Seen in the bar's library: "live@Paradiso", "Paycor Stadium - August 3", "Unofficial Music Video", "Dance
+#  Performance", "Drone Footage".)
+NEVER_RECORD = re.compile(
+    r"unofficial|fan[- ]?made|\btribute\b|\breaction\b|\bdance\b|\bdrone\b|\bkids? songs?\b|\bfor kids\b|\bkidz\b"
+    r"|[\(\[]\s*cover\b|\bcover\s*[\)\]]|\bcover (by|version)\b"
+    r"|\b(8d|slowed|sped up|nightcore|remix|mashup|instrumental|tutorial)\b", re.I)
+LIVE_TAKE = re.compile(
+    r"live\s*@|[\(\[]\s*live\b|\blive\s*[\)\]]|\blive (at|from|in|on|version|performance)\b|-\s*live\s*$|\bperformance\b|\bsessions?\b"
+    r"|\b(stadium|arena|amphitheat\w+|concert|festival|finale|tour)\b|the voice|american idol|tiny desk|opry"
     r"|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\.? \d{1,2},? ?(19|20)\d\d|\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", re.I)
+ACOUSTIC = re.compile(r"\bacoustic\b|\bunplugged\b|\bstripped\b", re.I)
+
+
+def other_take(title):
+    """"live" / "acoustic" / "" for a title."""
+    return "acoustic" if ACOUSTIC.search(title or "") else "live" if LIVE_TAKE.search(title or "") else ""
 
 
 def not_the_record(title):
-    return bool(NOT_THE_RECORD.search(title or ""))
+    """Not the record at all, or another take of it (concert, acoustic)."""
+    return bool(NEVER_RECORD.search(title or "")) or bool(other_take(title))
 
 
 def trusted_channel(title, channel):
@@ -109,7 +121,7 @@ def trusted_channel(title, channel):
             or (len(own) >= 3 and own in norm(t).replace(" ", "")))
 
 
-def rank(r, kind):
+def rank(r, kind, q=""):
     t, ch = (r.get("title") or "").lower(), (r.get("channel") or "").lower()
     sc = 0.0
     if kind == "karaoke":                                       # the music, the words, the singer carries it
@@ -124,9 +136,14 @@ def rank(r, kind):
         sc += 2 if ch and not topic and norm(ch.replace("vevo", "")).replace(" ", "") in norm(t).replace(" ", "") else 0   # the artist's own channel
         sc -= 4 if "karaoke" in t else 0
         sc -= 4 if re.search(r"\b(lyrics?|lyric video)\b", t) else 0   # words already on it: ours would double up
-        sc -= 2 if re.search(r"\b(cover|live|reaction|tutorial|instrumental|8d|slowed|sped up|remix)\b", t) else 0
-        if not_the_record(t):
-            sc -= 10                                            # a concert, cover, fan video...: never
+
+        take, asked = other_take(t), norm(q).split()
+        if NEVER_RECORD.search(t):
+            sc -= 10                                            # a cover, fan video, dance video...: never
+        elif take == "acoustic":
+            sc -= 0 if any(w in asked for w in ("acoustic", "unplugged", "stripped")) else 10   # only when asked for
+        elif take == "live":
+            sc -= 0 if any(w in asked for w in ("live", "concert")) else 4   # allowed, but under the true music video
         trusted = trusted_channel(t, ch) or "music" == ch[-5:] and norm(ch[:-5]) in norm(t)
         if not trusted:                                         # a stranger's upload ("official video" in a title is easy to fake)
             sc -= 3 if ch else 0
@@ -226,7 +243,7 @@ def search(q, kind):
         r = {"yt": j["id"], "title": j["title"], "channel": j.get("channel") or j.get("uploader") or "",
              "dur": int(j.get("duration") or 0), "kind": kind, "have": bool(have(j["id"])),
              "thumb": f"https://i.ytimg.com/vi/{j['id']}/mqdefault.jpg"}
-        r["score"] = rank({"title": r["title"], "channel": r["channel"], "duration": r["dur"]}, kind)
+        r["score"] = rank({"title": r["title"], "channel": r["channel"], "duration": r["dur"]}, kind, q)
         r["trusted"] = kind != "video" or (trusted_channel(r["title"], r["channel"]) and not not_the_record(r["title"]))
         qw = [w for w in want.split() if len(w) > 2]          # the song and artist asked for must be in it
         if qw:
@@ -569,7 +586,8 @@ def purge_junk():
     for yt, x in list(LIB.items()):
         if x.get("kind") != "video":
             continue
-        if not_the_record(x.get("title")) or (x.get("channel") and rank({"title": x["title"], "channel": x["channel"], "duration": x.get("dur")}, "video") <= -3):
+        stranger = not trusted_channel(x.get("title"), x.get("channel"))
+        if NEVER_RECORD.search(x.get("title") or "") or (other_take(x.get("title")) and stranger) or (x.get("channel") and rank({"title": x["title"], "channel": x["channel"], "duration": x.get("dur")}, "video") <= -3):
             if retire(x.get("file") or ""):
                 log("junk upload retired:", x["title"], "/", x["channel"])
 
