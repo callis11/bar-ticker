@@ -421,9 +421,40 @@ def parse_lrc(text):
     return sorted(out)
 
 
+# YouTube titles carry things a lyrics site doesn't list a song under. Seen Dec 11: 'Zach Bryan - I Remember Everything
+# (feat. Kacey Musgraves) Official Audio' was asked for as a track called 'I Remember Everything (feat. Kacey Musgraves)
+# Official Audio', the site found nothing, and the song played with "Words: none". Asked for as 'I Remember
+# Everything' by 'Zach Bryan' the site has timed words at exactly the video's length.
+NAMES_V = 1                                   # a song that found NO words under its YouTube title gets one more look (cached())
+FEAT = re.compile(r"\s*[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+[^)\]]*[\)\]]", re.I)             # (feat. Kacey Musgraves)
+FEAT_TAIL = re.compile(r"\s+(?:feat\.?|ft\.?|featuring)\s+.*$", re.I)                              # ... ft Snoop Dogg
+OFFICIAL = re.compile(r"\bofficial\s+(?:music\s+|lyric\s+|hd\s+|4k\s+)?(?:audio|video|visuali[sz]er)\b", re.I)
+EXTRA_IN = re.compile(r"[\(\[]\s*(?:audio|visuali[sz]er|lyric\s+video|(?:music\s+)?video|hd|hq|4k|(?:\d{4}\s+)?remaster(?:ed)?(?:\s+version)?(?:\s+\d{4})?)\s*[\)\]]", re.I)
+EXTRA_END = re.compile(r"\s+[-|]?\s*(?:audio|visuali[sz]er|hd|hq|4k)\s*$", re.I)
+
+
+def clean_names(track, artist):
+    """(song, artist) the way a lyrics site lists them: without '(feat. ...)', 'ft ...', 'Official Audio', '(Visualizer)',
+    '(Remastered 2011)' and the like."""
+    t = OFFICIAL.sub(" ", EXTRA_IN.sub(" ", FEAT.sub(" ", track or "")))
+    t = EXTRA_END.sub("", FEAT_TAIL.sub("", re.sub(r"\s+", " ", t).strip()))
+    t = re.sub(r"\s+", " ", re.sub(r"[\(\[]\s*[\)\]]", " ", t)).strip(" -|:")
+    a = FEAT_TAIL.sub("", FEAT.sub(" ", artist or ""))
+    a = re.sub(r"\s+", " ", a).strip(" -|:,&")
+    return (t or track or ""), (a if t else artist or "")
+
+
+def names_differ(base):
+    """True when this song's YouTube title carries extras the lyrics site was asked with before version 92."""
+    track, artist, _ = split_title(title_of(base))
+    return clean_names(track, artist) != (track, artist)
+
+
 def candidates(title):
-    """A few possible timed-word records for this song (both 'Artist - Song' and 'Song - Artist', then a search)."""
+    """A few possible timed-word records for this song (both 'Artist - Song' and 'Song - Artist', then a search). The
+    names as a lyrics site lists them go first when the YouTube title carries extras (clean_names)."""
     track, artist, whole = split_title(title)
+    t2, a2 = clean_names(track, artist)
     found, ids = [], set()
 
     def add(rows):
@@ -431,15 +462,21 @@ def candidates(title):
             if isinstance(r, dict) and r.get("syncedLyrics") and r.get("id") not in ids:
                 ids.add(r.get("id"))
                 found.append(r)
-    for t, a in ([(track, artist), (artist, track)] if artist else []):
+    pairs = [(track, artist), (artist, track)] if artist else []
+    wholes = [whole]
+    if (t2, a2) != (track, artist):
+        pairs = ([(t2, a2), (a2, t2)] if a2 else []) + pairs
+        wholes.insert(0, f"{a2} {t2}".strip())
+    for t, a in pairs:
         try:
             add(lrclib("/search?" + urllib.parse.urlencode({"track_name": t, "artist_name": a}))[:4])
         except Exception:
             pass
-    try:
-        add(lrclib("/search?q=" + urllib.parse.quote(whole))[:6])
-    except Exception:
-        pass
+    for w in wholes:
+        try:
+            add(lrclib("/search?q=" + urllib.parse.quote(w))[:6])
+        except Exception:
+            pass
     return found[:8], track, artist
 
 
@@ -2017,6 +2054,8 @@ def cached(base):
             weak = True                                       # recheck the pairing (artist must match now)
         if c.get("via") == "voice":
             weak = False                                      # timed from this video's own singing: nothing better to retry
+        if c.get("status") == "none" and c.get("names_v", 0) < NAMES_V and names_differ(base):
+            return None                                       # no words found under its YouTube title: look again under the cleaned names
         return None if weak and c.get("retry", 0) < RETRY else c
     except Exception:
         return None
@@ -3329,7 +3368,7 @@ def fast_one():
 # for word against what was heard, and the result is noted beside the song (c["pl"]) and counted on the scorecard
 # (voice.plain). Nothing that plays is changed. Filling the gaps is the next step, once these numbers are in.
 # wordfinder.json: "plain": false = don't look.
-PL_V = 1
+PL_V = 2                                      # 2: looked up under the cleaned names too (version 92)
 PL = {"wait": 0, "done": 0}
 PL_SEEN = {}                                  # song -> its saved words' time stamp when it was last looked at
 PL_SUM = {"at": 0, "sum": {}}
@@ -3393,8 +3432,13 @@ def word_match(heard, site):
 def plain_records(title):
     """The lyrics site's records for this song that have its words (timed or not). Raises when the site didn't answer."""
     track, artist, whole = split_title(title)
-    asks = ["/search?" + urllib.parse.urlencode({"track_name": t, "artist_name": a}) for t, a in ([(track, artist), (artist, track)] if artist else [])]
-    asks.append("/search?q=" + urllib.parse.quote(whole))
+    t2, a2 = clean_names(track, artist)
+    pairs, wholes = ([(track, artist), (artist, track)] if artist else []), [whole]
+    if (t2, a2) != (track, artist):                           # the names as the site lists them, first
+        pairs = ([(t2, a2), (a2, t2)] if a2 else []) + pairs
+        wholes.insert(0, f"{a2} {t2}".strip())
+    asks = ["/search?" + urllib.parse.urlencode({"track_name": t, "artist_name": a}) for t, a in pairs]
+    asks += ["/search?q=" + urllib.parse.quote(w) for w in wholes]
     found, ids, answered = [], set(), 0
     for path in asks:
         try:
@@ -3592,6 +3636,7 @@ def worker():
             res["file"] = base
             res["took"] = round(time.time() - t0, 1)
             res["retry"] = RETRY
+            res["names_v"] = NAMES_V
             res["pc"] = PC_ID             # seconds this PC needed (shown on /status)
             if res.get("depth") == "careful":
                 res["rv"] = REVIEW_V
