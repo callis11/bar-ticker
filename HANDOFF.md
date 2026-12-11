@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 80 (merged ~1:55 pm Dec 11; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-17 below for today's changes; everything from 11 on is confirmed only as far as each item says.
+- **Main = karaoke PC version 81 (merged ~2:10 pm Dec 11; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-18 below for today's changes; each item says how far it's been confirmed.
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -405,6 +405,20 @@ median-heard number), and new written-down songs save `took`.
 "Something in the Orange" (`lA8F9sIhGdg`), Andrew 1:19 pm: "wrong after half way". The PC already knew: three
 methods overnight all judged "off" by the singing check, two lines share one time (130.7 s), and the guest page said
 "words still being checked". Queued for voice timing at 1:16 pm by the picked-songs-first rule. Check its result.
+
+**18. Voice timing can now run WHILE songs are playing, for picked songs (PC version 81, merged Dec 11 ~2:10 pm).**
+Andrew: "why didn't it try to do it on the fly rather than use the bad version?" Until now voice timing only ran with
+nothing playing. Now (`voice_one` busy mode, `queued_now`, worker's `busy_try`): a sing-along that a singer picked
+(playing or in line, in `VA_FIRST`) is voice-timed during other songs, on 2 threads (`voicealign.py --threads=2`,
+`voice_busy_threads`) at low priority; songs waiting in line go before the one already on; it stops at once if a new
+song needs its first words, and keeps its place. A job started at full speed while idle is still stopped when a song
+starts, then restarts gently. Off switch: `"voice_while_playing": false` in wordfinder.json. The guest page warns when
+a picked song's words aren't checked. Tested with a stand-in for the heavy tool (runs during a song, gets --threads=2,
+result put to use, gives way to a new song). NOT measured on the PC: how long it takes on 2 threads, and whether the
+TV's video stays smooth while it runs. Watch the first party night; the log says "voice timing started while a song
+is playing".
+A song that starts straight away (empty line) still plays its first time on whatever words it has: 5 minutes of
+work can't be done in zero seconds.
 
 **First check by ear (Dec 11, 12:47 pm):** Andrew sang Zach Bryan "Nine Ball" (voice-timed 7:45 am, every line
 kept): "almost perfect". Same hour, "Sweet Caroline" (still quick timing, not voice-timed) was two lines ahead at the

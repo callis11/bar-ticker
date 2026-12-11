@@ -2446,9 +2446,18 @@ def compare_lines(mine, truth, far=15.0):
     return {"n": len(d), "med": round(d[len(d) // 2], 2), "within": round(sum(1 for x in d if x <= 0.4) / len(d), 2)}
 
 
+def queued_now():
+    with LOCK:
+        return any(st == "queued" for st in STATE["files"].values())
+
+
 def voice_one():
-    """One sing-along gets its voice timing worked out (only while nothing's playing; stops at once for a guest)."""
-    if VA["off"] or not CFG.get("voice", True) or not idle():
+    """One sing-along gets its voice timing worked out. While nothing's playing: any of them, at full speed, and it
+    stops at once for a guest. While a song IS playing: only songs singers have picked (playing or waiting in line)
+    that aren't right yet, on two processor threads so the video on the TV isn't disturbed; a song waiting in line
+    can then be fixed before its turn. It always gives way to a new song that needs its first words."""
+    busy = not idle()
+    if VA["off"] or not CFG.get("voice", True) or (busy and (not CFG.get("voice_while_playing", True) or not VA_FIRST)):
         return False
     script = os.path.join(HERE, "voicealign.py")
     if not os.path.exists(script):
@@ -2484,6 +2493,10 @@ def voice_one():
     if not todo:                                                                                     # label captions last (already a person's timing)
         return False
     first = [x for x in todo if x[1] in VA_FIRST]
+    if busy:
+        first.sort(key=lambda x: x[1] not in (STATE.get("line") or ()))   # one waiting in line before the one already on
+        if not first:
+            return False
     _, base, path, c = first[0] if first else sorted(todo, key=lambda x: x[0])[0]
     if base in VA_FIRST:
         VA_FIRST.remove(base)
@@ -2499,12 +2512,16 @@ def voice_one():
     except OSError:
         pass
     p = subprocess.Popen([sys.executable, script, path, lyr, out, os.path.join(os.path.dirname(os.path.abspath(CFG["cache"])), "models"),
-                          "--ffmpeg=" + FFMPEG], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         **({"creationflags": LOW} if os.name == "nt" else {}))
-    limit = int(CFG.get("voice_limit", 1800))
+                          "--ffmpeg=" + FFMPEG] + (["--threads=%d" % int(CFG.get("voice_busy_threads", 2))] if busy else []),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **({"creationflags": LOW} if os.name == "nt" else {}))
+    if busy:
+        log(f"{base}: voice timing started while a song is playing (it was picked and isn't right yet)")
+    limit = int(CFG.get("voice_limit", 1800)) * (2 if busy else 1)
     while p.poll() is None:
         time.sleep(2)
-        if not idle() or time.time() - t0 > limit:            # a guest's song: stop right away, come back to it later
+        # started at full speed with nothing playing: stop the moment a guest's song starts (it comes back gently).
+        # started gently during a song: keep going, but always give way to a new song that needs its first words
+        if (not busy and not idle()) or (busy and queued_now()) or time.time() - t0 > limit:
             kill_tree(p)
             p.wait(20)
             VA["running"] = ""
@@ -2725,15 +2742,23 @@ def worker():
         log("OCR test failed:", e)
     while True:
         job = None
-        if VA_FIRST and idle():                               # a voice timing test asked for by hand: before anything else
-            try:                                              # (new songs arriving overnight would keep it waiting for hours)
-                if not voice_one() and idle():                # nothing it could do for the first one: move on
-                    del VA_FIRST[:1]
+        quiet = idle()
+        if VA_FIRST and (quiet or (CFG.get("voice_while_playing", True) and not queued_now() and time.time() - VA.get("busy_try", 0) > 20)):
+            did = False                                       # picked by a singer or asked for by hand: before the overnight work
+            if not quiet:
+                VA["busy_try"] = time.time()                  # during a song: look at most every 20 s
+            try:
+                did = voice_one()
             except Exception as e:
                 VA["running"] = ""
                 log("voice timing:", e)
                 del VA_FIRST[:]
-            continue
+            if did:
+                continue
+            if quiet and idle():
+                del VA_FIRST[:1]                              # nothing it could do for the first one: move on
+                continue
+            # a song is playing and there was nothing to start: carry on with the usual work below
         with LOCK:
             todo = [b for b, s in STATE["files"].items() if s == "queued"]
             if todo:

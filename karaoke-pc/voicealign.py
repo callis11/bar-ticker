@@ -352,16 +352,17 @@ def main():
             ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x40)   # idle priority
         except Exception:
             pass
+    threads = next((int(a.split("=", 1)[1]) for a in sys.argv[1:] if a.startswith("--threads=") and a.split("=", 1)[1].isdigit()), None)
     try:
         if not lyr:
-            res = hear_song(video)
+            res = hear_song(video, threads)
         else:
             with open(lyr, encoding="utf-8") as f:
                 lines = json.load(f)                          # ["line", ...] or [[rough seconds or null, "line"], ...]
             rough = None
             if lines and isinstance(lines[0], list):
                 rough, lines = [x[0] for x in lines], [x[1] for x in lines]
-            res = align_song(video, lines, rough)
+            res = align_song(video, lines, rough, threads)
     except Exception as e:
         res = {"error": f"{type(e).__name__}: {e}"[:300]}
     with open(out, "w", encoding="utf-8") as f:

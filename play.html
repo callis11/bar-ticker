@@ -501,7 +501,8 @@ function addedMsg(pick, a) {
   let pos = -1; line.forEach((r, i) => { if (r.who.toLowerCase() === me) pos = i; });
   const where = SG && SG.pk && !pick.ready ? "Getting it ready: about a minute, then it joins the line."
     : pos >= 0 ? `You're number ${pos + 1} in line.` : "It's starting now!";
-  return `✓ ${esc(pick.track || "Your song")} is in<small>${where}</small>`;
+  const heads = SG && SG.pk && pick.ready && pick.words === 0 ? "<small>Heads up: its words aren't checked yet and may drift. The PC starts fixing it now.</small>" : "";
+  return `✓ ${esc(pick.track || "Your song")} is in<small>${where}</small>${heads}`;
 }
 function tapTwice(btn, label, ms) {
   if (btn.dataset.armed === "1") { btn.dataset.armed = ""; clearTimeout(btn._arm); return true; }
@@ -750,7 +751,7 @@ function ideasPaint() {
     if (a.error) { flash(esc(a.error), true, 6000); return; }
     if (navigator.vibrate) navigator.vibrate(20);
     ADDED[norm(s.track)] = Date.now(); b.textContent = "✓ Added"; b.classList.add("added");
-    flash(addedMsg(pick, a));
+    flash(addedMsg(pick, a), false, pick.words === 0 ? 7000 : 0);
     $("#sgMsg").innerHTML = inLineMsg(pick) + ' <span class="dim">Changed your mind? Tap ✕ Remove next to it in Up next.</span>';
     singPoll(); setTimeout(ideasPaint, 6200);
   };
