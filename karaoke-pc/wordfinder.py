@@ -108,7 +108,7 @@ def run(cmd, timeout=600, check=False, capture_output=False, text=False, encodin
     if check and p.returncode:
         raise subprocess.CalledProcessError(p.returncode, cmd, out, err)
     return subprocess.CompletedProcess(cmd, p.returncode, out, err)
-LRCLIB = "https://lrclib.net/api"
+LRCLIB = CFG.get("lyrics_site") or "https://lrclib.net/api"
 BIN = r"C:\ProgramData\karaoke\bin"
 YTDLP = os.path.join(BIN, "yt-dlp.exe") if os.path.exists(os.path.join(BIN, "yt-dlp.exe")) else (shutil.which("yt-dlp") or "")
 if os.path.isdir(BIN):
@@ -3318,6 +3318,180 @@ def fast_one():
     return True
 
 
+# ---------- 3i. words a machine heard, checked against the lyrics site's PLAIN words (SHADOW: changes nothing) ----------
+# Andrew, Dec 11: "on a couple songs when words get a little difficult to understand it misses it... that site we used
+# at first... would run alongside and match word for word what it's picking up and then where there is a gap it
+# would fill it in." Where words are HEARD: a sing-along with no timed lyrics on the site and no label captions
+# takes YouTube's automatic captions as its words, or the PC writes them down itself (words_from "heard"). The site
+# often still has the song's words WITHOUT times; candidates() throws those records away. Plain words were no use
+# without times, but the fast voice timing can time them.
+# THIS VERSION ONLY LOOKS (PC version 90): each heard song is looked up once, the site's plain words are matched word
+# for word against what was heard, and the result is noted beside the song (c["pl"]) and counted on the scorecard
+# (voice.plain). Nothing that plays is changed. Filling the gaps is the next step, once these numbers are in.
+# wordfinder.json: "plain": false = don't look.
+PL_V = 1
+PL = {"wait": 0, "done": 0}
+PL_SEEN = {}                                  # song -> its saved words' time stamp when it was last looked at
+PL_SUM = {"at": 0, "sum": {}}
+PLAIN_OK = {"match": 0.5, "words": 25}        # the same song: this share of the heard words turns up in the site's, in order
+#   Measured Dec 11 on the 20 test songs: the same song with 1 word in 3 missing AND 1 in 3 wrong still matches 0.62 or
+#   better; a different song's words never matched more than 0.27 (380 pairs).
+
+
+def site_lines(text):
+    """The lyrics site's plain words as lines (empty lines and tags like [Chorus] dropped)."""
+    out = []
+    for raw in (text or "").splitlines():
+        x = re.sub(r"\s+", " ", re.sub(r"\[[^\]]*\]", " ", raw)).strip()
+        if norm(x):
+            out.append(x)
+    return out
+
+
+def same_words(H, S):
+    """The longest run of words two lists share, in order: [(place in H, place in S)]. (Python's own text matcher
+    jumps between repeated choruses and loses everything in between; this one can't.)"""
+    n, m = len(H), len(S)
+    rows = [[0] * (m + 1)]
+    for i in range(1, n + 1):
+        prev, h, cur = rows[-1], H[i - 1], [0] * (m + 1)
+        for j in range(1, m + 1):
+            cur[j] = prev[j - 1] + 1 if S[j - 1] == h else (prev[j] if prev[j] >= cur[j - 1] else cur[j - 1])
+        rows.append(cur)
+    out, i, j = [], n, m
+    while i and j:
+        if H[i - 1] == S[j - 1]:
+            out.append((i - 1, j - 1))
+            i, j = i - 1, j - 1
+        elif rows[i - 1][j] >= rows[i][j - 1]:
+            i -= 1
+        else:
+            j -= 1
+    return out[::-1]
+
+
+def word_match(heard, site):
+    """Word for word, in order: how much of what was heard is in the site's words, and what the site has that wasn't
+    heard. heard, site = lists of lines. -> None, or {"match": share of the heard words found, "heard": words,
+    "site": words, "missing": site words nobody heard, "site_lines": lines, "lines_missing": site lines with not one
+    heard word in them}."""
+    words = lambda x: norm(x).replace("'", "").split()
+    H = [w for x in heard for w in words(x)]
+    S, owner = [], []
+    for k, x in enumerate(site):
+        for w in words(x):
+            S.append(w)
+            owner.append(k)
+    if not H or not S:
+        return None
+    pairs = same_words(H[:3000], S[:3000])
+    n, got = len(pairs), {owner[j] for _, j in pairs}
+    return {"match": round(n / len(H), 2), "heard": len(H), "site": len(S), "missing": len(S) - n,
+            "site_lines": len(site), "lines_missing": len(site) - len(got)}
+
+
+def plain_records(title):
+    """The lyrics site's records for this song that have its words (timed or not). Raises when the site didn't answer."""
+    track, artist, whole = split_title(title)
+    asks = ["/search?" + urllib.parse.urlencode({"track_name": t, "artist_name": a}) for t, a in ([(track, artist), (artist, track)] if artist else [])]
+    asks.append("/search?q=" + urllib.parse.quote(whole))
+    found, ids, answered = [], set(), 0
+    for path in asks:
+        try:
+            rows = lrclib(path)
+        except Exception:
+            continue
+        answered += 1
+        for r in (rows if isinstance(rows, list) else [])[:6]:
+            if isinstance(r, dict) and r.get("plainLyrics") and r.get("id") not in ids:
+                ids.add(r.get("id"))
+                found.append(r)
+    if not answered:
+        raise OSError("the lyrics site didn't answer")
+    return found[:10]
+
+
+def plain_one():
+    """One sing-along whose words a machine heard is looked up on the lyrics site and matched word for word. Only
+    while nobody's singing; a look takes a second or two. Returns True if it looked at one."""
+    if not CFG.get("plain", True) or not idle() or queued_now() or time.time() < PL["wait"]:
+        return False
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st == "ready" and is_video_name(b)]
+    for base in bases:
+        try:
+            m = os.path.getmtime(cache_path(base))
+        except OSError:
+            continue
+        if PL_SEEN.get(base) == m:
+            continue
+        c = raw_cached(base)
+        if not c or c.get("words_from") != "heard" or len(c.get("lines") or []) < 6 or (c.get("pl") or {}).get("v") == PL_V:
+            PL_SEEN[base] = m
+            continue
+        try:
+            recs = plain_records(title_of(base))
+        except Exception:
+            PL["wait"] = time.time() + 900
+            log("lyrics check: the lyrics site didn't answer, trying again in 15 minutes")
+            return False
+        heard, best = [x for _, x in c["lines"]], None
+        for r in recs:
+            sl = site_lines(r.get("plainLyrics"))
+            wm = word_match(heard, sl) if len(sl) >= 4 else None
+            if wm and (best is None or wm["match"] > best[0]["match"]):
+                best = (wm, r)
+        pl = {"v": PL_V, "at": time.strftime("%m-%d %H:%M"), "records": len(recs), "good": False}
+        if best:
+            wm, r = best
+            pl.update(wm, id=r.get("id"), name=f"{r.get('artistName') or ''} - {r.get('trackName') or ''}"[:80], timed=bool(r.get("syncedLyrics")),
+                      good=wm["match"] >= PLAIN_OK["match"] and wm["heard"] >= PLAIN_OK["words"])
+        c2 = raw_cached(base) or c
+        c2["pl"] = pl
+        with open(cache_path(base), "w", encoding="utf-8") as f:
+            json.dump(c2, f)
+        try:
+            PL_SEEN[base] = os.path.getmtime(cache_path(base))
+        except OSError:
+            pass
+        PL["done"] += 1
+        PL_SUM["at"] = 0
+        log(f"{base}: lyrics check: " + ("the site has no words for it" if not best else
+            f"{round(100 * pl['match'])}% of the {pl['heard']} heard words are in '{pl['name']}' ({pl['site']} words, {pl['missing']} of them not heard, "
+            f"{pl['lines_missing']} of {pl['site_lines']} lines not heard at all)" + ("" if pl["good"] else ": not the same words, left alone")
+            + ("; the site has TIMED words for it too" if pl.get("timed") else "")))
+        return True
+    return False
+
+
+def plain_summary():
+    """For the scorecard: how many sing-alongs have words a machine heard, and what the lyrics site has for them."""
+    if time.time() - PL_SUM["at"] < 60 and PL_SUM["sum"]:
+        return dict(PL_SUM["sum"], waiting=max(0, round(PL["wait"] - time.time())))
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st == "ready" and is_video_name(b)]
+    rows, left = [], 0
+    for b in bases:
+        c = raw_cached(b) or {}
+        if c.get("words_from") != "heard":
+            continue
+        pl = c.get("pl") or {}
+        if pl.get("v") != PL_V:
+            left += len(c.get("lines") or []) >= 6
+            pl = {}
+        rows.append((b, pl, c))
+    good = [pl for _, pl, _ in rows if pl.get("good")]
+    s = {"on": bool(CFG.get("plain", True)), "heard": len(rows), "left": left, "looked": sum(1 for _, pl, _ in rows if pl),
+         "found": sum(1 for _, pl, _ in rows if pl.get("site")), "good": len(good), "timed": sum(1 for pl in good if pl.get("timed")),
+         "missing": _median([round(pl["missing"] / pl["site"], 2) for pl in good]) if good else None,   # typical share of the site's words nobody heard
+         "songs": [{"title": title_of(b)[:60], "by": "the PC's listening" if c.get("via") == "voice" else "YouTube's captions",
+                    "looked": bool(pl), "good": bool(pl.get("good")), "match": pl.get("match"), "missing": pl.get("missing"),
+                    "site": pl.get("site"), "timed": bool(pl.get("timed"))}
+                   for b, pl, c in sorted(rows, key=lambda x: (not x[1].get("good"), -(x[1].get("missing") or 0), x[0]))[:60]]}
+    PL_SUM.update(at=time.time(), sum=s)
+    return dict(s, waiting=max(0, round(PL["wait"] - time.time())))
+
+
 def fix_secs():
     """About how long a held song waits for its words to be fixed: seconds when the fast way is in use and hasn't
     had its go at that song yet, otherwise the slow way's minutes."""
@@ -3341,6 +3515,12 @@ def worker():
         log("OCR test failed:", e)
     while True:
         job = None
+        try:
+            if plain_one():                                   # a second or two a song, each heard song once: just a look
+                continue
+        except Exception as e:
+            PL["wait"] = time.time() + 900
+            log("lyrics check:", e)
         try:
             if fast_one():                                    # seconds a song: before the minutes-long work below
                 continue
@@ -3485,6 +3665,7 @@ class H(BaseHTTPRequestHandler):
             if q.get("grades") or q.get("voice"):
                 body["voice"] = voice_summary()
                 body["voice"]["fast"] = fast_summary()
+                body["voice"]["plain"] = plain_summary()
         elif u.path == "/ok":                                  # {youtube id: 1 good to go / 0 not yet}: the guest page's badge
             body = {}
             grade_summary()

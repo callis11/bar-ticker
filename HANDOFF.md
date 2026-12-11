@@ -3,7 +3,8 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Version 89 (~5:25 pm by Andrew's clock, item 24, second chat; branch `claude/fast-only-89`, NOT on main until Andrew OKs the merge; 88 was the first chat's stand-in fix): THE FAST WAY IS THE VOICE TIMING. Andrew, 4:51 pm: "we are only doing the fast way, testing is over". No test to pass any more, the slow way (voicealign.py) is a BACKUP only (failing songs the fast way couldn't fix, when nobody's singing), and no song is ever held for the slow way. Also: the app's Song report cards now come through the ticker (`/api/wf`) and can't sit on "Loading…" for ever. NEXT, Andrew's idea at 5:07 pm: use the lyrics site's PLAIN words to fill what the PC misheard (item 25, not built).**
+- **Version 90 (~5:40 pm by Andrew's clock, item 25, second chat; branch `claude/lyrics-check-90`, NOT on main until Andrew OKs the merge): the PC LOOKS UP every sing-along whose words a machine heard on the lyrics site and matches its plain words word for word (`plain_one`, `voice.plain`, the app's "📖 Words a computer heard" box). It only looks: nothing that plays changes. Read the numbers, then build the fill.**
+- **Version 89 (MERGED to main 5:27 pm Dec 11 by Andrew's clock, on his "Yes"; item 24, second chat; 88 was the first chat's stand-in fix): THE FAST WAY IS THE VOICE TIMING. Andrew, 4:51 pm: "we are only doing the fast way, testing is over". No test to pass any more, the slow way (voicealign.py) is a BACKUP only (failing songs the fast way couldn't fix, when nobody's singing), and no song is ever held for the slow way. Also: the app's Song report cards now come through the ticker (`/api/wf`) and can't sit on "Loading…" for ever. NEXT, Andrew's idea at 5:07 pm: use the lyrics site's PLAIN words to fill what the PC misheard (item 25, not built).**
 - **Version 87 (~4:25 pm by Andrew's clock, item 23, second chat): a HELPER on the home network (the gaming PC's graphics card) can do the fast voice timing; the karaoke PC does it itself when no helper answers. Andrew runs `setup-helper.ps1` on the gaming PC once. Also: while people sing, only the next 3 songs in line are voice-timed on the karaoke PC. The settings change in 85 was measured (about 54 s a song, 3-5 s better): the chip is the limit.**
 - **Version 85 (~3:30 pm by Andrew's clock, item 22; 84 was the first chat's 'dance' fix): the fast job no longer crawls at idle priority when nothing is on the TV, and the scorecard shows where its seconds go (`voice.fast.steps`). Check that first, then decide between keeping it loaded and the gaming-PC helper.**
 - **Main = karaoke PC version 83 (merged ~2:50 pm Dec 11 by Andrew's clock; the first chat's afternoon times in this file run about an hour ahead of it; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-21 below for today's changes; each item says how far it's been confirmed.
@@ -761,7 +762,31 @@ App: four cases in real Chrome (new ticker / old ticker / PC not answering / bot
 Redo button through the ticker with awkward file names, and the two boxes for each mode. No tracebacks.
 NOT tested: on Windows or the real PC; the real voicealign.py in backup mode.
 
-**25. NEXT, not built: fill in misheard words from the lyrics site's PLAIN lyrics (Andrew's idea, Dec 11 5:07 pm).**
+**25. Fill in misheard words from the lyrics site's PLAIN lyrics (Andrew's idea, Dec 11 5:07 pm). STEP 1 BUILT (PC
+version 90, look only); the fill itself is NOT built.**
+STEP 1, version 90 (section 3i in wordfinder.py):
+- `plain_one()` runs first in the worker loop, only while `idle()`: one sing-along with `words_from: "heard"` (6+ lines)
+  is looked up (`plain_records`: the same three searches as `candidates`, keeping every record that has
+  `plainLyrics`), its lines (`site_lines`, [tags] dropped) matched word for word against the heard words
+  (`word_match` / `same_words`: a true longest-common-run, because Python's difflib jumps between repeated choruses
+  and scored one song 0.28 that is really 1.00). Result in the song's saved words as `pl` = {v, at, records, match,
+  heard, site, missing, site_lines, lines_missing, id, name, timed, good}. One look a song (`PL_SEEN` by time stamp;
+  the overnight review drops `pl` with the rest, then it's looked up again). Site not answering: nothing is marked,
+  it tries again in 15 minutes (`PL["wait"]`).
+- `good` = match >= 0.5 of the heard words, 25+ heard words. Measured on the 20 test songs: the same song with 1 word
+  in 3 missing AND 1 in 3 wrong still matches 0.62+; a different song's words never matched above 0.27 (380 pairs).
+- `timed: true` on a record means the site has TIMED lyrics for a song the PC treated as having none (the site was
+  probably unreachable when the song was first done): that song should simply be redone.
+- `/status?grades=1` -> `voice.plain` {on, heard, left, looked, found, good, timed, missing (typical share of the
+  site's words nobody heard), songs [...up to 60, by name], waiting}. App: "📖 Words a computer heard" under the voice
+  boxes, with the songs listed. If it says "None", Andrew's couple of songs have a different problem (timing on
+  hard passages, not missing words): ask him which songs.
+- `"plain": false` in wordfinder.json switches the look off. `"lyrics_site"` overrides the site's address (tests).
+- Tested on the pretend PC with a stand-in lyrics site and five songs given damaged "heard" words: right record
+  88-92% (picked over a wrong record offered first), a wrong song's words 12% (left alone), nothing on the site,
+  a record with timed words flagged, the site down (waits 15 min; the fast way carries on). App box rendered in
+  Chrome for each case. NOT tested: against the real lrclib.net (blocked in the sandbox), on the real PC.
+WHAT ANDREW ASKED, and the plan for step 2:
 Andrew: "on a couple songs when words get a little difficult to understand it misses it... that site we used at first
 to match with Spotify to get lyrics... It would run alongside and match word for word what it's picking up and then
 where there is a gap it would fill it in."
