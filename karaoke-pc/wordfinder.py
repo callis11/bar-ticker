@@ -296,10 +296,10 @@ def win_read(paths):
     return out
 
 
-def scan(path, secs, start=0.0, engine=None, band=None):
+def scan(path, secs, start=0.0, engine=None, band=None, fps=None):
     """Each line of text on the screen: [{"t": text, "a": first seen, "b": gone, "s": sweep starts (sung)}, ...].
     Reads `secs` seconds of the video from `start` (0 secs = to the end)."""
-    fps, t0 = float(CFG["fps"]), time.time()
+    fps, t0 = float(fps or CFG["fps"]), time.time()
     step = 1.0 / fps
     with tempfile.TemporaryDirectory() as td:
         crop = f",crop=iw:ih*{band[1] - band[0]:.3f}:0:ih*{band[0]:.3f}" if band else ""   # only the lyric band
@@ -775,7 +775,16 @@ def lyric_band(shown):
 
 
 # ---------- 4. the finished words for one video ----------
-def words_for_file(path):
+class Busy(Exception):
+    """A guest's song needs the word finder: drop the careful overnight work and come back to it later."""
+
+
+def idle():
+    """Nothing playing and nobody in line: time for careful work."""
+    return not STATE.get("playing") and not STATE.get("line")
+
+
+def words_for_file(path, deep=False):
     base = os.path.basename(path)
     title = title_of(base)
     if is_video(path):                                        # a music video: no words on screen to read
@@ -799,10 +808,20 @@ def words_for_file(path):
     lrcs = [(r, parse_lrc(r.get("syncedLyrics"))) for r in recs]
     lrcs = [(r, l) for r, l in lrcs if l and l[0][0] <= float(CFG["align_secs"]) - 20]
     # read the video a piece at a time and stop as soon as enough lines agree (most songs: 30 to 45 s in)
-    pieces, at, end, best = [], 0.0, float(CFG["align_secs"]), None
+    # quick (a guest is waiting): read until enough lines agree. Careful (overnight, nothing playing): read the whole song
+    # at twice the frames, check every line, and stop for any guest's song.
+    end = float(CFG.get("deep_secs", 420)) if deep else float(CFG["align_secs"])
+    enough = 10 ** 6 if deep else int(CFG.get("enough", 6))
+    sfps = float(CFG.get("deep_fps", 4)) if deep else None
+    pieces, at, best = [], 0.0, None
     while at < end and lrcs:
+        if deep and not idle():
+            raise Busy()
         ln = 40.0 if at == 0 else 30.0
-        pieces += scan(path, ln + 4, at, band=lyric_band(pieces))   # a little overlap so no line is lost at the seam
+        got = scan(path, ln + 4, at, band=lyric_band(pieces), fps=sfps)   # a little overlap so no line is lost at the seam
+        if deep and not got and at > 60:
+            break                                             # past the end of the video
+        pieces += got
         at += ln
         shown = merge(pieces)
         best = None
@@ -812,7 +831,7 @@ def words_for_file(path):
                 sc = text_score([x for x in lrc if x[0] < at], shown)
                 if best is None or (n, sc) > (best[1], best[2]):
                     best = (d, n, sc, r, lrc)
-        if best and best[1] >= int(CFG.get("enough", 6)):
+        if best and best[1] >= enough:
             log(f"{base}: enough lines agree after {at:.0f} s, stopping early")
             break
     if best:
@@ -830,12 +849,15 @@ def words_for_file(path):
         check = {"text": round(sc, 2), "line_err": round(errs[len(errs) // 2], 2) if errs else None, "lines_checked": len(errs)}
         log(f"{base}: timed words from LRCLIB, video is {d:+.2f} s from them ({n} lines agree)")
         return {"v": VERSION, "status": "ready", "source": "timed", "title": r.get("trackName") or track,
-                "artist": r.get("artistName") or artist, "shift": d, "agree": n, "lines": lines, "check": check}
+                "artist": r.get("artistName") or artist, "shift": d, "agree": n, "lines": lines, "check": check,
+                "depth": "careful" if deep else "quick"}
     # no timed words that fit: use what's on the screen, whole song -- unless the first part had hardly any words
     if pieces and len(merge(pieces)) < 4:
         log(f"{base}: hardly any words on the screen, giving up")
         return {"v": VERSION, "status": "none", "source": "screen", "title": track, "artist": artist, "shift": 0, "agree": 0, "lines": []}
-    shown = scan(path, 0)
+    if deep and not idle():
+        raise Busy()
+    shown = scan(path, 0, fps=sfps)
     lines, last = [], None
     for s in shown:
         if float(s["b"]) - float(s["a"]) < 1.5 or len(s["t"].split()) < 3:
@@ -856,7 +878,7 @@ FILL_V = 1                                    # bump to redo every song's fill t
 FW, FH, FFPS = 256, 144, 8                    # small gray frames are plenty to see the wipe
 
 
-def fill_curves(path, lines):
+def fill_curves(path, lines, fps=None, careful=False):
     """For each line of a karaoke version, how far its color wipe has got over time: {line no.: [[secs after the line
     starts, 0..1], ...]}. Lines where no clear wipe is seen are left out (the TV then estimates)."""
     from PIL import Image, ImageChops
@@ -867,7 +889,8 @@ def fill_curves(path, lines):
     for i, s0 in enumerate(starts):
         e = starts[i + 1] if i + 1 < len(starts) else s0 + 6
         spans.append((s0 - 0.25, min(e, s0 + 10)))
-    cmd = [FFMPEG, "-v", "error", "-i", path, "-an", "-vf", f"fps={FFPS},scale={FW}:{FH},format=gray", "-f", "rawvideo", "-"]
+    rate = fps or FFPS
+    cmd = [FFMPEG, "-v", "error", "-i", path, "-an", "-vf", f"fps={rate},scale={FW}:{FH},format=gray", "-f", "rawvideo", "-"]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                          **({"creationflags": LOW} if os.name == "nt" else {}))
     size, k, out = FW * FH, 0, {}
@@ -879,7 +902,9 @@ def fill_curves(path, lines):
             buf = p.stdout.read(size)
             if len(buf) < size:
                 break
-            t = k / FFPS
+            t = k / rate
+            if careful and k % 200 == 0 and not idle():
+                raise Busy()
             k += 1
             while nxt < len(spans) and spans[nxt][0] <= t:  # a line starts: this frame is its "before the wipe" look
                 act[nxt] = [Image.frombytes("L", (FW, FH), buf), []]
@@ -997,7 +1022,8 @@ def fill_one():
         else:
             t0 = time.time()
             try:
-                c["fills"] = fill_curves(path, c["lines"])
+                calm = idle()                                 # nothing playing: finer frames (stops for a guest)
+                c["fills"] = fill_curves(path, c["lines"], fps=12 if calm else None, careful=calm)
             except Exception as e:
                 log("fill timing failed:", base, e)
                 c["fills"] = {}
@@ -1085,6 +1111,7 @@ def grade(c, base, lib=None):
         total = (dl or 0) + took
         g["speed"] = L(total, (30, 60, 120))
         g["secs"] = {"download": dl, "words": took, "total": round(total, 1)}
+    g["checked"] = "careful" if c.get("depth") == "careful" else "quick"
     rank = "ABCDF"
     g["overall"] = max((g.get(k) for k in ("words", "on_time") if g.get(k)), key=rank.index, default=None)
     return g
@@ -1097,7 +1124,7 @@ def grade_summary():
     """How the whole library grades (counted again at most once a minute)."""
     if time.time() - GRADES["at"] < 60:
         return GRADES["summary"]
-    lib, counts, rows = _lib(), {}, []
+    lib, counts, rows, careful = _lib(), {}, [], 0
     with LOCK:
         bases = [b for b, st in STATE["files"].items() if st == "ready"]
     for b in bases:
@@ -1105,11 +1132,12 @@ def grade_summary():
         if not c:
             continue
         g = grade(c, b, lib)
+        careful += g.get("checked") == "careful"
         o = g.get("overall") or "?"
         counts[o] = counts.get(o, 0) + 1
         rows.append({"file": b, "title": title_of(b)[:70], **{k: g.get(k) for k in ("overall", "words", "on_time", "fill", "speed")}})
     rows.sort(key=lambda r: ("ABCDF?".index(r["overall"] or "?"), "ABCD?".index(r["fill"] or "?")), reverse=True)
-    GRADES.update(at=time.time(), summary={"songs": len(rows), "overall": counts, "worst": rows[:12],
+    GRADES.update(at=time.time(), summary={"songs": len(rows), "overall": counts, "worst": rows[:12], "careful": careful,
                                            "fill_lines": round(FILL_STATS["filled"] / FILL_STATS["lines"], 2) if FILL_STATS["lines"] else None})
     return GRADES["summary"]
 
@@ -1175,10 +1203,15 @@ def watcher():
             if isinstance(n, dict) and n.get("file") and os.path.exists(n["file"]):
                 remember(n["file"], first=True)               # our player says which file is on
             q = pk_get("/get_queue") or []
+            line = set()
             for it in (q if isinstance(q, list) else []):
                 f = it.get("file") if isinstance(it, dict) else None
                 if f and os.path.exists(f):
                     remember(f, first=True)
+                    line.add(os.path.basename(f))
+            if isinstance(q, list) and q:
+                line.add("(line)")                            # someone's waiting even if their song isn't here yet
+            STATE["line"] = line
         except Exception:
             pass
         if not CFG.get("songs_dir"):                          # find the player's song folder without waiting for a song
@@ -1266,6 +1299,64 @@ def limited(fn, arg, secs):
     return box["r"]
 
 
+def careful_words(path):
+    """Overnight work: careful first; a guest's song turns it back into the quick way so they never wait."""
+    try:
+        return words_for_file(path, deep=True)
+    except Busy:
+        log(f"{os.path.basename(path)}: a guest needs the word finder, finishing the quick way")
+        return words_for_file(path)
+
+
+CAREFUL_SKIP = set()
+
+
+def careful_one():
+    """While nothing's playing: go back over a song that was done the quick way and do it carefully (the whole song,
+    twice the frames, every line checked). The old words stay in use until the careful ones are better or as good."""
+    if not idle():
+        return False
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st == "ready"]
+        paths = dict(STATE["paths"])
+    for base in bases:
+        path = paths.get(base)
+        if base in CAREFUL_SKIP or not path or not os.path.exists(path) or is_video(path):
+            continue
+        c = cached(base)
+        if not c or c.get("depth") == "careful" or c.get("source") not in ("timed", "screen"):
+            CAREFUL_SKIP.add(base)
+            continue
+        CAREFUL_SKIP.add(base)
+        t0 = time.time()
+        try:
+            new = words_for_file(path, deep=True)
+        except Busy:
+            CAREFUL_SKIP.discard(base)                        # try again later
+            return False
+        except Exception as e:
+            log("careful:", base, e)
+            return True
+        new["depth"] = "careful"
+        better = new.get("status") == "ready" and new.get("lines") and (new.get("source") == "timed" or c.get("source") != "timed")
+        if better:
+            for k in ("file", "took", "retry", "pc"):         # speed is about the first, quick time
+                if k in c:
+                    new[k] = c[k]
+            new["careful_took"] = round(time.time() - t0, 1)
+            if new.get("lines") == c.get("lines") and c.get("fills_v") == FILL_V:
+                new["fills"], new["fills_v"] = c.get("fills"), FILL_V
+        else:
+            new = dict(c, depth="careful", careful_took=round(time.time() - t0, 1))   # nothing better: keep what we had
+        with open(cache_path(base), "w", encoding="utf-8") as f:
+            json.dump(new, f)
+        FILL_SEEN.discard(base)
+        GRADES["at"] = 0
+        log(f"{base}: careful pass {'improved it' if better else 'kept the quick result'} ({new['careful_took']:.0f} s)")
+        return True
+    return False
+
+
 def worker():
     time.sleep(20)                                            # let the watcher find the songs first
     try:
@@ -1286,6 +1377,11 @@ def worker():
                     continue
             except Exception as e:
                 log("fill timing:", e)
+            try:
+                if careful_one():
+                    continue
+            except Exception as e:
+                log("careful pass:", e)
             time.sleep(2)
             continue
         base = os.path.basename(job)
@@ -1295,7 +1391,8 @@ def worker():
                 size = os.path.getsize(job)
                 time.sleep(3)
             t0 = time.time()
-            res = limited(words_for_file, job, int(CFG.get("song_limit", 900)))
+            calm = idle() and base not in STATE.get("line", set())   # nobody's waiting for it: the careful way
+            res = limited(careful_words if calm else words_for_file, job, int(CFG.get("song_limit", 900)))
             res["file"] = base
             res["took"] = round(time.time() - t0, 1)
             res["retry"] = RETRY
