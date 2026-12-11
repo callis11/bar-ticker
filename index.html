@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Bar Ticker">
 <meta name="application-name" content="Bar Ticker">
-<meta name="build" content="20261211005817">
+<meta name="build" content="20261211010315">
 <meta name="theme-color" content="#0b0d10">
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -55,6 +55,17 @@
   #bottomBox details.item[open] > summary, #displayCard details.item[open] > summary, #musicTvCard details.item[open] > summary, #advCard details.item[open] > summary {
     border-color:#2ecc71; padding-top:13px; }
   #bottomBox details.item[open], #displayCard details.item[open], #musicTvCard details.item[open], #advCard details.item[open] { background:none; margin:0; padding:0 0 10px; }
+  /* Simple view: what you'd hand to anyone. One-tap buttons, your teams, messages, and the music that's playing. */
+  .viewPick { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+  .viewPick button { display:flex; align-items:center; gap:10px; background:var(--card); border:2px solid var(--line, #2a2f3a); border-radius:14px; color:var(--dim); font:inherit; padding:10px 12px; text-align:left; }
+  .viewPick button span { font-size:24px; filter:grayscale(1); opacity:.6; }
+  .viewPick button b { display:block; font-size:15px; } .viewPick button small { display:block; font-size:11.5px; grid-column:2; }
+  .viewPick button { display:grid; grid-template-columns:auto 1fr; column-gap:10px; } .viewPick button span { grid-row:1 / span 2; }
+  .viewPick button.on { border-color:#2ecc71; background:#2ecc7118; color:inherit; } .viewPick button.on span { filter:none; opacity:1; }
+  body.simple #tabs button[data-mode="scroll"], body.simple #tabs button[data-mode="setup"] { display:none; }
+  body.simple .tabs { grid-template-columns:repeat(3,1fr); }
+  body.simple #homeScreen, body.simple #pkCards, body.simple #favEdit, body.simple #pkSet, body.simple #msgHow button[data-how="sched"], body.simple #gameOpts { display:none !important; }
+  body.simple #msgHow { grid-template-columns:repeat(2,1fr) !important; }
   .incLbl { font-size:13px; color:var(--dim); margin:12px 0 6px; }
   .revBox { background:#ffffff08; border-radius:12px; padding:10px 12px; margin:8px 0; }
   .revBox b { font-size:16px; }
@@ -408,6 +419,13 @@
   <button data-mode="setup"><span class="ti">⚙️</span>Setup</button>
 </div>
 <div id="takeBar" hidden><span id="takeTxt"></span><button id="takeStop">⏹ Back to ticker</button></div>
+
+<div class="panel" data-panel="home" id="viewBox">
+  <div class="viewPick" id="viewPick">
+    <button data-v="simple"><span>👍</span><b>Simple</b><small>Just the basics</small></button>
+    <button data-v="all"><span>🛠️</span><b>Everything</b><small>All the settings</small></button>
+  </div>
+</div>
 
 <div class="card panel" data-panel="home" id="homeNow">
   <div class="nowhead"><span class="nowico" id="nowIco">📺</span><div><div class="nowlbl">On the ticker right now</div><div class="nowtxt" id="nowTxt">…</div></div></div>
@@ -799,7 +817,7 @@
     </div>
     <p class="hint" id="pkHttps" hidden>This preview page is secure (https), so the search can't open inside it. Use the link below.</p>
     <a id="pkOpen" class="hint" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px">Open the karaoke player in a new tab</a>
-    <details style="margin-top:12px"><summary>Karaoke PC settings</summary>
+    <details style="margin-top:12px" id="pkSet"><summary>Karaoke PC settings</summary>
       <p class="hint">The karaoke PC's address, usually <b>http://karaoke.local:5555</b> or its number, like <b>http://192.168.4.90:5555</b>.</p>
       <input id="pkUrl" type="text" inputmode="url" autocapitalize="off" autocorrect="off" style="width:100%">
       <button class="btn" id="pkSave" style="width:100%;margin-top:8px">Save address</button>
@@ -5149,6 +5167,22 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   if ($("#homeBright")) $("#homeBright").onclick = e => { const b = e.target.closest("button"); if (b) save({brightness: +b.dataset.b}, `Brightness ${b.dataset.b}%`); };
   setInterval(() => { try { paint(); } catch (e) {} }, 1000);
   setInterval(poll, 3000); poll();
+})();
+
+// ---- Simple / Everything: remembered on this phone. Simple hides the Ticker and Setup tabs and the deeper settings.
+(() => {
+  let view = "simple";
+  try { view = localStorage.getItem("view") || "simple"; } catch (e) {}
+  const paint = () => {
+    document.body.classList.toggle("simple", view === "simple");
+    document.querySelectorAll("#viewPick button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
+    const cur = document.querySelector("#tabs button.picked");
+    if (view === "simple" && cur && ["scroll", "setup", "alerts", "shows"].includes(cur.dataset.mode)) goPanel("home");
+  };
+  $("#viewPick").onclick = e => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v;
+    try { localStorage.setItem("view", view); } catch (x) {}
+    paint(); toast(view === "simple" ? "👍 Simple: just the basics" : "🛠️ Everything: the Ticker and Setup tabs are back"); };
+  paint();
 })();
 
 // ---- "Back to ticker": always on screen while trivia, karaoke, a message or a show has the ticker ----
