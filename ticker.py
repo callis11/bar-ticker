@@ -6594,6 +6594,17 @@ class PiKaraoke:
         except Exception:
             return None
 
+    def ready_songs(self):
+        """{"karaoke": {name: 1/0}, "video": {...}} from our player on the karaoke PC (asked at most once a minute)."""
+        c = getattr(self, "_ready", None)
+        if not c or time.time() - c[0] > 60:
+            try:
+                c = (time.time(), json.loads(self.call("/api/ready", timeout=5) or b"{}"))
+            except Exception:
+                c = (time.time() - 45, c[1] if c else {})     # the PC didn't answer: keep what we had, ask again soon
+            self._ready = c
+        return c[1]
+
     def call(self, path, post=False, timeout=3):
         req = urllib.request.Request(self.base() + path, data=b"" if post else None, method="POST" if post else "GET",
                                      headers={"User-Agent": "bar-ticker"})
@@ -8107,6 +8118,8 @@ def make_handler(ctl, feed):
                 self.send(200, {"games": games, "board": board})
             elif path == "/api/songs":                   # song requests: search Spotify / see the line
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
+                if q.get("ready"):                       # which songs are on the karaoke PC with their words checked
+                    return self.send(200, PIKARAOKE.ready_songs() if PIKARAOKE.active() else {})
                 if q.get("genre"):
                     try:
                         return self.send(200, {"results": SPOTIFY.genre(q["genre"])})

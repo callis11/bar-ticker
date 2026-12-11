@@ -961,6 +961,13 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(200, f.read().replace(b"{{VER}}", pc_version().encode()), "text/html; charset=utf-8")
         if u.path.startswith("/media/"):
             return self.media(u.path[len("/media/"):])
+        if u.path == "/api/ready":                             # every song on the PC, for the guest page's "ready now" marks:
+            out = {"karaoke": {}, "video": {}}                 # {kind: {song name squeezed: 1 words checked / 0 not yet}}
+            for y, v in list(LIB.items()):
+                k = norm(song_name(v.get("title"))).replace(" ", "").replace("'", "")
+                if k and v.get("kind") in out and have(y):
+                    out[v["kind"]][k] = max(out[v["kind"]].get(k, 0), 1 if WORDS_OK["ok"].get(y) else 0)
+            return self.reply(200, out)
         if u.path == "/api/info":
             kinds = {k: sum(1 for y, v in LIB.items() if v.get("kind") == k and have(y)) for k in ("karaoke", "video")}
             return self.reply(200, {"app": "barkaoke", "ver": 1, "version": pc_version(), "prep": PREP, "songs": len(LIB), "kinds": kinds, "songs_dir": CFG["songs"],

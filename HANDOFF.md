@@ -249,6 +249,12 @@ played on the karaoke PC are keyed "pk:..." and the remove code cut the key at t
 found; and the same song is often counted under several keys (Spotify's copy, the PC's copy, a remaster), so hiding
 one let its twin move up into the same spot. Remove now hides every copy of that song (same title + first artist).
 
+**6. "Ready now" marks on the guest page's song lists (PC version 70, branch `claude/ready-labels`).** Every list
+(Basement Top 10, USA Top 100, genres...) shows "Ready now · words checked" or "On the PC · words still being checked"
+under a song, for the kind the guest has picked (Sing along / Karaoke). No mark = not on the PC yet.
+Path: player `/api/ready` ({kind: {squeezed song name: 1/0}}) -> ticker `/api/songs?ready=1` (`PIKARAOKE.ready_songs`,
+cached a minute) -> `play.html` `readyLoad` / `readyMark` (matches title + first artist inside the PC's file name).
+
 Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
 
 Still open: ~~Spotify on the karaoke PC~~ for "Jukebox on the PC" (Andrew has to install and sign in); confirm by ear;

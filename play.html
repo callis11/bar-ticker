@@ -77,7 +77,7 @@
   .idea .n { width:22px; color:var(--dim); font-weight:700; text-align:right; flex:none; }
   .idea span.t { flex:1; min-width:0; }
   .idea b { display:block; font-size:16px; } .idea small { color:var(--dim); font-size:13px; }
-  .idea small.done { color:var(--ok); display:block; }
+  .idea small.done { color:var(--ok); display:block; } .idea small.soon { display:block; }
   .idea button { flex:none; font:inherit; font-weight:700; font-size:15px; padding:8px 12px; border-radius:10px; border:0; background:var(--gold); color:#000; }
   .more { width:100%; margin-top:10px; font:inherit; font-weight:700; font-size:16px; padding:11px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:var(--gold); }
   .pager { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; }
@@ -227,6 +227,7 @@
       const v = view(); if (!u.includes("pid=demo")) delete v.me; return json(v);
     }
     if (u.startsWith("/api/songs")) {
+      if (u.includes("ready=1")) return json({video: {garthbrooksfriendsinlowplaces: 1, tennesseewhiskeychrisstapleton: 1, morganwallenwhiskeyglasses: 0}, karaoke: {neildiamondsweetcaroline: 1, garthbrooksfriendsinlowplaces: 1}});
       const qm = u.match(/[?&]q=([^&]*)/), q = qm ? decodeURIComponent(qm[1]).replace(/\+/g, " ").toLowerCase() : null;
       if (u.includes("genre=")) return json({results: [["Whiskey Glasses", "Morgan Wallen"], ["Fast Car", "Luke Combs"], ["Last Night", "Morgan Wallen"],
         ["Tennessee Whiskey", "Chris Stapleton"], ["Something In The Orange", "Zach Bryan"], ["Austin", "Dasha"], ["Lose Control", "Teddy Swims"],
@@ -514,7 +515,7 @@ function kindPaint() {
   document.querySelectorAll("#sgKind .kchip").forEach(b => b.classList.toggle("on", b.dataset.k === sgKind));
 }
 $("#sgKind").onclick = e => { const b = e.target.closest(".kchip"); if (!b) return; sgKind = b.dataset.k;
-  try { localStorage.setItem("sg_kind2", sgKind); } catch (x) {} kindPaint(); if ($("#sgQ").value.trim()) singFind(); };
+  try { localStorage.setItem("sg_kind2", sgKind); } catch (x) {} kindPaint(); ideasPaint(); if ($("#sgQ").value.trim()) singFind(); };
 $("#sgFind").onclick = singFind;
 $("#sgQ").onkeydown = e => { if (e.key === "Enter") singFind(); };
 // ---- Song ideas: lists to pick from (tap Sing and it goes in line) ----
@@ -590,6 +591,20 @@ const pickRandomGenre = () => { const ks = Object.values(IDEAS).filter(l => l.ge
 try { ideaTab = localStorage.getItem("idea_tab") || "home"; } catch (e) {}
 if (!IDEAS[ideaTab]) ideaTab = "home";
 const norm = s => (s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]| - .*$/g, "").replace(/[^a-z0-9]/g, "");
+// which songs are already on the karaoke PC with their words checked (asked once a minute)
+let READY = null, readyAt = 0;
+function readyLoad() {
+  if (Date.now() - readyAt < 60000) return; readyAt = Date.now();
+  fetch("/api/songs?ready=1").then(r => r.json()).then(j => { READY = j && (j.karaoke || j.video) ? j : null; if (view === "sing") ideasPaint(); }).catch(() => {});
+}
+const sq = x => (x || "").toLowerCase().replace(/\(.*?\)|\[.*?\]| - .*$/g, "").replace(/[^a-z0-9]/g, "");
+function readyMark(s) {                                  // 1 ready now, 0 on the PC but words not checked yet, null not on the PC
+  const M = READY && READY[sgKind]; if (!M) return null;
+  const t = sq(s.track), a = sq((s.artist || "").split(/[,;&]/)[0]); if (t.length < 2) return null;
+  let best = null;
+  for (const k in M) if (k.includes(t) && (!a || k.includes(a) || k === t)) { if (M[k]) return 1; best = 0; }
+  return best;
+}
 function ideaList() {
   const fav = s => ({track: s.track, artist: s.artist, uri: s.uri, sub: `played ${s.n}×` + (s.sung ? ` · sung ${s.sung}×` : "")});
   if (ideaTab === "home") return (SG.faves || []).slice(0, 10).map(fav);
@@ -619,6 +634,7 @@ function ideaList() {
 function ideasPaint() {
   if (!SG) return;
   if (ideaBusy) return;                                   // looking a song up: don't redraw under their finger
+  if (SG.pk) readyLoad();
   const mode = SG.mode === "jukebox" ? "jukebox" : "karaoke";
   if (tabsMode !== mode) {                                // the owner switched Karaoke / Jukebox: different lists
     tabsMode = mode;
@@ -643,7 +659,9 @@ function ideasPaint() {
     : ideaTab === "tonight" ? "Nothing played yet tonight." : "Nothing here.";
   $("#sgIdeas").innerHTML = L.length ? L.map((s, i) => {
     const w = waiting.has(norm(s.track)), done = ideaTab !== "tonight" && sung.has(norm(s.track)), juke = SG.mode === "jukebox";
-    return `<div class="idea"><span class="n">${from + i + 1}</span><span class="t"><b>${esc(s.track)}</b><small>${esc(s.artist)}${s.sub ? " · " + esc(s.sub) : ""}</small>${done ? `<small class="done">✓ ${juke ? "played" : "sung"} tonight</small>` : ""}</span>
+    const rd = SG.pk && !juke ? readyMark(s) : null;
+    const rdy = rd === 1 ? `<small class="done">✅ Ready now · words checked</small>` : rd === 0 ? `<small class="soon">⏳ On the PC · words still being checked</small>` : "";
+    return `<div class="idea"><span class="n">${from + i + 1}</span><span class="t"><b>${esc(s.track)}</b><small>${esc(s.artist)}${s.sub ? " · " + esc(s.sub) : ""}</small>${rdy}${done ? `<small class="done">✓ ${juke ? "played" : "sung"} tonight</small>` : ""}</span>
       <button data-i="${i}" class="${w ? "wait" : ""}" ${w ? "disabled" : ""}>${w ? "In line" : juke ? "▶ Play" : "🎤 Sing"}</button></div>`;
   }).join("") : `<p class="dim" style="margin:8px 0 0">${empty}</p>`;
   if (ALL.length > 10) $("#sgIdeas").innerHTML += ideaPage < 0
