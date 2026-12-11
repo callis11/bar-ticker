@@ -5,6 +5,14 @@ Start here in a new chat. Andrew wants direct recommendations based on numbers, 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
 - **Version 85 (~3:30 pm by Andrew's clock, item 22; 84 was the first chat's 'dance' fix): the fast job no longer crawls at idle priority when nothing is on the TV, and the scorecard shows where its seconds go (`voice.fast.steps`). Check that first, then decide between keeping it loaded and the gaming-PC helper.**
 - **Main = karaoke PC version 83 (merged ~2:50 pm Dec 11 by Andrew's clock; the first chat's afternoon times in this file run about an hour ahead of it; the PC was confirmed on 79 at 1:10 pm).** 441 songs. See items 10-21 below for today's changes; each item says how far it's been confirmed.
+- **Fast voice timing on the PC, read AGAIN at 4:05 pm Dec 11 (first chat). Nothing new was installed between the two readings: PC still on version 86, files dated 3:34 pm, main still at 86.**
+  `voice.fast`: `done` 53, `left` 127, `failed` 0, `off` "" (empty), `secs_a_song` 53, `trusted` true, `used` {"lines": 9, "fill": 23, "": 9}, running "Dolly Parton - Jolene [Official Music Video]---5m71Jbi7NkU.mp4".
+  `voice.fast.steps`, whole block:
+  `{"gentle": {"n": 18, "total": 59, "start": 7, "sep": 29, "listen": 22}, "quick": {"n": 35, "total": 53, "start": 7, "sep": 26, "listen": 20, "set": {"cpu": true, "mem": true, "qos": true, "io": true}}}`
+  Newest result, `Kid_Rock_-_All_Summer_Long_Official_Music_Video_---aSkFygPCTwE.mp4.fast.json` (written 4:05 pm):
+  `"mode": {"pri": "below", "threads": 4, "set": {"cpu": true, "mem": true, "qos": true, "io": true}}`,
+  `"secs": {"torch": 4.6, "load": 1.6, "decode": 0.8, "separate": 25.6, "listen": 16.8, "align": 2.6}` (sum 52.0), `how` "free", `heard` 0.478, `sure` 0.707.
+  Reading: quick is now 6 s a song quicker than gentle over 35 songs (53 vs 59; it was 56 at 3:54 with 23 songs). `pri` still "below", 4 threads.
 - **Fast voice timing on the PC, read at 3:54 pm Dec 11 (first chat, from `status?voice=1` and the result files).** PC on version 86 (files dated 3:34 pm).
   `voice.fast`: `done` 41, `left` 139, `failed` 0, `off` "" (empty), `secs_a_song` 56, `trusted` true, `used` {"lines": 1, "fill": 22, "": 7}, running "Heartbreak Boots---hact5fyI6DE.mp4".
   `voice.fast.steps`, whole block:
