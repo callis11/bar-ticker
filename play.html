@@ -729,8 +729,11 @@ function ideasPaint() {
       try {
         const r = await (await fetch("/api/songs?kind=" + sgKind + "&q=" + encodeURIComponent(`${s.track} ${s.artist.split(",")[0]}`))).json();
         // the right song by the right artist: never just the first result (that's how odd uploads got picked)
-        const aw = norm(s.artist.split(",")[0]).split(" ").filter(w => w.length > 2);
-        const ok = x => !x.other && norm(x.track).includes(norm(s.track)) && (!aw.length || aw.some(w => norm(x.track + " " + (x.artist || "")).includes(w)));
+        // (compare on the whole title: "Zach Bryan - Something In The Orange" must match the song "Something in the Orange")
+        const flat = t => (t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const whole = x => flat(x.track + " " + (x.title || "") + " " + (x.artist || ""));
+        const aw = (s.artist.split(",")[0] || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
+        const ok = x => !x.other && whole(x).includes(norm(s.track)) && (!aw.length || aw.some(w => whole(x).includes(w)));
         pick = (r.results || []).find(x => x.ready && ok(x)) || (r.results || []).find(ok) || null;
       } catch (err) {}
       b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing"; b.disabled = false;

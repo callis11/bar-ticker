@@ -5091,7 +5091,13 @@ class Plays:
         artist (the karaoke PC's copy of 'Sweet Caroline' often has none; Spotify's says Neil Diamond)."""
         ta, aa = cls.same(a).split("|")
         tb, ab = cls.same(b).split("|")
-        return bool(ta) and ta == tb and (aa == ab or not aa or not ab)
+        if ta and ta == tb and (aa == ab or not aa or not ab):
+            return True
+        # the karaoke PC's file was named "Song - Artist", so its copy has the two the wrong way round:
+        # "Morgan Wallen & Jelly Roll" by "Been By Now" is "Been By Now" by "Morgan Wallen"
+        full = lambda v: re.sub(r"\W+", "", str(v.get("artist") or "").lower())
+        swapped = lambda x, tx, y, ty, ay: bool(ay) and len(ty) >= 3 and full(x) == ty and (tx.startswith(ay) or ay.startswith(tx))
+        return swapped(a, ta, b, tb, ab) or swapped(b, tb, a, ta, aa)
 
     def merged(self, count="n"):
         """Every song that isn't hidden, with its copies added together (Spotify's copy + the karaoke PC's copy + a

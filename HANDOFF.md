@@ -388,6 +388,14 @@ guest's tap fetched them (this one goes to `retired` at the next player start). 
 `other` results. Known leftover: a lyrics channel whose name is in its own title ("... | BUGG Lyrics") still counts
 as "trusted" (5.0); the Garth Brooks "Friends in Low Places" sing-along on the PC is one of those.
 
+**16. Guest page said "Couldn't find" for songs that are on the PC (ticker only, merged Dec 11 ~1:40 pm).** The
+list-tap check compared the song name against each result with `norm()`, which cuts everything after " - ". Every
+result titled "Artist - Song" became just the artist and was thrown out ("Zach Bryan - Something In The Orange" ->
+"zachbryan"). Andrew hit it on 3 of the Top 10. It is also how the Voice contestant got picked for "I Never Lie": it
+was the only result without " - " in its title. Now the check uses the whole title (`flat` / `whole` in the
+`#sgIdeas` handler). Same push: Top 10 also merges a PC copy whose name is the wrong way round ("Morgan Wallen &
+Jelly Roll" by "Been By Now"; `Plays.copies` swapped rule).
+
 **First check by ear (Dec 11, 12:47 pm):** Andrew sang Zach Bryan "Nine Ball" (voice-timed 7:45 am, every line
 kept): "almost perfect". Same hour, "Sweet Caroline" (still quick timing, not voice-timed) was two lines ahead at the
 end. So far the ear agrees with the numbers: voice-timed = good, not yet voice-timed = can drift.
