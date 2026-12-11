@@ -459,6 +459,18 @@ Why: voice timing takes ~5 min a song on the karaoke PC's processor; Andrew is f
   AMPERE_24 at $0.75/h serverless, fallback AMPERE_16 at $0.58/h, min 0 / max 1 worker, 60 s idle, no volume; a public
   PyTorch image that fetches the handler from this repo at start, because `create-endpoint` needs an image and the MCP
   tools can't build one). He has NOT said go. Nothing created, nothing spent.**
+- **Status 2:20 pm: RunPod speed test attempted, did NOT run; RunPod now PAUSED.** Andrew said go for the speed test.
+  Created serverless endpoint `karaoke-words`, id `29iyc5gtdj9abh` (image `runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404`,
+  pools AMPERE_24 + AMPERE_16 excluding L4, start command installs demucs/transformers/runpod and fetches
+  `runpod/handler.py` from this repo). Every worker's container exited ~40-80 s after starting, before taking a job;
+  the tools returned no container output, so the cause isn't known (best guess: pip on the Ubuntu 24.04 image; a
+  venv version of the command was set but not seen running). Both test jobs were cancelled. The endpoint is left in
+  place with workers max 0 so it cannot run or bill. Nothing else was created. `runpod/handler.py` itself starts fine
+  (tested locally with the RunPod SDK's test mode).
+- **Then the other chat reported a much faster method (Andrew, 2:13 pm): ~10 s a song on a 2-core cloud machine
+  vs ~320 s today, 95% of lines within 0.4 s of hand-made timing, 97% within 1 s; a lighter tool removes the music
+  and a small model built for sung lyrics does the listening; both MIT-licensed from GitHub.** If that holds on the
+  karaoke PC, a rented graphics card isn't needed for timing at all. RunPod stays parked until that's settled.
 - **TWO CHATS ARE NOW WORKING ON VOICE TIMING.** Andrew started a second chat at extra effort on the "5 minutes a
   song" problem (`TASK-voice-timing.md`). To avoid stepping on each other: that chat owns `karaoke-pc/voicealign.py`
   and the voice parts of `karaoke-pc/wordfinder.py` until it reports; this chat holds off on those files. Whoever
