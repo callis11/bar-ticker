@@ -78,6 +78,11 @@
   .idea span.t { flex:1; min-width:0; }
   .idea b { display:block; font-size:16px; } .idea small { color:var(--dim); font-size:13px; }
   .idea small.done { color:var(--ok); display:block; } .idea small.soon { display:block; }
+  #flash { position:fixed; left:12px; right:12px; bottom:calc(14px + env(safe-area-inset-bottom)); z-index:50; padding:14px 16px; border-radius:14px;
+    background:#16a34a; color:#fff; font-weight:700; font-size:17px; line-height:1.3; text-align:center; box-shadow:0 8px 30px #000a;
+    transform:translateY(140%); transition:transform .25s; pointer-events:none; }
+  #flash.on { transform:none; } #flash.bad { background:#b91c1c; } #flash small { display:block; font-weight:500; opacity:.9; margin-top:2px; }
+  .idea button.added { background:#16a34a; color:#fff; }
   .rowBtns { display:flex; gap:6px; align-items:center; flex:none; }
   button.unpick { background:#3b1d22; color:#fca5a5; border:1px solid #7f1d1d; border-radius:10px; padding:8px 10px; font-weight:700; font-size:14px; }
   .idea button { flex:none; font:inherit; font-weight:700; font-size:15px; padding:8px 12px; border-radius:10px; border:0; background:var(--gold); color:#000; }
@@ -483,6 +488,21 @@ function verTag(s, i, all) {
   return kind + who + best + words;
 }
 // tap once: the button asks "Tap again"; tap again within 4 s to go (no pop-up)
+// a big message at the bottom of the screen: what just happened, wherever they've scrolled to
+function flash(html, bad, ms) {
+  let f = document.getElementById("flash");
+  if (!f) { f = document.createElement("div"); f.id = "flash"; document.body.appendChild(f); }
+  f.innerHTML = html; f.className = bad ? "bad" : ""; void f.offsetWidth; f.classList.add("on");
+  clearTimeout(f._t); f._t = setTimeout(() => f.classList.remove("on"), ms || 4500);
+}
+const ADDED = {};                                         // song name -> when I added it (its button says so for a few seconds)
+function addedMsg(pick, a) {
+  const line = (a && a.requests) || [], me = name.toLowerCase();
+  let pos = -1; line.forEach((r, i) => { if (r.who.toLowerCase() === me) pos = i; });
+  const where = SG && SG.pk && !pick.ready ? "Getting it ready: about a minute, then it joins the line."
+    : pos >= 0 ? `You're number ${pos + 1} in line.` : "It's starting now!";
+  return `✓ ${esc(pick.track || "Your song")} is in<small>${where}</small>`;
+}
 function tapTwice(btn, label, ms) {
   if (btn.dataset.armed === "1") { btn.dataset.armed = ""; clearTimeout(btn._arm); return true; }
   document.querySelectorAll("[data-armed='1']").forEach(x => { x.dataset.armed = ""; if (x._label != null) x.innerHTML = x._label; });
@@ -506,9 +526,11 @@ async function singFind() {
     if (b.dataset.busy === "1") return; b.dataset.busy = "1"; setTimeout(() => { b.dataset.busy = ""; }, 3000);   // one tap puts it in line (✕ Remove in Up next takes it back)
     const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
       body: JSON.stringify(Object.assign({who: name}, s))})).json();
-    if (a.error) { $("#sgMsg").textContent = a.error; return; }
+    if (a.error) { $("#sgMsg").textContent = a.error; flash(esc(a.error), true, 6000); return; }
+    if (navigator.vibrate) navigator.vibrate(20);
     $("#sgRes").innerHTML = ""; $("#sgQ").value = "";
-    $("#sgMsg").innerHTML = inLineMsg(s);
+    flash(addedMsg(s, a));
+    $("#sgMsg").innerHTML = inLineMsg(s) + ' <span class="dim">Changed your mind? Tap ✕ Remove next to it in Up next.</span>';
     singPoll();
   };
 }
@@ -677,10 +699,10 @@ function ideasPaint() {
     : ideaTab === "tonight" ? "Nothing played yet tonight." : "Nothing here.";
   $("#sgIdeas").innerHTML = L.length ? L.map((s, i) => {
     const w = waiting.has(norm(s.track)), done = ideaTab !== "tonight" && sung.has(norm(s.track)), juke = SG.mode === "jukebox";
-    const rd = SG.pk && !juke ? readyMark(s) : null;
+    const rd = SG.pk && !juke ? readyMark(s) : null, justAdded = Date.now() - (ADDED[norm(s.track)] || 0) < 6000;
     const rdy = rd === 1 ? `<small class="done">✅ Ready now · words checked</small>` : rd === 0 ? `<small class="soon">⏳ On the PC · words still being checked</small>` : "";
     return `<div class="idea"><span class="n">${from + i + 1}</span><span class="t"><b>${esc(s.track)}</b><small>${esc(s.artist)}${s.sub ? " · " + esc(s.sub) : ""}</small>${rdy}${done ? `<small class="done">✓ ${juke ? "played" : "sung"} tonight</small>` : ""}</span>
-      <button data-i="${i}" class="${w ? "wait" : ""}" ${w ? "disabled" : ""}>${w ? "In line" : juke ? "▶ Play" : "🎤 Sing"}</button></div>`;
+      <button data-i="${i}" class="${w ? "wait" : justAdded ? "added" : ""}" ${w ? "disabled" : ""}>${w ? "In line" : justAdded ? "✓ Added" : juke ? "▶ Play" : "🎤 Sing"}</button></div>`;
   }).join("") : `<p class="dim" style="margin:8px 0 0">${empty}</p>`;
   if (ALL.length > 10) $("#sgIdeas").innerHTML += ideaPage < 0
     ? `<button class="more" data-p="0">Show all ${ALL.length} ▾</button>`
@@ -713,7 +735,8 @@ function ideasPaint() {
       } catch (err) {}
       b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing"; b.disabled = false;
       $("#sgMsg").textContent = "";
-      if (!pick) { ideaBusy = false; $("#sgMsg").textContent = `Couldn't find that one${SG.pk ? "" : " on Spotify"}. Try searching above.`; return; }
+      if (!pick) { ideaBusy = false; $("#sgMsg").textContent = `Couldn't find that one${SG.pk ? "" : " on Spotify"}. Try searching above.`;
+        flash(`Couldn't find "${esc(s.track)}"<small>Try typing it in the search box at the top.</small>`, true); return; }
     }
     ideaBusy = false;
     b._pick = pick;
@@ -721,11 +744,12 @@ function ideasPaint() {
     const a = await (await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"},
       body: JSON.stringify(Object.assign({who: name}, pick))})).json();
     b.disabled = false; b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing";
-    if (a.error) { alert(a.error); return; }
+    if (a.error) { flash(esc(a.error), true, 6000); return; }
     if (navigator.vibrate) navigator.vibrate(20);
+    ADDED[norm(s.track)] = Date.now(); b.textContent = "✓ Added"; b.classList.add("added");
+    flash(addedMsg(pick, a));
     $("#sgMsg").innerHTML = inLineMsg(pick) + ' <span class="dim">Changed your mind? Tap ✕ Remove next to it in Up next.</span>';
-    $("#sgMsg").scrollIntoView({block: "nearest", behavior: "smooth"});
-    singPoll();
+    singPoll(); setTimeout(ideasPaint, 6200);
   };
 }
 $("#sgTabs").onclick = e => { const b = e.target.closest("button"); if (!b) return;

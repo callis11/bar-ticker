@@ -356,6 +356,10 @@ Andrew: "there's such a pause after you hit a song", then "does it really need d
 - Guests see **✕ Remove** on their own songs in "Up next" (`button.unpick` -> POST /api/songs `{action:"unpick"}` ->
   `PIKARAOKE.unpick` / `SPOTIFY.unpick`; refused unless the name matches the song's singer). `guest_line` rows now
   carry the player's `id`. Names are on trust: someone typing another guest's name could remove their song.
+- Follow-up the same hour (ticker only, no PC version change): Andrew saw "Finding…" then the button just went back
+  to Sing. The song HAD been added (it went straight to playing because the line was empty), but nothing on screen
+  said so. Now a green bar at the bottom of the screen (`flash`, `addedMsg`) says "✓ <song> is in / You're number N
+  in line / It's starting now!", red when it couldn't be found or was refused, and the button reads "✓ Added" for 6 s.
 - Also: the PC's address was seen as 192.168.4.100 (not .90) at 12:35 pm; no router reservation yet.
 
 Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
