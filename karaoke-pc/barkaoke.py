@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -900,6 +901,170 @@ def control(what, val=None):
                     DL.want(e["yt"], e["title"], e["kind"])
 
 
+# ---------------- the ticker is off: this PC stands in for it ----------------
+# The phone app and the guest page live on the ticker. When it's unplugged, karaoke shouldn't stop: this PC runs the
+# same pages itself (ticker.py --standin, port 8080) until the ticker answers again. One address always works:
+# http://<this PC>/ (the app) and http://<this PC>/play (guests). It sends you to the ticker when it's on, else here.
+STANDIN = {"proc": None, "up": True, "fails": 0, "oks": 0, "ticker": "", "since": 0.0, "note": ""}
+STANDIN_PORT = int(CFG.get("standin_port", 8080))
+STANDIN_DIR = CFG.get("standin_dir") or r"C:\ProgramData\karaoke\standin"
+
+
+def ticker_hosts():
+    seen = [STANDIN["ticker"]] if STANDIN["ticker"] else []
+    return seen + [h for h in (CFG.get("ticker_hosts") or ["192.168.5.0", "ticker.local"]) if h not in seen]
+
+
+def ticker_answers():
+    """True if the real ticker's page answers (any of its known addresses). Remembers the one that did."""
+    me = my_ips()
+    for h in ticker_hosts():
+        try:
+            ip = socket.gethostbyname(h)
+            if ip in me or ip.startswith("127."):             # never mistake this PC for the ticker
+                continue
+            with socket.create_connection((ip, 80), timeout=3):
+                STANDIN["ticker"] = h
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def my_ips():
+    out = set()
+    try:
+        out.update(i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET))
+    except OSError:
+        pass
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:   # the address this PC uses on the home network
+            sk.connect(("192.168.255.255", 9))
+            out.add(sk.getsockname()[0])
+    except OSError:
+        pass
+    return out
+
+
+def standin_running():
+    p = STANDIN["proc"]
+    return bool(p) and p.poll() is None
+
+
+def standin_loop():
+    script = os.path.join(STANDIN_DIR, "ticker.py")
+    while True:
+        try:
+            up = ticker_answers()
+            STANDIN["fails"], STANDIN["oks"] = (0, STANDIN["oks"] + 1) if up else (STANDIN["fails"] + 1, 0)
+            if STANDIN["fails"] >= 3 and STANDIN["up"]:        # ~45 s without an answer: it's off
+                STANDIN["up"] = False
+                log("the ticker isn't answering: this PC stands in for it")
+            if STANDIN["oks"] >= 2 and not STANDIN["up"]:
+                STANDIN["up"] = True
+                log("the ticker is back")
+            if not STANDIN["up"] and not standin_running() and CFG.get("standin", True) and not standin_listening():
+                if os.path.exists(script):
+                    exe = sys.executable
+                    out = open(os.path.join(STANDIN_DIR, "standin.log"), "a")
+                    STANDIN["proc"] = subprocess.Popen([exe, script, "--standin", "--port", str(STANDIN_PORT)], cwd=STANDIN_DIR,
+                                                       stdout=out, stderr=out, **({"creationflags": HIDE} if HIDE else {}))
+                    STANDIN["since"], STANDIN["note"] = time.time(), ""
+                else:
+                    STANDIN["note"] = "the stand-in isn't installed on this PC yet"
+            if STANDIN["up"] and standin_running():
+                STANDIN["proc"].terminate()
+                STANDIN["proc"] = None
+        except Exception as e:
+            log("stand-in:", e)
+        time.sleep(15)
+
+
+def standin_listening():
+    try:
+        with socket.create_connection(("127.0.0.1", STANDIN_PORT), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def front_door(handler, path):
+    """/ or /app -> the phone app, /play -> the guest page: on the ticker when it's on, else on this PC."""
+    page = "/play" if path.startswith("/play") else "/"
+    host = (handler.headers.get("host") or "").rsplit(":", 1)[0] or "localhost"
+    if STANDIN["up"]:
+        return handler.reply(302, b"", "text/plain", {"location": f"http://{STANDIN['ticker'] or ticker_hosts()[0]}{page}"})
+    if standin_listening():
+        return handler.reply(302, b"", "text/plain", {"location": f"http://{host}:{STANDIN_PORT}{page}"})
+    msg = STANDIN["note"] or "The ticker is off, so the karaoke PC is taking over. One moment…"
+    body = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<meta http-equiv=refresh content=4><body style='font:20px system-ui;background:#0b0e14;color:#fff;text-align:center;padding:25vh 6vw'>"
+            f"🎤<p>{msg}</p></body>").encode()
+    return handler.reply(200, body, "text/html; charset=utf-8")
+
+
+class Front(BaseHTTPRequestHandler):
+    """Port 80 on this PC: nothing but the front door (so http://karaoke.local/ and /play always work)."""
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, obj, ctype="application/json", extra=None):
+        data = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("content-type", ctype)
+        self.send_header("content-length", str(len(data)))
+        self.send_header("cache-control", "no-store")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        front_door(self, urllib.parse.urlparse(self.path).path)
+
+
+FRONT = {"ok": False}
+
+
+def lan_ip():
+    """This PC's address on the home network (what a phone would type)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+            sk.connect(("192.168.255.255", 9))
+            return sk.getsockname()[0]
+    except OSError:
+        return ""
+
+
+def guest_qr():
+    """The TV's "scan to pick your song" code, pointing at this PC's front door (so it works with the ticker on or
+    off). {"n": squares per side, "q": "0101...", "url": ...}, or {} when it can't be made (the TV keeps its old code)."""
+    ip = lan_ip()
+    if not ip or ip.startswith("127."):
+        return {}
+    port = int(CFG.get("front_port", 80))
+    url = f"http://{ip}/play" if FRONT["ok"] and port == 80 else f"http://{ip}:{port}/play" if FRONT["ok"] else f"http://{ip}:{CFG['port']}/play"
+    try:
+        import segno
+        m = segno.make(url, error="m", micro=False).matrix
+        return {"n": len(m), "q": "".join("1" if v else "0" for row in m for v in row), "url": url}
+    except Exception:
+        return {}
+
+
+def front_loop():
+    port = int(CFG.get("front_port", 80))
+    while port:
+        try:
+            srv = ThreadingHTTPServer(("0.0.0.0", port), Front)
+            FRONT["ok"] = True
+            srv.serve_forever()
+        except Exception as e:
+            FRONT["ok"] = False
+            log(f"front door on port {port}: {e} (http://<this PC>:{CFG['port']}/app still works)")
+            time.sleep(300)
+
+
 # ---------------- web ----------------
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -961,6 +1126,13 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(200, f.read().replace(b"{{VER}}", pc_version().encode()), "text/html; charset=utf-8")
         if u.path.startswith("/media/"):
             return self.media(u.path[len("/media/"):])
+        if u.path in ("/app", "/play"):                        # the front door, also on this port
+            return front_door(self, "/" if u.path == "/app" else "/play")
+        if u.path == "/api/qr":
+            return self.reply(200, guest_qr())
+        if u.path == "/api/standin":
+            return self.reply(200, {"ticker_up": STANDIN["up"], "ticker": STANDIN["ticker"], "running": standin_running(),
+                                    "listening": standin_listening(), "front": FRONT["ok"], "note": STANDIN["note"], "ips": sorted(my_ips())})
         if u.path == "/api/ready":                             # every song on the PC, for the guest page's "ready now" marks:
             out = {"karaoke": {}, "video": {}}                 # {kind: {song name squeezed: 1 words checked / 0 not yet}}
             for y, v in list(LIB.items()):
@@ -1096,6 +1268,8 @@ class Server(ThreadingHTTPServer):
 def main():
     threading.Thread(target=watchdog, daemon=True).start()
     threading.Thread(target=word_finder_loop, daemon=True).start()
+    threading.Thread(target=standin_loop, daemon=True).start()
+    threading.Thread(target=front_loop, daemon=True).start()
     srv = Server(("0.0.0.0", int(CFG["port"])), H)
     log(f"Bar Karaoke on port {CFG['port']} (songs: {CFG['songs']}, yt-dlp: {YTDLP})")
     threading.Thread(target=lambda: (time.sleep(2), open_tv()), daemon=True).start()

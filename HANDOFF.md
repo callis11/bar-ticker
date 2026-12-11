@@ -3,7 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
-- **Main = karaoke PC version 75 (merged 10:21 am Dec 11; the PC was confirmed on 74 at 10:17).** 438 songs. Voice timing in use on 17+ sing-alongs; the Whisper step ran for real and works (item 10). Memory is now 16 GB (Andrew confirmed).
+- **Main = karaoke PC version 76 (merged ~11:35 am Dec 11; the PC was confirmed on 75's predecessor 74 at 10:17, 75/76 not confirmed).** 438 songs. Voice timing in use on 17+ sing-alongs; the Whisper step works (item 10). Memory 16 GB (item 10). New: the PC stands in when the ticker is off (item 11).
 - **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
   1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
   2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
@@ -325,6 +325,27 @@ spare Kingston 8 GB DDR4-2666 sticks Andrew fitted is bad: Windows showed "16 GB
 8192 MB. Now running the PC's original 8 GB stick + the good Kingston. Windows settings were never the cause
 (msconfig/bcdedit clean). PC is on a Windows 11 preview build (26300). "Auto Power On" in the BIOS was Power Off;
 Andrew was told to set it to Power On (not confirmed). Voice timing / Whisper now have real headroom.
+
+**11. THE TICKER CAN BE OFF: the karaoke PC stands in (PC version 76, merged Dec 11 ~11:35 am).** Andrew unplugged
+the ticker and lost the apps, because both pages are served by the Pi. Now:
+- **One address that always works: `http://karaoke.local/` (the app) and `http://karaoke.local/play` (guests)**, or the
+  PC's IP (192.168.4.90 at last check). The player (`barkaoke.py`) runs a "front door" on port 80 (`Front`,
+  `front_door`; also `/app` and `/play` on :5555). Ticker on -> it sends you to the ticker. Ticker off -> to the PC.
+- `standin_loop` checks the ticker's port 80 every 15 s (`ticker_hosts`: 192.168.5.0, ticker.local). 3 misses (~45 s)
+  -> starts `ticker.py --standin --port 8080` from `C:\ProgramData\karaoke\standin\` (its own copy of ticker.py,
+  the two pages, icons, fonts; log `standin.log`). Ticker answers twice -> stops it. The stand-in also exits by itself
+  when the player says the ticker is back, or the player is gone for 3 min.
+- `--standin` (ticker.py): no LEDs, no Spotify, karaoke link forced to 127.0.0.1:5555, only `pikaraoke_loop` + the web
+  server. Both pages get `<body class="standin">`: the app shows a banner and its Music part only; the guest page
+  shows Music only (no trivia / pick'em, the stand-in has no real scores).
+- The TV's "scan to pick your song" code now comes from `/api/qr` (pip `segno`) and points at the PC's front door,
+  so it works with the ticker on or off; the old built-in code (ticker's address) stays as the fallback.
+- Limits: the stand-in has its own empty play counts (Basement Top 10 is empty while the ticker is off; plays during
+  that time aren't added to the ticker's counts); jukebox/Spotify control needs the ticker.
+- Tested in the cloud workspace end to end (takeover after ~45 s, both pages through the front door in a phone
+  browser, the TV code). NOT tested: on Windows (port 80 bind + firewall rules "Karaoke front door" 80 and "Karaoke
+  stand-in apps" 8080 added by apply.ps1), karaoke.local from phones, and the hand-back when the ticker returns.
+  Check `http://localhost:5555/api/standin` on the PC: ticker_up, running, listening, front, note.
 
 Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
 

@@ -123,7 +123,12 @@
 (() => {                 // QR code for http://192.168.5.0/play (same one the ticker shows for trivia)
   const Q = "1111111011110100101111111100000101001011000100000110111010101011000010111011011101001100111101011101101110101011111000101110110000010011111100010000011111111010101010101111111000000000011110010000000010011111101010110100101111011100010011001110011110111101110000101101111100110010101111000010100111111101101101101000111000001101011001110001100011001011100010000111111100011111000010000110010100010101100011100010010011111011000000000111110011000100101111111010010110101011001100000101000110010001001010111010111010111111110111011101011000100001101011101110100000101000001011110000010011000110111101111111111010101111101001001", N = 25, c = document.getElementById("qr"), x = c.getContext("2d"), m = c.width / N;
   x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#000";
-  for (let i = 0; i < N * N; i++) if (Q[i] === "1") x.fillRect((i % N) * m, Math.floor(i / N) * m, Math.ceil(m), Math.ceil(m));
+  const draw = (Q, N) => { const m = c.width / N; x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#000";
+    for (let i = 0; i < N * N; i++) if (Q[i] === "1") x.fillRect((i % N) * m, Math.floor(i / N) * m, Math.ceil(m), Math.ceil(m)); };
+  draw(Q, N);
+  // better: a code for this PC's own front door, which works whether the ticker is on or off
+  const fresh = () => fetch("/api/qr").then(r => r.json()).then(j => { if (j && j.q && j.n) draw(j.q, j.n); }).catch(() => {});
+  fresh(); setInterval(fresh, 300000);
 })();
 // "Zach Bryan - I Remember Everything (feat. Kacey Musgraves) Official Audio" -> "Zach Bryan - I Remember Everything (feat. Kacey Musgraves)"
 const tidy = t => String(t || "").replace(/[\(\[][^\)\]]*(official|lyric|audio|video|visuali[sz]er|karaoke|hd|4k|remaster)[^\)\]]*[\)\]]/gi, "")

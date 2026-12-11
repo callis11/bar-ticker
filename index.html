@@ -64,6 +64,11 @@
   .viewPick button.on { border-color:#2ecc71; background:#2ecc7118; color:inherit; } .viewPick button.on span { filter:none; opacity:1; }
   body.simple #tabs button[data-mode="scroll"], body.simple #tabs button[data-mode="setup"] { display:none; }
   body.simple .tabs { grid-template-columns:repeat(3,1fr); }
+  /* the ticker is off and the karaoke PC is standing in: music and karaoke only */
+  #standinBar { display:none; margin:0 0 10px; padding:10px 12px; border-radius:12px; background:#f59e0b22; border:1px solid #f59e0b66; font-size:14px; line-height:1.35; }
+  body.standin #standinBar { display:block; }
+  body.standin #tabs, body.standin #viewBtn, body.standin #refreshBtn, body.standin #dot, body.standin .screen,
+  body.standin .noStandin, body.standin #spMode, body.standin #pkTick, body.standin #favEdit { display:none !important; }
   body.simple #homeScreen, body.simple #pkCards, body.simple #favEdit, body.simple #pkSet, body.simple #msgHow button[data-how="sched"], body.simple #gameOpts { display:none !important; }
   body.simple #msgHow { grid-template-columns:repeat(2,1fr) !important; }
   .incLbl { font-size:13px; color:var(--dim); margin:12px 0 6px; }
@@ -410,6 +415,7 @@
 <div class="screen"><img id="frame" alt="What the ticker is showing now"><canvas id="sim" width="640" height="64" hidden></canvas></div>
 <div class="warn" id="warn"></div>
 
+<div id="standinBar">🎤 <b>The ticker is off.</b> Music and karaoke are running from the karaoke PC. Everything else comes back by itself when the ticker is plugged in again. Guests can still use the Bar Night page.</div>
 <div class="tabs" id="tabs">
   <button data-mode="home"><span class="ti">🏠</span>Home</button>
   <button data-mode="scroll"><span class="ti">📺</span>Ticker</button>
@@ -738,7 +744,7 @@
 
 <div class="card panel" data-panel="sing" id="karaCard">
   <h2>🎵 Music</h2>
-  <div class="lbl" style="margin:0 0 6px">What's playing tonight? <small class="dim">(pick one)</small></div>
+  <div class="lbl noStandin" style="margin:0 0 6px">What's playing tonight? <small class="dim">(pick one)</small></div>
   <div class="ptiles" id="spMode" style="margin-bottom:8px;grid-template-columns:repeat(3,1fr)">
     <button data-m="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>On the PC or the TV</i></button>
     <button data-m="pikaraoke"><span class="ico">🎤</span><b>Karaoke</b><i>On the karaoke PC</i></button>
@@ -763,7 +769,7 @@
   
 
   <div id="pkBox" hidden>
-    <div class="lbl" style="margin:0 0 6px">On the ticker while they sing</div>
+    <div class="lbl noStandin" style="margin:0 0 6px">On the ticker while they sing</div>
     <div class="ptiles" id="pkTick" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
       <button data-t="words"><span class="ico">📝</span><b>Words</b><i>Sing along on the LEDs</i></button>
       <button data-t="song"><span class="ico">🎶</span><b>Song name</b><i>Who's singing what</i></button>
@@ -1477,7 +1483,7 @@ function render() {
     : "Prices run about 15 minutes behind. They update every minute while the market is open, every 15 minutes otherwise. Tap a symbol to remove it.";
   $("#wxOn").checked = S.wx_on !== false; $("#wxBox").hidden = S.wx_on === false;
   { const pl = S.wx_places || [S.wx_place], st = S.wx_statuses || {};
-    $("#wxPlaces").innerHTML = pl.map(p => `<button data-p="${esc(p)}" class="on">${esc(p.split(",")[0])}${String(st[p] || "").startsWith("error") ? " ⚠" : ""} ✕</button>`).join("");
+    $("#wxPlaces").innerHTML = pl.filter(Boolean).map(p => `<button data-p="${esc(p)}" class="on">${esc(p.split(",")[0])}${String(st[p] || "").startsWith("error") ? " ⚠" : ""} ✕</button>`).join("");
     segOn("#wxDays", S.wx_days || 3); }
   document.querySelectorAll("#wxParts button").forEach(b => b.classList.toggle("on", (S.wx_parts || []).includes(b.dataset.p)));
   $("#stockAlOn").checked = S.stock_alerts !== false; $("#stockAlBox").hidden = S.stock_alerts === false;
@@ -1638,6 +1644,8 @@ $("#showList").onchange = e => {
 };
 $("#showList").oninput = picSliderInput;
 
+if (document.body.classList.contains("standin"))          // straight to Music, and stay there
+  [0, 400, 1500].forEach(ms => setTimeout(() => { const m = document.querySelector('#tabs button[data-mode="sing"]'); if (m && !m.classList.contains("picked")) m.click(); }, ms));
 $("#tabs").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("picked", x === b));

@@ -741,6 +741,7 @@ $("#pkGames").onclick = async e => {
   if (navigator.vibrate) navigator.vibrate(20);
   pickPoll();
 };
+if (document.body.classList.contains("standin")) { view = "sing"; $("#sw").style.display = "none"; }   // ticker off: the karaoke PC serves music only
 setView(view);
 // a newer guest page on the ticker: reload quietly when nobody's typing (phones keep old tabs open for days)
 let pageLen = 0;

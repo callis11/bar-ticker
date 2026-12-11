@@ -4824,7 +4824,7 @@ class Karaoke:
                     "next_line": (lambda j: (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[j][1]) if j is not None else "")(self.next_index(p) if p is not None else None),
                     "offset": round(self.offset, 2), "mismatch": self.mismatch, "start_delay": self.start_delay, "holding": round(self.hold, 1),
                     "spotify": SPOTIFY.status(), "pikaraoke": PIKARAOKE.status(),
-                    "mic": (ENGINE.mic or MIC.status()) if ENGINE.live() else MIC.status(), "engine": ENGINE.status(), "ver": CODE_VER}
+                    "mic": (ENGINE.mic or MIC.status()) if ENGINE.live() else MIC.status(), "engine": ENGINE.status(), "ver": CODE_VER, "standin": STANDIN[0]}
 
     def next_index(self, p):
         """The line about to be sung (or the one that just started, within 1.5 s)."""
@@ -6443,6 +6443,9 @@ def pk_find_words(name, secs):
     except Exception:
         pass
     return None, track, artist
+
+
+STANDIN = [False]                                        # True on the karaoke PC while it stands in for a ticker that's off
 
 
 class PiKaraoke:
@@ -8079,6 +8082,8 @@ def make_handler(ctl, feed):
                 page = open(os.path.join(HERE, "index.html"), "rb").read()
                 for tag in (b'apple-mobile-web-app-title" content="Bar Ticker"', b'application-name" content="Bar Ticker"', b"<title>Bar Ticker</title>"):
                     page = page.replace(tag, tag.replace(b"Bar Ticker", b"Bar Ticker Pi"))
+                if STANDIN[0]:                             # the karaoke PC standing in: the app shows its Music part only
+                    page = page.replace(b"<body>", b'<body class="standin">', 1)
                 self.send(200, page, "text/html; charset=utf-8")
             elif path.lstrip("/") in STATIC_FILES:                # icon + home-screen bookmark files
                 name = path.lstrip("/")
@@ -8087,7 +8092,10 @@ def make_handler(ctl, feed):
                     body = body.replace(b'"Bar Ticker"', b'"Bar Ticker Pi"')
                 self.send(200, body, STATIC_FILES[name])
             elif path == "/play":                         # the trivia game page for everyone's phones
-                self.send(200, open(os.path.join(HERE, "play.html"), "rb").read(), "text/html; charset=utf-8")
+                page = open(os.path.join(HERE, "play.html"), "rb").read()
+                if STANDIN[0]:                             # the karaoke PC standing in: guests get the Music part only
+                    page = page.replace(b"<body>", b'<body class="standin">', 1)
+                self.send(200, page, "text/html; charset=utf-8")
             elif path == "/spotify/callback":            # back from Spotify's login (via the GitHub Pages hop)
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
                 try:
@@ -9417,11 +9425,35 @@ if __name__ == "__main__":
     ap.add_argument("--test-panels", action="store_true", help="number each panel 1-5 to check the wiring")
     ap.add_argument("--engine", action="store_true", help="karaoke PC: run the Spotify words engine (hears the TV), no LEDs")
     ap.add_argument("--ffmpeg", help="karaoke PC: path to ffmpeg.exe")
+    ap.add_argument("--standin", action="store_true", help="karaoke PC: stand in for a ticker that's switched off (the apps and karaoke only, no LEDs)")
     args = ap.parse_args()
     if args.ffmpeg:
         ENGINE_FFMPEG = args.ffmpeg
     if args.engine:
         run_engine(args.port or ENGINE_PORT)
+    elif args.standin:
+        # The ticker is unplugged or off: the karaoke PC serves the phone app and the guest page itself, so karaoke
+        # carries on. Started and stopped by the PC's player (barkaoke.py) as the real ticker goes away and comes back.
+        STANDIN[0] = True
+        PIKARAOKE.cfg["url"] = "http://127.0.0.1:5555"         # the player on this same PC
+        SPOTIFY.cfg["mode"], SPOTIFY.cfg["music_on"] = "pikaraoke", True
+        SPOTIFY.save = lambda *a, **k: None                    # nothing of the real ticker's setup is kept or changed here
+        ctl = Control()
+        feed = Feed(ctl, demo=True)
+        threading.Thread(target=pikaraoke_loop, daemon=True).start()
+        start_web(ctl, feed, args.port or 8080)
+        quiet = 0
+        while True:                                            # bow out by itself once the real ticker is back, or the player is gone
+            time.sleep(30)
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:5555/api/standin", timeout=5) as r:
+                    quiet = 0
+                    if json.loads(r.read() or b"{}").get("ticker_up"):
+                        os._exit(0)
+            except Exception:
+                quiet += 1
+                if quiet >= 6:
+                    os._exit(0)
     elif args.test_panels:
         run_test_panels(Control())
     elif args.test_alert:

@@ -22,7 +22,7 @@ if (-not (Test-Path $py)) {
   Get-File "https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe" "$K\python-setup.exe"
   Start-Process "$K\python-setup.exe" -ArgumentList "/quiet InstallAllUsers=1 PrependPath=1 Include_test=0" -Wait
 }
-& $py -m pip install --quiet --upgrade pillow vosk 2>&1 | Out-String | Write-Host
+& $py -m pip install --quiet --upgrade pillow vosk segno 2>&1 | Out-String | Write-Host
 # Windows' own OCR for the word finder (much quicker than Tesseract on short lines); it's tested against Tesseract first
 & $py -m pip install --quiet --upgrade winrt-runtime winrt-Windows.Media.Ocr winrt-Windows.Globalization winrt-Windows.Storage winrt-Windows.Storage.Streams winrt-Windows.Graphics.Imaging winrt-Windows.Foundation winrt-Windows.Foundation.Collections 2>&1 | Out-String | Write-Host
 # English OCR pack: checked once (Windows' installer can sit waiting for a restart, so it gets 5 minutes, then we move on)
@@ -143,6 +143,20 @@ Register-ScheduledTask -TaskName "yt-dlp weekly update" -Action $yact -Trigger (
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like "*player_start.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like "*localhost:5555/tv*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-ScheduledTask -TaskName "Bar Karaoke player"
+Write-Host "apply: stand-in for the ticker (the apps keep working from this PC when the ticker is off)"
+$SI = "$K\standin"
+New-Item -ItemType Directory -Force $SI | Out-Null
+icacls "$SI" /grant "*S-1-5-32-545:(OI)(CI)M" /T /Q | Out-Null
+foreach ($f in @("ticker.py", "pictures.py", "index.html", "play.html", "manifest.json", "play-manifest.json", "trivia.json",
+                 "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png", "play-32.png", "play-180.png", "play-192.png", "play-512.png")) {
+  Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/$($f)?t=$(Get-Date -Format yyyyMMddHHmm)" "$SI\$f" }
+New-Item -ItemType Directory -Force "$SI\fonts" | Out-Null
+foreach ($f in @("BarlowCondensed-Bold.ttf", "Oswald-SemiBold.ttf")) {
+  if (-not (Test-Path "$SI\fonts\$f")) { Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/fonts/$f" "$SI\fonts\$f" } }
+Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*--standin*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+foreach ($r in @(@{n="Karaoke front door"; p=80}, @{n="Karaoke stand-in apps"; p=8080})) {
+  if (-not (Get-NetFirewallRule -DisplayName $r.n -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -DisplayName $r.n -Direction Inbound -Protocol TCP -LocalPort $r.p -Action Allow -Profile Private,Domain | Out-Null } }
 Write-Host "apply: Update Karaoke button on the desktop"
 Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/update-now.ps1?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\update-now.ps1"
 try {
