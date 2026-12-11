@@ -440,6 +440,22 @@ work can't be done in zero seconds.
   voice-timed in the background (item 18).
 Note for Andrew's "Nine Ball was fast": it had no wait because its 5 minutes were done at 7:45 am, in the background.
 
+**20. PLAN: move the heavy word work to a rented graphics card (RunPod). Decided Dec 11 ~1:50 pm, NOT built.**
+Why: voice timing takes ~5 min a song on the karaoke PC's processor; Andrew is fine with up to ~$20/month.
+- Agreed shape: the box at the TV (PC now, maybe a Pi 5 for a second unit later) downloads the video and plays it;
+  it sends only the song's SOUND to RunPod; RunPod does all the words work (isolate the voice, time every word,
+  write words down when there are no lyrics, grade) and returns one words file. Downloads stay at home because
+  YouTube tends to refuse data-center machines. Today's quick method stays on the PC as the fallback.
+- Order: voice timing first (proves the hand-off), then the rest of the words work.
+- RunPod account: exists, connected to Claude as a custom connector (`https://mcp.runpod.io/`, tools
+  `mcp__Runpod__*`; Andrew signed in himself). At 1:55 pm: balance $0.00 (prepaid), no endpoints, nothing created.
+  Andrew must add credit himself. RunPod's rules for these tools: every billable create needs the plan + hourly price
+  shown to Andrew and his "go" first; list what was created afterwards.
+- Not decided/unknown: how the worker image gets built (RunPod can build from a GitHub repo; the MCP tools can't
+  build images), exact price per song, cold-start time. Listed price seen Dec 11: RTX 3090 $0.50/h, RTX 4090 $0.89/h.
+  RunPod's own guides are readable through `mcp__Runpod__list-guides` / `read-guide` (golden paths 03, 05, 09, 23, 26).
+- The gaming PC with an NVIDIA card was the free alternative; Andrew leaned to RunPod.
+
 **First check by ear (Dec 11, 12:47 pm):** Andrew sang Zach Bryan "Nine Ball" (voice-timed 7:45 am, every line
 kept): "almost perfect". Same hour, "Sweet Caroline" (still quick timing, not voice-timed) was two lines ahead at the
 end. So far the ear agrees with the numbers: voice-timed = good, not yet voice-timed = can drift.
