@@ -5051,15 +5051,37 @@ class Plays:
                     self.d["songs"] = {k: v for k, v in self.d["songs"].items() if v["n"] > 1}
                 self.save()
 
+    def hide(self, uri, on=True):
+        """The owner takes a song off the Basement Top 10 (a wrong version, a joke pick). It keeps counting, just never listed."""
+        k = str(uri or "").split(":")[-1]
+        with self.lock:
+            if k == "*":                                   # bring every hidden song back
+                for v in self.d["songs"].values():
+                    v.pop("hidden", None)
+            elif k in self.d["songs"]:
+                if on:
+                    self.d["songs"][k]["hidden"] = True
+                else:
+                    self.d["songs"][k].pop("hidden", None)
+            else:
+                return False
+            self.save()
+            return True
+
+    def hidden_count(self):
+        with self.lock:
+            return sum(1 for v in self.d["songs"].values() if v.get("hidden"))
+
     def faves(self, n=25):
         with self.lock:
-            top = sorted(self.d["songs"].items(), key=lambda kv: (-kv[1]["n"], -kv[1].get("last", 0)))[:n]
+            top = sorted(((k, v) for k, v in self.d["songs"].items() if not v.get("hidden")),
+                         key=lambda kv: (-kv[1]["n"], -kv[1].get("last", 0)))[:n]
             return [{"uri": "spotify:track:" + k, "track": v["track"], "artist": v["artist"], "n": v["n"], "sung": v.get("sung", 0)} for k, v in top]
 
     def asked(self, n=25):
         """Songs guests have requested the most."""
         with self.lock:
-            top = sorted(((k, v) for k, v in self.d["songs"].items() if v.get("sung")),
+            top = sorted(((k, v) for k, v in self.d["songs"].items() if v.get("sung") and not v.get("hidden")),
                          key=lambda kv: (-kv[1]["sung"], -kv[1].get("last", 0)))[:n]
             return [{"uri": "spotify:track:" + k, "track": v["track"], "artist": v["artist"], "n": v["sung"]} for k, v in top]
 
@@ -6621,6 +6643,9 @@ class PiKaraoke:
             self.cfg["words"] = bool(j.get("on"))
             self.cfg["show"] = "both" if self.cfg["words"] else "tv"        # the video always goes to the TV; this is just the ticker
             self.save()
+        elif a == "pk_fave_hide":                                          # owner: take a song off the Basement Top 10
+            if not PLAYS.hide(j.get("uri"), j.get("on", True)):
+                raise ValueError("That song isn't on the list")
         elif a == "pk_prep":                                            # get popular songs ready on the karaoke PC now
             n = prep_popular()
             if n is None:

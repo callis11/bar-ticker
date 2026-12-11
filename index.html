@@ -336,6 +336,8 @@
   input[type=color] { width:46px; height:34px; border:1px solid var(--line); border-radius:8px; background:#0e1116; padding:2px; }
   .alW { margin-bottom:6px; }
   select { width:100%; background:#0e1116; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:12px; font-size:16px; margin-bottom:8px; }
+  .favRow { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid #1d222b; color:var(--ink,#fff); }
+  .favRow small { color:var(--dim); } .favRow .btn { padding:4px 12px; min-width:0; }
   .progress { height:4px; background:#1d222b; border-radius:2px; overflow:hidden; margin:8px 0 0; }
   .progress i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
   body.juke .karaOnly { display:none !important; }
@@ -753,6 +755,7 @@
       <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span>🔉</span><input type="range" id="pkVol" min="0" max="100" step="5" style="flex:1"><span>🔊</span><b id="pkVolN" style="min-width:3.2em;text-align:right"></b></div>
     </div>
     <details class="help" id="pkCards"><summary>📊 Song report cards</summary><div id="pkCardsBody" class="hint">Loading…</div></details>
+    <details class="help" id="favEdit"><summary>🏆 Basement Top 10: remove songs</summary><div id="favEditBody" class="hint">Loading…</div></details>
     <div class="switch" id="pkWordsRow" hidden style="margin:0 0 6px"><span>📝 Words on the ticker <small class="dim">(sing along on the LEDs; the video always goes to the TV)</small></span><input type="checkbox" id="pkWords"></div>
     <p class="hint" id="pkNote" style="margin:0 0 8px"></p>
     <div id="pkSync" hidden>
@@ -4347,6 +4350,22 @@ $("#panelCheckBtn").onclick = async () => {
     b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
     if (navigator.vibrate) navigator.vibrate(25);
     pkDo({action: "pk_nudge", by: +b.dataset.by}, +b.dataset.by > 0 ? "🐇 Words 0.5 s sooner" : "🐢 Words 0.5 s later"); };
+  // the guests' Basement Top 10: take off wrong versions or joke picks (they're hidden, not deleted)
+  async function favLoad() {
+    let r; try { r = await (await fetch("/api/songs")).json(); } catch (e) { $("#favEditBody").textContent = "Couldn't load the list."; return; }
+    const L = (r.faves || []).slice(0, 25);
+    $("#favEditBody").innerHTML = (L.length ? L.map((f, i) => `<div class="favRow"><span>${i + 1}. <b>${esc(f.track)}</b>${f.artist ? `<small> · ${esc(f.artist)}</small>` : ""}<small> · ${f.n}×</small></span>
+        <button class="btn ghost" data-hide="${esc(f.uri)}" title="Remove from the list">✕</button></div>`).join("")
+        : "Nothing played yet.") + `<p style="margin:8px 0 0">Removed songs keep counting but never show. <a href="#" id="favBack">Bring all removed songs back</a></p>`;
+  }
+  $("#favEdit").ontoggle = () => { if ($("#favEdit").open) favLoad(); };
+  $("#favEditBody").onclick = async e => {
+    if (e.target.id === "favBack") { e.preventDefault(); await kcall({action: "pk_fave_hide", uri: "*", on: false}).catch(() => {}); toast("Removed songs are back"); return favLoad(); }
+    const b = e.target.closest("button[data-hide]"); if (!b) return;
+    b.closest(".favRow").style.opacity = .3;
+    try { await kcall({action: "pk_fave_hide", uri: b.dataset.hide}); toast("Removed from the Basement Top 10"); } catch (x) {}
+    favLoad();
+  };
   $("#pkPrep").onclick = () => pkDo({action: "pk_prep"}, "⏬ Getting popular songs ready on the karaoke PC");
   $("#pkSave").onclick = () => pkDo({action: "pk_url", url: $("#pkUrl").value.trim()}, "Address saved");
   $("#pkFind").onclick = () => {
