@@ -5053,20 +5053,33 @@ class Plays:
 
     def hide(self, uri, on=True):
         """The owner takes a song off the Basement Top 10 (a wrong version, a joke pick). It keeps counting, just never listed."""
-        k = str(uri or "").split(":")[-1]
+        k = str(uri or "")
+        k = k[len("spotify:track:"):] if k.startswith("spotify:track:") else k   # karaoke PC songs are "pk:..." (a colon of their own)
         with self.lock:
             if k == "*":                                   # bring every hidden song back
                 for v in self.d["songs"].values():
                     v.pop("hidden", None)
             elif k in self.d["songs"]:
-                if on:
-                    self.d["songs"][k]["hidden"] = True
-                else:
-                    self.d["songs"][k].pop("hidden", None)
+                # the same song is often counted more than once (Spotify's copy, the karaoke PC's copy, another
+                # release of it): take every copy off, or the next one just moves up into its place
+                name = self.same(self.d["songs"][k])
+                for v in self.d["songs"].values():
+                    if v is self.d["songs"][k] or self.same(v) == name:
+                        if on:
+                            v["hidden"] = True
+                        else:
+                            v.pop("hidden", None)
             else:
                 return False
             self.save()
             return True
+
+    @staticmethod
+    def same(v):
+        """A song's name without the extras, to spot copies of it: 'Friends in Low Places - Remastered' by 'Garth Brooks; X'."""
+        t = re.sub(r"[\(\[].*?[\)\]]|\s[-–]\s.*$|\bfeat\..*$|\bft\..*$", " ", str(v.get("track") or "").lower())
+        a = re.split(r"[;,&]|\bfeat\b|\bft\b|\band\b", str(v.get("artist") or "").lower())[0]
+        return re.sub(r"\W+", "", t) + "|" + re.sub(r"\W+", "", a)
 
     def hidden_count(self):
         with self.lock:

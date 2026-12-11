@@ -244,7 +244,14 @@ guide melody / slowed / nightcore uploads lose 6 points unless the search asks f
 
 **4. App**: the Voice timing box now says how many sing-alongs it's in use on.
 
-Still open: Spotify on the karaoke PC for "Jukebox on the PC" (Andrew has to install and sign in); confirm by ear;
+**5. Removing a song from the Basement Top 10 now works** (`ticker.py` `Plays.hide`, `Plays.same`). Two bugs: songs
+played on the karaoke PC are keyed "pk:..." and the remove code cut the key at the last colon, so they were never
+found; and the same song is often counted under several keys (Spotify's copy, the PC's copy, a remaster), so hiding
+one let its twin move up into the same spot. Remove now hides every copy of that song (same title + first artist).
+
+Spotify is now installed and signed in on the karaoke PC (Andrew, Dec 11 7:30 am) -- "Jukebox on the PC" untested.
+
+Still open: ~~Spotify on the karaoke PC~~ for "Jukebox on the PC" (Andrew has to install and sign in); confirm by ear;
 ~5.5 min a song means the ~180 sing-alongs take about two quiet nights.
 
 ## Next (recommended to Andrew)
