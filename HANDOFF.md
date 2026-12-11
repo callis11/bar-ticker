@@ -99,10 +99,12 @@ and `C:\ProgramData\karaoke` is readable (logs, cache). No shell on the PC from 
   library by title (moved to `retired`, not deleted); the next prep batch fetches a proper one. Guests still see
   untrusted results, ranked lower. App: the Simple/Everything card is now a small icon by the refresh button.
 
-- **v63 (Andrew's rule):** concerts aren't refused, they just rank under the true music video (`LIVE_TAKE`, -4;
-  no penalty when the search says "live"/"concert"); acoustic only when asked for (`ACOUSTIC`, hidden unless the
-  search says "acoustic"). `NEVER_RECORD` = cover, unofficial/fan, dance, drone, kids, remix/sped-up. Neither kind
-  of other take is fetched ahead of time; a stranger's concert recording already in the library is retired.
+- **v63 (Andrew's order for sing alongs), `rank()` in `barkaoke.py`:** 1. VEVO (12)  2. official video on the
+  artist's/label's own channel (9), their official audio / album upload (7), a stranger's "official video" (5)
+  3. cover (3)  4. concert / live / TV performance (2)  5. acoustic (1). When the search ends with "live", "concert"
+  or "cover", or contains "acoustic", that kind goes first (13). `NEVER_RECORD` (-10): unofficial/fan, dance, drone,
+  kids, remix/sped-up. Only VEVO / own-channel uploads are fetched ahead of time or auto-picked as the other
+  version. New downloads are marked `auto` (fetched ahead) or not (a guest's pick); guests' picks are never retired.
 
 ## Next (recommended to Andrew)
 1. **Line-by-line listening for sing-alongs.** Vosk is installed on the PC but unused. Isolate the singer (middle of the mix, voice range), recognize sung words with times, match to the lyrics, place every line where it's sung, grade on-time from that, run overnight on every sing-along, redo failures. Tonight's check only catches a constant offset.

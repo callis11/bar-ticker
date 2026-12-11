@@ -84,30 +84,32 @@ KARAOKE_CHANNELS = ("sing king", "karafun", "stingray karaoke", "the karaoke cha
                     "cc karaoke", "zzang karaoke", "karaokey", "sunfly", "musisi karaoke", "karaoke hits", "singsong")
 
 
-# A sing along should be the record itself: the true music video first. Two kinds of "not the record":
-#  NEVER: a cover, a fan's or "unofficial" video, a dance or drone video, a kids' channel, a sped-up or remixed take.
-#  OTHER TAKE: a concert / live / TV performance, or an acoustic version. A concert is allowed but always ranks under
-#  the true video; acoustic only when that's what was asked for. Neither is fetched ahead of time.
-# (Seen in the bar's library: "live@Paradiso", "Paycor Stadium - August 3", "Unofficial Music Video", "Dance
-#  Performance", "Drone Footage".)
+# Which video a sing along uses, best first (Andrew's order):
+#   1. the artist's VEVO upload   2. the official video on the artist's or label's own channel (then their official
+#   audio / album upload)   3. a cover   4. a concert / live / TV performance   5. an acoustic version
+# ...unless the search itself says "cover", "live"/"concert" or "acoustic": then that kind comes first.
+# NEVER: "unofficial" and fan videos, dance and drone videos, kids' channels, remixes and sped-up takes.
+# Only 1 and 2 are ever fetched ahead of time.
 NEVER_RECORD = re.compile(
     r"unofficial|fan[- ]?made|\btribute\b|\breaction\b|\bdance\b|\bdrone\b|\bkids? songs?\b|\bfor kids\b|\bkidz\b"
-    r"|[\(\[]\s*cover\b|\bcover\s*[\)\]]|\bcover (by|version)\b"
     r"|\b(8d|slowed|sped up|nightcore|remix|mashup|instrumental|tutorial)\b", re.I)
+COVER = re.compile(r"[\(\[][^)\]]*\bcover\b|\bcover (by|version|song)\b|\bcover\s*$|\bcovers?\s*[-|]|\bcovered by\b", re.I)
 LIVE_TAKE = re.compile(
     r"live\s*@|[\(\[]\s*live\b|\blive\s*[\)\]]|\blive (at|from|in|on|version|performance)\b|-\s*live\s*$|\bperformance\b|\bsessions?\b"
     r"|\b(stadium|arena|amphitheat\w+|concert|festival|finale|tour)\b|the voice|american idol|tiny desk|opry"
     r"|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\.? \d{1,2},? ?(19|20)\d\d|\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", re.I)
 ACOUSTIC = re.compile(r"\bacoustic\b|\bunplugged\b|\bstripped\b", re.I)
+ASKS = {"acoustic": ("acoustic", "unplugged", "stripped"), "live": ("live", "concert"), "cover": ("cover",)}
 
 
 def other_take(title):
-    """"live" / "acoustic" / "" for a title."""
-    return "acoustic" if ACOUSTIC.search(title or "") else "live" if LIVE_TAKE.search(title or "") else ""
+    """"acoustic" / "live" / "cover" / "" for a title (the first that fits)."""
+    t = title or ""
+    return "acoustic" if ACOUSTIC.search(t) else "live" if LIVE_TAKE.search(t) else "cover" if COVER.search(t) else ""
 
 
 def not_the_record(title):
-    """Not the record at all, or another take of it (concert, acoustic)."""
+    """Not the record at all, or another take of it (cover, concert, acoustic)."""
     return bool(NEVER_RECORD.search(title or "")) or bool(other_take(title))
 
 
@@ -131,24 +133,25 @@ def rank(r, kind, q=""):
         sc -= 3 if re.search(r"\b(with (lead )?vocals?|lead vocal|full vocals?|original vocals?)\b", t) else 0   # light backing vocals are fine
     else:                                                       # sing along: the real song; our words go on top
         topic = ch.endswith(" - topic")                         # YouTube's album-cover upload of the record
-        sc += 4 if (ch.endswith("vevo") or "official" in ch or "records" in ch) else 2 if topic else 0
-        sc += 5 if "official" in t and "video" in t else 1 if re.search(r"official (audio|visuali[sz]er)", t) or topic else 0
-        sc += 2 if ch and not topic and norm(ch.replace("vevo", "")).replace(" ", "") in norm(t).replace(" ", "") else 0   # the artist's own channel
-        sc -= 4 if "karaoke" in t else 0
-        sc -= 4 if re.search(r"\b(lyrics?|lyric video)\b", t) else 0   # words already on it: ours would double up
-
+        trusted = trusted_channel(t, ch) or "music" == ch[-5:] and norm(ch[:-5]) in norm(t)
         take, asked = other_take(t), norm(q).split()
         if NEVER_RECORD.search(t):
-            sc -= 10                                            # a cover, fan video, dance video...: never
-        elif take == "acoustic":
-            sc -= 0 if any(w in asked for w in ("acoustic", "unplugged", "stripped")) else 10   # only when asked for
-        elif take == "live":
-            sc -= 0 if any(w in asked for w in ("live", "concert")) else 4   # allowed, but under the true music video
-        trusted = trusted_channel(t, ch) or "music" == ch[-5:] and norm(ch[:-5]) in norm(t)
-        if not trusted:                                         # a stranger's upload ("official video" in a title is easy to fake)
-            sc -= 3 if ch else 0
+            sc = -10.0                                          # fan video, dance video, remix...: never
+        elif take:                                              # cover 3, concert 2, acoustic 1; first when asked for
+            said = asked if take == "acoustic" else asked[-2:]   # "... live" at the end asks for it; "Live Like You Were Dying" doesn't
+            sc = 13.0 if any(w in said for w in ASKS[take]) else {"cover": 3.0, "live": 2.0, "acoustic": 1.0}[take]
+            sc += 0.5 if trusted else 0
+        elif ch.endswith("vevo"):
+            sc = 12.0                                           # 1. VEVO
+        elif trusted:                                           # 2. the artist's or label's own channel
+            sc = 7.0 if topic or re.search(r"official (audio|visuali[sz]er)|\baudio\b|visuali[sz]er", t) else 9.0
+        else:                                                   # a stranger's upload ("official video" is easy to type)
+            sc = 5.0 if "official" in t and "video" in t else 4.0
             words = re.sub(r"[\(\[].*?[\)\]]", " ", t).split()
             sc -= 4 if len(words) > 9 else 0                   # "Song - Artist A heartfelt and introspective song"
+        if sc > 0:
+            sc -= 6 if "karaoke" in t else 0
+            sc -= 4 if re.search(r"\b(lyrics?|lyric video)\b", t) else 0   # words already on it: ours would double up
     d = r.get("duration") or 0
     sc -= 3 if d and (d < 90 or d > 600) else 0                  # shorts and hour-long mixes
     return sc
@@ -291,7 +294,7 @@ def add(who, yt, title, kind, channel="", dur=0):
 def find_alt(e):
     """Line up the other version of this song (music video <-> karaoke) in the background, so a switch is quick."""
     try:
-        res = [r for r in search(e["song"], e["alt_kind"]) if r["score"] >= 0]
+        res = [r for r in search(e["song"], e["alt_kind"]) if r["score"] >= 0 and r.get("trusted", True)]
         if res:
             e["alt"] = res[0]["yt"]
             # a sing along's karaoke version carries its timing and fill: get it right after the guest's video, not later
@@ -525,7 +528,8 @@ class Downloader:
         with LOCK:
             LIB[j["yt"]] = {"title": j["title"], "channel": j["channel"], "kind": j["kind"], "dur": j["dur"],
                             "file": os.path.join(folder, hits[0]), "added": time.time(),
-                            "dl_secs": round(time.time() - t_dl, 1)}     # for the song's report card (speed)
+                            "dl_secs": round(time.time() - t_dl, 1),     # for the song's report card (speed)
+                            "auto": bool(j.get("low"))}                   # fetched ahead of time (not a guest's own pick)
             save_lib()
         log("got", j["title"])
 
@@ -586,6 +590,8 @@ def purge_junk():
     for yt, x in list(LIB.items()):
         if x.get("kind") != "video":
             continue
+        if x.get("auto") is False:
+            continue                                          # a guest picked this one on purpose: it stays
         stranger = not trusted_channel(x.get("title"), x.get("channel"))
         if NEVER_RECORD.search(x.get("title") or "") or (other_take(x.get("title")) and stranger) or (x.get("channel") and rank({"title": x["title"], "channel": x["channel"], "duration": x.get("dur")}, "video") <= -3):
             if retire(x.get("file") or ""):
@@ -689,7 +695,7 @@ def prep(songs):
                 try:
                     res = [r for r in search(f"{artist} {track}".strip(), kind) if not r["have"]
                            and all(w in norm(r["title"]) for w in want)     # the song itself, not just the same artist
-                           and (r["score"] >= 2 or (r["score"] >= 0 and by_artist(r)))   # or the artist's own upload
+                           and (r["score"] >= (6 if kind == "video" else 2) or (kind != "video" and r["score"] >= 0 and by_artist(r)))
                            and r.get("trusted", True)]
                 except Exception:
                     res = []
