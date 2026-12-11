@@ -5405,14 +5405,14 @@ class Spotify:
                  "art": ((t.get("album") or {}).get("images") or [{}])[-1].get("url", "")}
                 for t in (j.get("tracks") or {}).get("items", [])]
 
-    def request(self, who, uri, track, artist):
+    def request(self, who, uri, track, artist, host=False):
         who = " ".join(str(who or "").split())[:14]
         if not who:
             raise ValueError("Put your name in first")
         if not str(uri).startswith("spotify:track:"):
             raise ValueError("Pick a song from the list")
         waiting = self.line()
-        if len([r for r in waiting if r["who"].lower() == who.lower()]) >= REQUESTS_EACH:
+        if not host and len([r for r in waiting if r["who"].lower() == who.lower()]) >= REQUESTS_EACH:   # the owner's app: no limit
             raise ValueError(f"You've got {REQUESTS_EACH} songs waiting. " + ("Wait for those to play first!" if self.jukebox() else "Sing those first!"))
         if any(r["uri"] == uri for r in waiting):
             raise ValueError("That one's already in line")
@@ -8351,7 +8351,7 @@ def make_handler(ctl, feed):
                             PIKARAOKE.poll(with_queue=True)
                             return self.send(200, {"ok": True, "pk": True, "requests": PIKARAOKE.guest_line()})
                         else:
-                            SPOTIFY.request(j.get("who"), j.get("uri"), j.get("track", ""), j.get("artist", ""))
+                            SPOTIFY.request(j.get("who"), j.get("uri"), j.get("track", ""), j.get("artist", ""), host=bool(j.get("host")))
                     except ValueError as e:
                         return self.send(400, {"error": str(e)})
                     except OSError as e:

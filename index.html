@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Bar Ticker">
 <meta name="application-name" content="Bar Ticker">
-<meta name="build" content="20261211005454">
+<meta name="build" content="20261211005817">
 <meta name="theme-color" content="#0b0d10">
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -177,7 +177,7 @@
   .nowchips span { background:#ffffff0d; border:1px solid var(--line, #2a2f3a); border-radius:16px; padding:5px 11px; font-size:14px; }
   .nowchips span.hot { border-color:#ff4b4b; color:#ffb0b0; }
   .ptiles.scenes { grid-template-columns:repeat(2,1fr); }
-  #scenes button[data-sc="closing"] { grid-column:1 / -1; }
+  #scenes button[data-sc="closing"], #scenes button[data-sc="nomusic"] { grid-column:1 / -1; }
   .scLbl { grid-column:1 / -1; font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:6px 0 -2px; }
   .scLbl:not(:first-child) { margin-top:14px; }
   .scLbl small { text-transform:none; letter-spacing:0; font-weight:500; opacity:.7; margin-left:6px; }
@@ -424,8 +424,9 @@
     <button data-sc="trivia"><span class="ico">🧠</span><b>Trivia night</b><i>Join screen up</i></button>
     <button data-sc="closing"><span class="ico">🌙</span><b>Closing time</b><i>Music off, dim, scores</i></button>
     <div class="scLbl">🎵 Music tonight <small>pick one</small></div>
-    <button data-sc="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>Guests pick the music</i></button>
-    <button data-sc="pikaraoke"><span class="ico">🎤</span><b>Karaoke</b><i>Karaoke or sing along</i></button>
+    <button data-sc="jukepc"><span class="ico">💻</span><b>Jukebox on the PC</b><i>Music from the PC, game on the TV</i></button>
+    <button data-sc="jukebox"><span class="ico">📺</span><b>Jukebox on the TV</b><i>Spotify on the Fire TV</i></button>
+    <button data-sc="pikaraoke"><span class="ico">🎤</span><b>Karaoke</b><i>On the PC: karaoke or sing along</i></button>
     <button data-sc="bluetooth"><span class="ico">📱</span><b>Bluetooth</b><i>Music from a phone</i></button>
     <button data-sc="nomusic"><span class="ico">🔇</span><b>No music</b><i>TV sound only</i></button>
   </div>
@@ -727,13 +728,17 @@
   <h2>🎵 Music</h2>
   <div class="lbl" style="margin:0 0 6px">What's playing tonight? <small class="dim">(pick one)</small></div>
   <div class="ptiles" id="spMode" style="margin-bottom:8px;grid-template-columns:repeat(3,1fr)">
-    <button data-m="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>Guests' songs just play</i></button>
+    <button data-m="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>On the PC or the TV</i></button>
     <button data-m="pikaraoke"><span class="ico">🎤</span><b>Karaoke</b><i>On the karaoke PC</i></button>
     <button data-m="bluetooth"><span class="ico">📱</span><b>Bluetooth</b><i>Music from a phone</i></button>
   </div>
   <p class="hint" id="spModeNote" style="margin:0 0 8px"></p>
   <div id="ampNote" hidden style="margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#ffbe0018;border:1px solid #ffbe0055;font-size:15px"></div>
   <div class="seg" id="jukeOn" hidden style="margin:0 0 12px"><span class="segLabel">Jukebox plays on</span><button data-on="tv">📺 TV</button><button data-on="pc">💻 Karaoke PC</button></div>
+  <div id="fillBox" hidden style="margin:0 0 12px">
+      <div class="switch"><span>🎲 Keep the music going <small class="dim">(nobody's picked anything for a minute: random songs start)</small></span><input type="checkbox" id="spFill"></div>
+      <div class="fillKinds" id="spFillKinds"><button data-k="newcountry">🆕 Today's country</button><button data-k="country">🤠 Country hits</button><button data-k="oldcountry">🎻 Old country</button><button data-k="90s">📼 90s</button><button data-k="grunge">🎸 90s grunge</button><button data-k="rap">🎤 Rap</button><button data-k="2000s">💿 2000s</button></div>
+  </div>
   <div id="tvBtns" hidden style="display:flex;gap:8px;margin:0 0 12px"><button class="btn" id="tvTestPc" style="flex:1">📺 Show karaoke PC on the TV</button><button class="btn ghost" id="tvTestHome" style="flex:1">↩ Back to the game (Fire TV)</button></div>
   <p class="hint" id="tvMsg" style="margin:-6px 0 12px" hidden></p>
   <div id="songBox" hidden style="margin:0 0 12px">
@@ -808,6 +813,11 @@
         <div class="lbl" style="margin:0 0 4px">🙋 Up next <small class="dim">(guests add songs at ticker.local/play)</small></div>
         <div id="spReq" class="hint"></div>
         <button class="btn ghost" id="spSkip" hidden>⏭️ Skip this song</button>
+        <div id="jkPick" style="margin-top:12px">
+          <div class="lbl" style="margin:0 0 6px">🔎 Play a song</div>
+          <div style="display:flex;gap:8px"><input id="jkQ" type="text" placeholder="Song or artist" enterkeyhint="search" style="flex:1;min-width:0;width:auto"><button class="btn" id="jkGo" style="flex:0 0 auto;width:auto;padding:0 18px">Find</button></div>
+          <div id="jkRes" style="margin-top:8px"></div>
+        </div>
       </div>
       
       <p class="hint" id="spNow" style="margin:6px 0 0"></p>
@@ -1025,9 +1035,8 @@
       <p class="hint" id="spErr" style="color:#ff6b6b"></p>
       <button class="btn ghost" id="spOff" hidden style="margin-top:6px">Disconnect Spotify</button>
     </details>
-        <details class="sec item" id="spMore"><summary><span>🎲 Random music &amp; options</span></summary>
-      <div class="switch"><span>🎲 Keep the music going <small class="dim">(nothing playing and no requests for 1 minute: random songs start)</small></span><input type="checkbox" id="spFill"></div>
-      <div class="fillKinds" id="spFillKinds"><button data-k="newcountry">🆕 Today's country</button><button data-k="country">🤠 Country hits</button><button data-k="oldcountry">🎻 Old country</button><button data-k="90s">📼 90s</button><button data-k="grunge">🎸 90s grunge</button><button data-k="rap">🎤 Rap</button><button data-k="2000s">💿 2000s</button></div>
+        <details class="sec item" id="spMore"><summary><span>🧼 Clean words &amp; song options</span></summary>
+      <p class="hint" style="margin:6px 0">Random music is on the Music tab, under Jukebox.</p>
       <div class="switch"><span>🧼 Clean words <small class="dim">(swear words and slurs show as f***)</small></span><input type="checkbox" id="spClean"></div>
       <div class="karaOnly seg" id="spGap" style="margin-top:10px"><span class="segLabel">⏸️ Pause between songs</span><button data-s="0">Off</button><button data-s="2">2 s</button><button data-s="4">4 s</button><button data-s="6">6 s</button></div>
       </details>
@@ -4426,7 +4435,7 @@ $("#panelCheckBtn").onclick = async () => {
     const PKON = sp.mode === "pikaraoke", BT = sp.mode === "bluetooth";
     $("#spBox").hidden = PKON || BT; $("#pkBox").hidden = !PKON;
     $("#songBox").hidden = PKON || !shown;
-    $("#spModeNote").textContent = {jukebox: "Jukebox: guests add songs at ticker.local/play and they just play. No words.",
+    $("#spModeNote").textContent = {jukebox: "Jukebox: Spotify plays what guests add at ticker.local/play, what you pick here, or random songs. No words. On the PC, the TV stays free for the game.",
       bluetooth: "Bluetooth: play Spotify (or anything) from a phone paired to the amp. The ticker just shows the song.",
       pikaraoke: "Karaoke: the karaoke PC plays karaoke (the music, the singer leads) or sing along (the real song with the words on screen). The video always goes out the PC's HDMI to the TV."}[shown] || "Pick one above.";
     const amp = PKON ? ["MIC", "Karaoke plays from the PC through the mic receiver."]
@@ -4440,7 +4449,7 @@ $("#panelCheckBtn").onclick = async () => {
     if (amp) $("#ampNote").innerHTML = `🔈 <b>Set the amp switch to ${amp[0]}.</b> <span class="dim">${amp[1]}</span>`;
     $("#spSing").hidden = shown !== "jukebox" || !(sp.now && sp.now.track);
     if (PKON) pkPaint();
-    $("#jukeOn").hidden = shown !== "jukebox";
+    $("#jukeOn").hidden = shown !== "jukebox"; $("#fillBox").hidden = shown !== "jukebox";
     document.querySelectorAll("#jukeOn button").forEach(b => b.classList.toggle("on", b.dataset.on === (sp.juke_on || "tv")));
     document.querySelectorAll("#spMode button").forEach(b => b.classList.toggle("on", b.dataset.m === shown));
     document.body.classList.toggle("juke", juke);
@@ -4585,6 +4594,23 @@ $("#panelCheckBtn").onclick = async () => {
     try { kv = await kcall({action: "music", on}); } catch (e) {}
     kpaint(); toast(on ? "▶️ Music on" : "⏹ Music stopped. Nothing will start by itself.");
   };
+  let jkList = [];
+  const jkFind = async () => { const q = $("#jkQ").value.trim(); if (!q) return;
+    $("#jkRes").innerHTML = '<p class="hint">Looking…</p>';
+    try { const r = await (await fetch("/api/songs?q=" + encodeURIComponent(q))).json();
+      if (r.error) { $("#jkRes").innerHTML = `<p class="hint">${esc(r.error)}</p>`; return; }
+      jkList = r.results || [];
+      $("#jkRes").innerHTML = jkList.map((x, i) => `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ffffff10"><span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.track)}</b><small class="dim">${esc(x.artist || "")}</small></span>
+        <button class="btn ghost" data-i="${i}" data-how="add" style="flex:0 0 auto;width:auto;margin:0;padding:12px 14px">➕ In line</button><button class="btn" data-i="${i}" data-how="next" style="flex:0 0 auto;width:auto;margin:0;padding:12px 14px">▶️ Next</button></div>`).join("") || '<p class="hint">Nothing found.</p>';
+    } catch (e) { $("#jkRes").innerHTML = '<p class="hint">Couldn\'t search Spotify.</p>'; } };
+  $("#jkGo").onclick = jkFind; $("#jkQ").onkeydown = e => { if (e.key === "Enter") jkFind(); };
+  $("#jkRes").onclick = async e => { const b = e.target.closest("button[data-i]"); if (!b) return; const x = jkList[+b.dataset.i]; if (!x) return;
+    const send = body => fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)}).then(r => r.json()).catch(() => ({error: "Couldn't reach the ticker"}));
+    const r = await send({who: "House", uri: x.uri, track: x.track, artist: x.artist, host: true});
+    if (r.error) return toast(r.error);
+    if (b.dataset.how === "next") await send({action: "next", uri: x.uri});
+    toast(b.dataset.how === "next" ? `⬆ ${x.track} plays next` : `➕ ${x.track} is in line`);
+    $("#jkRes").innerHTML = ""; $("#jkQ").value = ""; kv = await kcall().catch(() => kv); kpaint(); };
   $("#spReq").onclick = async e => { const b = e.target.closest("button[data-a]"); if (!b) return;
     const r = await fetch("/api/songs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({action: b.dataset.a, uri: b.dataset.u})}).then(r => r.json()).catch(() => ({}));
     toast(r.error || (b.dataset.a === "remove" ? "✕ Taken out of line" : "⬆ Plays next")); kv = await kcall().catch(() => kv); kpaint(); };
@@ -4848,7 +4874,8 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const sp = (KV && KV.spotify) || {};
     if ((KV && KV.pikaraoke && KV.pikaraoke.on) || sp.mode === "pikaraoke") return "pikaraoke";   // the PC plays; Spotify stays off
     if (sp.music_on === false || !sp.mode) return null;
-    return {pikaraoke: "pikaraoke", jukebox: "jukebox", bluetooth: "bluetooth"}[sp.mode] || "other";   // same three as the Music tab
+    if (sp.mode === "jukebox") return sp.juke_on === "pc" ? "jukepc" : "jukebox";   // same jukebox, two places it can play
+    return {pikaraoke: "pikaraoke", bluetooth: "bluetooth"}[sp.mode] || "other";   // same three as the Music tab
   }
   function activeScene() {
     if (GV && GV.state && GV.state !== "off") return "trivia";
@@ -4939,12 +4966,14 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     } else if (sc === "trivia") {
       if (KV && KV.on) await post("/api/karaoke", {action: "stop"}).catch(() => {});
       await post("/api/game", {action: "open"}); toast("Join screen is up: tap Start when everyone has joined (ticker.local/play)");
-    } else if (sc === "bluetooth" || sc === "jukebox" || sc === "pikaraoke") {
+    } else if (sc === "bluetooth" || sc === "jukebox" || sc === "jukepc" || sc === "pikaraoke") {
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"}).catch(() => {});
-      try { await post("/api/karaoke", {action: "mode", mode: sc}); } catch (x) {}
+      let warn = "";
+      try { await post("/api/karaoke", {action: "mode", mode: sc === "jukepc" ? "jukebox" : sc});
+        if (sc === "jukebox" || sc === "jukepc") warn = (await post("/api/karaoke", {action: "juke_on", where: sc === "jukepc" ? "pc" : "tv"})).warn || ""; } catch (x) {}
       if (sc === "pikaraoke") await post("/api/karaoke", {action: "pk_where", where: "both"}).catch(() => {});   // words back on the LEDs
-      if (KV) { KV.spotify = {...(KV.spotify || {}), mode: sc, music_on: true}; paint(); }
-      toast(sc === "bluetooth" ? "📱 Bluetooth: set the amp switch to BLUETOOTH" : sc === "pikaraoke" ? "🎤 Karaoke on: set the amp switch to MIC. Guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
+      if (KV) { KV.spotify = {...(KV.spotify || {}), mode: sc === "jukepc" ? "jukebox" : sc, music_on: true, ...(sc === "jukepc" ? {juke_on: "pc"} : sc === "jukebox" ? {juke_on: "tv"} : {})}; paint(); }
+      toast(warn ? "⚠️ " + warn : sc === "jukepc" ? "💻 Jukebox on the PC: set the amp switch to MIC. The TV is free for the game" : sc === "jukebox" ? "📺 Jukebox on the TV: set the amp switch to INPUT" : sc === "bluetooth" ? "📱 Bluetooth: set the amp switch to BLUETOOTH" : sc === "pikaraoke" ? "🎤 Karaoke on: set the amp switch to MIC. Guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
     } else if (sc === "nomusic") {                 // the music half off; the ticker stays as it is
       try { await post("/api/karaoke", {action: "mode", mode: "off"}); } catch (x) {}
       if (KV) { KV.spotify = {...(KV.spotify || {}), music_on: false}; KV.pikaraoke = {...(KV.pikaraoke || {}), on: false}; paint(); }
