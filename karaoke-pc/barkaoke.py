@@ -95,7 +95,7 @@ KARAOKE_CHANNELS = ("sing king", "karafun", "stingray karaoke", "the karaoke cha
 # NEVER: "unofficial" and fan videos, dance and drone videos, kids' channels, remixes and sped-up takes.
 # Only 1 and 2 are ever fetched ahead of time.
 NEVER_RECORD = re.compile(
-    r"unofficial|fan[- ]?made|\btribute\b|\breaction\b|\bdance\b|\bdrone\b|\bkids? songs?\b|\bfor kids\b|\bkidz\b"
+    r"unofficial|fan[- ]?made|\btribute\b|\breaction\b|\bdance (video|version|cover|practice|challenge|tutorial|choreo\w*)\b|\bchoreograph\w*|\bdrone\b|\bkids? songs?\b|\bfor kids\b|\bkidz\b"
     r"|\b(8d|slowed|sped up|nightcore|remix|mashup|instrumental|tutorial)\b", re.I)
 COVER = re.compile(r"[\(\[][^)\]]*\bcover\b|\bcover (by|version|song)\b|\bcover\s*$|\bcovers?\s*[-|]|\bcovered by\b", re.I)
 LIVE_TAKE = re.compile(
@@ -134,6 +134,17 @@ def other_take(title):
     return "acoustic" if ACOUSTIC.search(t) else "live" if LIVE_TAKE.search(t) else "cover" if COVER.search(t) else ""
 
 
+def never(title, q=""):
+    """A fan video, remix, tutorial...: never the record. Unless the word that says so is in the song that was asked
+    for ("Ignition (Remix)", "Tribute")."""
+    asked = set(norm(q).split())
+    for m in NEVER_RECORD.finditer(title or ""):
+        w = norm(m.group(0)).split()
+        if not w or not all(x in asked for x in w):
+            return True
+    return False
+
+
 def not_the_record(title):
     """Not the record at all, or another take of it (cover, concert, acoustic)."""
     return bool(NEVER_RECORD.search(title or "")) or bool(other_take(title))
@@ -165,7 +176,7 @@ def rank(r, kind, q=""):
         topic = ch.endswith(" - topic")                         # YouTube's album-cover upload of the record
         trusted = trusted_channel(t, ch, q) or "music" == ch[-5:] and norm(ch[:-5]) in norm(t)
         take, asked = other_take(t), norm(q).split()
-        if NEVER_RECORD.search(t):
+        if never(t, q):
             sc = -10.0                                          # fan video, dance video, remix...: never
         elif someone_else(t, ch):                               # a talent show, somebody else singing it: last of all,
             sc = 13.0 if "cover" in asked[-2:] else 0.5         # unless a cover is what was asked for
@@ -259,7 +270,7 @@ def search(q, kind):
              if v.get("kind") == kind and want and all(w in norm(v.get("title")) for w in want.split()) and have(k)][:8]
     asks_cover = "cover" in want.split()[-2:]
     for r in local:                                           # a copy on the PC isn't good just because it's here
-        if kind == "video" and not asks_cover and (someone_else(r.get("title"), r.get("channel")) or NEVER_RECORD.search(r.get("title") or "") or COVER.search(r.get("title") or "")):
+        if kind == "video" and not asks_cover and (someone_else(r.get("title"), r.get("channel")) or never(r.get("title"), q) or COVER.search(r.get("title") or "")):
             r["score"], r["other"] = 0.5, True                # somebody else singing: after everything YouTube has
         elif WORDS_OK["ok"].get(r["yt"]):
             r["score"] = 11.0                                 # words checked: before a copy that isn't
@@ -288,7 +299,7 @@ def search(q, kind):
              "dur": int(j.get("duration") or 0), "kind": kind, "have": bool(have(j["id"])),
              "thumb": f"https://i.ytimg.com/vi/{j['id']}/mqdefault.jpg"}
         r["score"] = rank({"title": r["title"], "channel": r["channel"], "duration": r["dur"]}, kind, q)
-        r["trusted"] = kind != "video" or (trusted_channel(r["title"], r["channel"], q) and not not_the_record(r["title"])
+        r["trusted"] = kind != "video" or (trusted_channel(r["title"], r["channel"], q) and not never(r["title"], q) and not other_take(r["title"])
                                            and not someone_else(r["title"], r["channel"]))
         if kind == "video" and someone_else(r["title"], r["channel"]):
             r["other"] = True
