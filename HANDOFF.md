@@ -93,6 +93,12 @@ and `C:\ProgramData\karaoke` is readable (logs, cache). No shell on the PC from 
   Parker McCollum "What Kinda Man" (first sung line at 80.9 s after a skit), "Burn It Down" (a known problem song).
   Captions on the PC's sing-alongs: about 11 label-made, 33 automatic, 32 none. `REVIEW_V` 3.
 
+- **v62: picker.** `barkaoke.py` `not_the_record()` (concert, TV performance, cover, unofficial/fan video, dance,
+  drone, kids, acoustic, dated uploads) = never a sing along; `trusted_channel()` (artist's own, label, VEVO, Topic)
+  is required for songs fetched ahead of time and for replacement videos. `purge_junk` retires what's already in the
+  library by title (moved to `retired`, not deleted); the next prep batch fetches a proper one. Guests still see
+  untrusted results, ranked lower. App: the Simple/Everything card is now a small icon by the refresh button.
+
 ## Next (recommended to Andrew)
 1. **Line-by-line listening for sing-alongs.** Vosk is installed on the PC but unused. Isolate the singer (middle of the mix, voice range), recognize sung words with times, match to the lyrics, place every line where it's sung, grade on-time from that, run overnight on every sing-along, redo failures. Tonight's check only catches a constant offset.
 2. Confirm on real hardware: v56 installed; Plastic Cigarette redone ("words are off" on its Music tab report card); TV crawl, countdown and version label look right.

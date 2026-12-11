@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Bar Ticker">
 <meta name="application-name" content="Bar Ticker">
-<meta name="build" content="20261211011546">
+<meta name="build" content="20261211014533">
 <meta name="theme-color" content="#0b0d10">
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -399,7 +399,8 @@
 </head>
 <body>
 <h1><span class="dot" id="dot"></span>Bar Ticker
-  <button class="refresh" id="refreshBtn" aria-label="Refresh scores">
+  <button class="refresh" id="viewBtn" aria-label="Simple or everything" style="margin-left:auto;margin-right:8px;font-size:20px"></button>
+  <button class="refresh" id="refreshBtn" aria-label="Refresh scores" style="margin-left:0">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
   </button>
@@ -419,13 +420,6 @@
   <button data-mode="setup"><span class="ti">⚙️</span>Setup</button>
 </div>
 <div id="takeBar" hidden><span id="takeTxt"></span><button id="takeStop">⏹ Back to ticker</button></div>
-
-<div class="panel" data-panel="home" id="viewBox">
-  <div class="viewPick" id="viewPick">
-    <button data-v="simple"><span>👍</span><b>Simple</b><small>Just the basics</small></button>
-    <button data-v="all"><span>🛠️</span><b>Everything</b><small>All the settings</small></button>
-  </div>
-</div>
 
 <div class="card panel" data-panel="home" id="homeNow">
   <div class="nowhead"><span class="nowico" id="nowIco">📺</span><div><div class="nowlbl">On the ticker right now</div><div class="nowtxt" id="nowTxt">…</div></div></div>
@@ -5181,11 +5175,12 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   try { view = localStorage.getItem("view") || "simple"; } catch (e) {}
   const paint = () => {
     document.body.classList.toggle("simple", view === "simple");
-    document.querySelectorAll("#viewPick button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
+    $("#viewBtn").textContent = view === "simple" ? "👍" : "🛠️";      // shows the view you're in; tap to flip
+    $("#viewBtn").title = view === "simple" ? "Simple view. Tap for everything" : "Everything. Tap for the simple view";
     const cur = document.querySelector("#tabs button.picked");
     if (view === "simple" && cur && ["scroll", "setup", "alerts", "shows"].includes(cur.dataset.mode)) goPanel("home");
   };
-  $("#viewPick").onclick = e => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v;
+  $("#viewBtn").onclick = () => { view = view === "simple" ? "all" : "simple";
     try { localStorage.setItem("view", view); } catch (x) {}
     paint(); toast(view === "simple" ? "👍 Simple: just the basics" : "🛠️ Everything: the Ticker and Setup tabs are back"); };
   paint();

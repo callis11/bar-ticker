@@ -84,6 +84,31 @@ KARAOKE_CHANNELS = ("sing king", "karafun", "stingray karaoke", "the karaoke cha
                     "cc karaoke", "zzang karaoke", "karaokey", "sunfly", "musisi karaoke", "karaoke hits", "singsong")
 
 
+# A sing along must be the record itself. These in a title mean it isn't: a concert, a TV performance, a cover,
+# a fan's video, a dance or drone video, a kids' channel, an acoustic or sped-up take. (Seen in the bar's library:
+# "live@Paradiso", "Paycor Stadium - August 3", "Unofficial Music Video", "Dance Performance", "Drone Footage".)
+NOT_THE_RECORD = re.compile(
+    r"unofficial|fan[- ]?made|\btribute\b|\breaction\b|\bdance\b|\bdrone\b|\bkids? songs?\b|\bfor kids\b|\bkidz\b|\bperformance\b|\bsessions?\b|\bacoustic\b"
+    r"|live\s*@|[\(\[]\s*live\b|\blive\s*[\)\]]|\blive (at|from|in|on|version|performance)\b|-\s*live\s*$"
+    r"|[\(\[]\s*cover\b|\bcover\s*[\)\]]|\bcover (by|version)\b|\b(stadium|arena|amphitheat\w+|concert|festival|finale|tour)\b"
+    r"|the voice|american idol|tiny desk|opry|\b(8d|slowed|sped up|nightcore|remix|mashup|instrumental|tutorial)\b"
+    r"|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\.? \d{1,2},? ?(19|20)\d\d|\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", re.I)
+
+
+def not_the_record(title):
+    return bool(NOT_THE_RECORD.search(title or ""))
+
+
+def trusted_channel(title, channel):
+    """The artist's own channel, their label, VEVO, or YouTube's album upload ("Topic")."""
+    t, ch = (title or "").lower(), (channel or "").lower()
+    if not ch:
+        return False
+    own = norm(ch.replace("vevo", "")).replace(" ", "")
+    return (ch.endswith(" - topic") or ch.endswith("vevo") or "official" in ch or "records" in ch
+            or (len(own) >= 3 and own in norm(t).replace(" ", "")))
+
+
 def rank(r, kind):
     t, ch = (r.get("title") or "").lower(), (r.get("channel") or "").lower()
     sc = 0.0
@@ -100,9 +125,11 @@ def rank(r, kind):
         sc -= 4 if "karaoke" in t else 0
         sc -= 4 if re.search(r"\b(lyrics?|lyric video)\b", t) else 0   # words already on it: ours would double up
         sc -= 2 if re.search(r"\b(cover|live|reaction|tutorial|instrumental|8d|slowed|sped up|remix)\b", t) else 0
-        trusted = topic or ch.endswith("vevo") or "official" in ch or "records" in ch or "music" == ch[-5:] and norm(ch[:-5]) in norm(t)
-        if not trusted:                                         # a stranger's upload: must look like the artist's own
-            sc -= 2 if ch and norm(ch.replace("vevo", "")) not in norm(t).replace(" ", "") and norm(ch) not in norm(t) else 0
+        if not_the_record(t):
+            sc -= 10                                            # a concert, cover, fan video...: never
+        trusted = trusted_channel(t, ch) or "music" == ch[-5:] and norm(ch[:-5]) in norm(t)
+        if not trusted:                                         # a stranger's upload ("official video" in a title is easy to fake)
+            sc -= 3 if ch else 0
             words = re.sub(r"[\(\[].*?[\)\]]", " ", t).split()
             sc -= 4 if len(words) > 9 else 0                   # "Song - Artist A heartfelt and introspective song"
     d = r.get("duration") or 0
@@ -200,6 +227,7 @@ def search(q, kind):
              "dur": int(j.get("duration") or 0), "kind": kind, "have": bool(have(j["id"])),
              "thumb": f"https://i.ytimg.com/vi/{j['id']}/mqdefault.jpg"}
         r["score"] = rank({"title": r["title"], "channel": r["channel"], "duration": r["dur"]}, kind)
+        r["trusted"] = kind != "video" or (trusted_channel(r["title"], r["channel"]) and not not_the_record(r["title"]))
         qw = [w for w in want.split() if len(w) > 2]          # the song and artist asked for must be in it
         if qw:
             hit = sum(w in norm(r["title"] + " " + r["channel"]) for w in qw) / len(qw)
@@ -524,7 +552,7 @@ def better_version(base, kind):
     tried = set(TRIES.get(key, [])) | {y for y, v in LIB.items() if v.get("kind") == kind and norm(song_name(v.get("title"))) == key}
     if yt:
         tried.add(yt)
-    res = [r for r in search(name, kind) if r["yt"] not in tried and not r.get("have") and r["score"] >= 0]
+    res = [r for r in search(name, kind) if r["yt"] not in tried and not r.get("have") and r["score"] >= 0 and r.get("trusted", True)]
     TRIES[key] = sorted(tried | ({res[0]["yt"]} if res else set()))
     with open(TRIES_FILE, "w", encoding="utf-8") as f:
         json.dump(TRIES, f)
@@ -539,7 +567,9 @@ def better_version(base, kind):
 def purge_junk():
     """Sing-along videos picked before the stricter check (stock footage, fan uploads): move them out."""
     for yt, x in list(LIB.items()):
-        if x.get("kind") == "video" and x.get("channel") and rank({"title": x["title"], "channel": x["channel"], "duration": x.get("dur")}, "video") <= -3:
+        if x.get("kind") != "video":
+            continue
+        if not_the_record(x.get("title")) or (x.get("channel") and rank({"title": x["title"], "channel": x["channel"], "duration": x.get("dur")}, "video") <= -3):
             if retire(x.get("file") or ""):
                 log("junk upload retired:", x["title"], "/", x["channel"])
 
@@ -641,7 +671,8 @@ def prep(songs):
                 try:
                     res = [r for r in search(f"{artist} {track}".strip(), kind) if not r["have"]
                            and all(w in norm(r["title"]) for w in want)     # the song itself, not just the same artist
-                           and (r["score"] >= 2 or (r["score"] >= 0 and by_artist(r)))]   # or the artist's own upload
+                           and (r["score"] >= 2 or (r["score"] >= 0 and by_artist(r)))   # or the artist's own upload
+                           and r.get("trusted", True)]
                 except Exception:
                     res = []
                 if res:
