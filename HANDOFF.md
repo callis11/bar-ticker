@@ -1,13 +1,39 @@
-# Handoff: bar ticker + karaoke PC (as of Dec 11, 2026, 12:20 am)
+# Handoff: bar ticker + karaoke PC (as of Dec 11, 2026, 7:50 am)
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
+
+## WHERE THINGS STAND (Dec 11, 7:50 am) -- read this first
+- **Main = commit 4df66dc, karaoke PC version 70.** Everything below is merged. No open branches with unmerged work.
+- **Merged this morning (7:35-7:45 am), NOT yet confirmed on the real hardware:**
+  1. Voice timing switched on for sing-alongs (v69). Details: "VOICE TIMING SWITCHED ON" section below.
+  2. Karaoke version picker rejects ukulele / piano / key-changed uploads unless asked for.
+  3. Guest page: "Words checked" in search results and "Ready now" marks on every song list (v70).
+  4. Removing a song from the Basement Top 10 fixed (ticker).
+- **First thing to do in a new chat** (the session must be linked to the karaoke PC; built-in browser, localhost only):
+  - `http://localhost:5555/api/info` -> `version` should be 70.
+  - `http://localhost:5556/status?voice=1` -> `voice.on` true, `voice.used` (lines / fill counts) climbing, `voice.running`.
+  - `http://localhost:5555/api/ready` -> the map the guest page's marks come from (1 = words checked).
+  - Stage `C:\ProgramData\karaoke\wordfinder.log` (read-only folder grant) and look for "voice timing put to use"
+    lines and any errors after the update. A check was scheduled for 7:55 am in the old chat; its result may not be here.
+- **Waiting on Andrew:** try removing the bad Top 10 song again; try "Jukebox on the PC" (Spotify is installed and
+  signed in on the PC as of 7:30 am, untested; if music plays on another computer, pick the PC by name in
+  `SPOTIFY.device_for`); play 5-6 sing-alongs and say which feel off.
+- **Known limits:** voice timing ~5.5 min a song, ~180 sing-alongs left (runs any time nothing is playing, not just
+  at night); on-the-fly requests still use the fast method and are upgraded later; nothing voice-timed has been
+  judged by ear yet.
+- **Ideas offered, none built** (Andrew hasn't picked): "up next" singer on the ticker; party favorites first in the
+  overnight queue; duet colors; countdown dots before a line; applause meter + leaderboard; guest thumbs-down for
+  "words were off"; key/tempo buttons; game-aware music dip on a score; morning recap; theme nights.
+- **How we work:** push to a `claude/...` branch, ask "Want me to merge X into main?", merge on yes (direct pushes to
+  main get blocked). Bump `karaoke-pc/pc-version.txt` for any PC change. Tell Andrew what changed, plainly. Always
+  update this file. `TASK-voice-timing.md` is the brief for an extra-effort pass (remind him to switch effort first).
 
 ## The setup
 - **Ticker** (Pi 4, 5 LED panels, 192.168.5.0 / ticker.local): `ticker.py`, phone app `index.html` (Home / Ticker / Music / Setup), guest page `play.html` (ticker.local/play). Pulls GitHub every 2 minutes on its own.
 - **Karaoke PC** (wo-we P7, Windows 11, karaoke.local): `karaoke-pc/barkaoke.py` (player :5555, TV page `tv.html`) and `karaoke-pc/wordfinder.py` (words + report cards :5556). Updates when `karaoke-pc/pc-version.txt` changes (checks every 15 min), or right away in admin PowerShell:
   `Set-ExecutionPolicy -Scope Process Bypass -Force; irm https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/apply.ps1 | iex`
   The TV shows the installed version in its bottom-right corner.
-- **PC version on main: 57** (58 is on the branch below). Andrew had 54 at last check; 55 to 57 not confirmed.
+- **PC version on main: 70.** The PC was on 68 at 6:50 am Dec 11; 69 and 70 not confirmed yet.
 
 ## Done Dec 10-11 (all pushed)
 - Sing along picks: official music video, then album version (YouTube "Topic"), then the artist's own uploads. Stranger, lyric and stock-footage uploads rejected; junk already downloaded moved to `songs\retired` every 10 min.
@@ -261,7 +287,7 @@ Still open: ~~Spotify on the karaoke PC~~ for "Jukebox on the PC" (Andrew has to
 ~5.5 min a song means the ~180 sing-alongs take about two quiet nights.
 
 ## Next (recommended to Andrew)
-0. **Tomorrow (Dec 11), with Andrew, at higher effort: the full brief is `TASK-voice-timing.md`.** Andrew will switch Fable 5.2 from medium to extra effort
+0. **(A first version of this was built and switched on Dec 11, 7:30 am; what's left is at the bottom of `TASK-voice-timing.md`.) With Andrew, at higher effort: the full brief is `TASK-voice-timing.md`.** Andrew will switch Fable 5.2 from medium to extra effort
    for this one conversation, then back. Start by reminding him to switch it. The job: read the voice timing scores
    (`localhost:5556/status?voice=1`: voice timing vs label captions, next to today's way on the same songs) and
    decide (a) when voice timing overrides captions / the karaoke version / the lyrics site, (b) the per-line
