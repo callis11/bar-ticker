@@ -8134,7 +8134,20 @@ def make_handler(ctl, feed):
                     out.append({"id": g["id"], "league": g["league"], "away": g["away"], "home": g["home"], "ascore": g.get("ascore"),
                                 "hscore": g.get("hscore"), "state": g.get("state"), "detail": g.get("detail"), "start": g.get("start"),
                                 "team": ab, "name": info[0], "c1": rgb_hex(info[1]), "close": bool(is_close(g))})
-                return self.send(200, {"on": bool(ctl.tv_teams), "now": time.time(), "games": out, "alerts": [a for a in TV_FEED if time.time() - a["at"] < 60]})
+                # the LEDs are busy with karaoke words: send live games so the TV can carry the scores instead
+                words_on = bool(PIKARAOKE.cfg.get("words")) and bool(PIKARAOKE.now)
+                live = []
+                if words_on:
+                    for g in feed.games:
+                        if g.get("state") != "in":
+                            continue
+                        tag = "OT" if is_ot(g) else "UPSET" if is_upset(g) else "CLOSE" if is_close(g) else ""
+                        live.append({"id": g["id"], "league": g["league"], "away": g["away"], "home": g["home"],
+                                     "ascore": g.get("ascore"), "hscore": g.get("hscore"), "detail": g.get("detail"),
+                                     "tv": g.get("tv") or "", "tag": tag, "mine": bool(mine(g)[0])})
+                    live.sort(key=lambda x: (not x["mine"], not x["tag"]))
+                return self.send(200, {"on": bool(ctl.tv_teams), "now": time.time(), "games": out, "words_on": words_on, "live": live[:20],
+                                       "alerts": [a for a in TV_FEED if time.time() - a["at"] < 60]})
             elif path == "/api/state":
                 games = [dict(g, mine=bool(mine(g)[0]), close=is_close(g), linger=feed.linger_left(g))
                          for g in feed.games]

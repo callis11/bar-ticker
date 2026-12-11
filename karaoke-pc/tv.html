@@ -61,6 +61,15 @@
   .tvstrip .g small { font-size:1.2vw; font-weight:600; color:var(--dim); }
   .tvstrip .g .live { color:#ff5a5a; font-size:1.1vw; letter-spacing:.15em; }
   .tvstrip.hidden, .tvalert.hidden, .tvnext.hidden { opacity:0; }
+  .scores { position:fixed; left:0; right:0; bottom:0; height:2.9vw; overflow:hidden; background:rgba(0,0,0,.72); transition:opacity .6s;
+            border-top:1px solid rgba(255,255,255,.12); font-size:1.5vw; font-weight:700; color:#fff; white-space:nowrap; }
+  .scores.hidden { opacity:0; }
+  .scores .run { display:inline-flex; align-items:center; height:100%; gap:3vw; padding-left:100vw; animation:crawl var(--secs,60s) linear infinite; }
+  .scores .lg { color:var(--dim); font-size:1.1vw; margin-right:.6vw; } .scores .tvc { color:#78aaff; font-size:1.2vw; margin-left:.6vw; }
+  .scores .det { color:#ff6b6b; font-size:1.2vw; margin-left:.6vw; }
+  .scores .tag { background:#ff3b3b; color:#fff; font-size:1vw; padding:.15vw .5vw; border-radius:.4vw; margin-right:.6vw; letter-spacing:.08em; }
+  .scores .mine { color:#ffd166; }
+  @keyframes crawl { to { transform:translateX(-100%); } }
   .tvalert { position:fixed; left:50%; top:9vw; transform:translateX(-50%); min-width:48vw; max-width:80vw; padding:2vw 3vw; text-align:center; border-radius:2vw;
     background:var(--tc, #0076b6); color:#fff; box-shadow:0 1vw 4vw rgba(0,0,0,.6); transition:opacity .4s, transform .4s; z-index:5; }
   .tvalert.hidden { transform:translateX(-50%) scale(.9); }
@@ -94,6 +103,7 @@
 <div class="next faded" id="next"><h3>UP NEXT</h3><div id="nextList"></div></div>
 
 <div class="tvstrip hidden" id="tvStrip"></div>
+<div class="scores hidden" id="scores"><div class="run" id="scoresRun"></div></div>
 <div class="tvalert hidden" id="tvAlert"></div>
 <div class="tvnext hidden" id="tvNext"></div>
 
@@ -274,9 +284,22 @@ function drawTeams() {
     $("#tvAlert").innerHTML = `<div class="a1">${esc((fresh.words && fresh.words[0]) || fresh.kind.toUpperCase())}</div><div class="a2">${esc(fresh.name)} · ${esc(fresh.score || "")}</div>`; }
   $("#tvAlert").classList.toggle("hidden", Date.now() > alertUntil);
 }
+let scoresKey = "";
+function drawScores() {        // the ticker's LEDs are showing the words: carry the live scores along the bottom of the TV
+  const L = (TV && TV.words_on && TV.live) || [];
+  $("#scores").classList.toggle("hidden", !L.length);
+  if (!L.length) return;
+  const html = L.map(g => `<span class="${g.mine ? "mine" : ""}">${g.tag ? `<span class="tag">${esc(g.tag)}</span>` : ""}<span class="lg">${esc(g.league)}</span>`
+    + `${esc(g.away)} ${esc(g.ascore ?? "")} · ${esc(g.home)} ${esc(g.hscore ?? "")}<span class="det">${esc(g.detail || "")}</span>`
+    + `${g.tv ? `<span class="tvc">${esc(g.tv)}</span>` : ""}</span>`).join("");
+  if (html === scoresKey) return;                       // same games: keep the crawl moving smoothly
+  scoresKey = html;
+  const run = $("#scoresRun"); run.innerHTML = html;
+  run.style.setProperty("--secs", Math.max(25, L.length * 7) + "s");
+}
 async function tvPoll() {
   try { TV = await (await fetch(`http://${PI}/api/tvteams`)).json(); } catch (e) { return; }
-  drawTeams();
+  drawTeams(); drawScores();
 }
 setInterval(tvPoll, 4000); tvPoll(); setInterval(drawTeams, 1000);
 </script>
