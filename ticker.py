@@ -6722,6 +6722,42 @@ def faves_batch(n):
     return [{"artist": a, "track": t} for a, t in batch]
 
 
+CHART_GENRES = {"country": 6, "hip-hop": 18, "pop": 14, "rock": 21, "alternative": 20}   # Apple's genre numbers
+
+
+def chart_batch(n):
+    """New songs from this week's charts (Apple's top songs by style), taking turns through the styles, skipping ones
+    already sent. Keeps the library growing with what people are hearing now. [] if the charts can't be reached."""
+    sent = set(PIKARAOKE.cfg.get("chart_sent", []))
+    out, gs = [], list(CHART_GENRES.items())
+    start = int(PIKARAOKE.cfg.get("chart_at", 0)) % len(gs)
+    gs = gs[start:] + gs[:start]
+    per = max(2, n // len(gs) + 1)
+    for name, gid in gs:
+        try:
+            j = get_json(f"https://itunes.apple.com/us/rss/topsongs/limit=50/genre={gid}/json")
+        except Exception as e:
+            print("charts:", name, e, file=sys.stderr)
+            continue
+        got = 0
+        for e in ((j.get("feed") or {}).get("entry") or []):
+            track = ((e.get("im:name") or {}).get("label") or "").strip()
+            artist = ((e.get("im:artist") or {}).get("label") or "").strip()
+            k = f"{artist}|{track}".lower()
+            if track and artist and k not in sent:
+                out.append({"artist": artist, "track": track})
+                sent.add(k)
+                got += 1
+                if got >= per:
+                    break
+        if len(out) >= n:
+            break
+    PIKARAOKE.cfg["chart_sent"] = sorted(sent)[-3000:]
+    PIKARAOKE.cfg["chart_at"] = start + 1
+    PIKARAOKE.save()
+    return out[:n]
+
+
 def prep_popular():
     """Send the karaoke PC the songs people sing most (Basement Top 10, guests' requests and everything played in
     the last week) so it gets both versions ready.
@@ -6741,18 +6777,25 @@ def prep_popular():
     songs = songs[:40]
     have = {(x["track"].lower(), x["artist"].lower()) for x in songs}
     songs += [x for x in faves_batch(30) if (x["track"].lower(), x["artist"].lower()) not in have]   # the bar favorites, by style
-    PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:70]}).encode(), "application/json", timeout=5)
-    return len(songs[:70])
+    have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
+    try:
+        songs += [x for x in chart_batch(20) if (x["track"].lower(), x["artist"].lower()) not in have]   # this week's charts
+    except Exception as e:
+        print("charts:", e, file=sys.stderr)
+    PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:90]}).encode(), "application/json", timeout=5)
+    return len(songs[:90])
 
 
 def prep_loop():
-    """Every night at 4 am: get the popular songs ready on the karaoke PC (the bar's closed, the PC's free)."""
-    last = None
+    """At 4 am, and again at 2 pm when it's not karaoke night: send the karaoke PC the next batch to get ready
+    (the bar's songs, favorites by style, this week's charts). It fetches them quietly and lines them up carefully."""
+    last = {}
     while True:
         time.sleep(600)
         now = datetime.now()
-        if now.hour == 4 and last != now.date():
-            last = now.date()
+        slot = 4 if now.hour == 4 else 14 if now.hour == 14 and not PIKARAOKE.active() else None
+        if slot is not None and last.get(slot) != now.date():
+            last[slot] = now.date()
             try:
                 n = prep_popular()
                 print("karaoke PC prep:", n, file=sys.stderr)

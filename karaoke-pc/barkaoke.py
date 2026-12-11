@@ -230,7 +230,8 @@ def find_alt(e):
         res = [r for r in search(e["song"], e["alt_kind"]) if r["score"] >= 0]
         if res:
             e["alt"] = res[0]["yt"]
-            DL.want(res[0]["yt"], res[0]["title"], e["alt_kind"], res[0]["channel"], res[0]["dur"], low=True)
+            # a sing along's karaoke version carries its timing and fill: get it right after the guest's video, not later
+            DL.want(res[0]["yt"], res[0]["title"], e["alt_kind"], res[0]["channel"], res[0]["dur"], low=e["alt_kind"] != "karaoke")
     except Exception as ex:
         log("alt search failed:", ex)
 
@@ -411,7 +412,8 @@ class Downloader:
         out = os.path.join(folder, f"{safe}---{j['yt']}.%(ext)s")   # "Title---id.mp4": the word finder reads the title
         h = int(CFG["height"])
         fmt = (f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/b[height<={h}][ext=mp4]/bv*[height<={h}]+ba/b[height<={h}]/b")
-        cmd = [YTDLP, "--no-playlist", "--newline", "--no-warnings", "-f", fmt, "--merge-output-format", "mp4",
+        cmd = [YTDLP, "--no-playlist", "--newline", "--no-warnings", "-f", fmt, "--merge-output-format", "mp4"] + \
+              ([] if j.get("low") else ["-N", "4"]) + [                     # a guest's song: 4 pieces at once, faster
                "--ffmpeg-location", FFMPEG, "-o", out, "https://www.youtube.com/watch?v=" + j["yt"]]
         kw = {"creationflags": HIDE | (0x40 if j.get("low") else 0)} if os.name == "nt" else {}   # hidden; background ones at idle priority,
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,   # same as the word finder
