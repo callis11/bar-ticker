@@ -110,6 +110,15 @@ def rank(r, kind):
     return sc
 
 
+def pc_version():
+    """The update number this PC is on (apply.ps1 saves it next to the player)."""
+    try:
+        with open(os.path.join(HERE, "version.txt"), encoding="utf-8-sig") as f:
+            return f.read().strip()[:8] or "?"
+    except Exception:
+        return "?"
+
+
 # ---------------- library: songs already on the PC ----------------
 LOCK = threading.RLock()
 try:
@@ -831,7 +840,7 @@ class H(BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(u.query)
         if u.path in ("/", "/tv"):
             with open(os.path.join(HERE, "tv.html"), "rb") as f:
-                return self.reply(200, f.read(), "text/html; charset=utf-8")
+                return self.reply(200, f.read().replace(b"{{VER}}", pc_version().encode()), "text/html; charset=utf-8")
         if u.path.startswith("/media/"):
             return self.media(u.path[len("/media/"):])
         if u.path == "/api/info":
@@ -859,7 +868,7 @@ class H(BaseHTTPRequestHandler):
             with LOCK:
                 tl = timeline()
                 return self.reply(200, {"now": public(STATE["now"]), "queue": [public(e, tl) for e in STATE["queue"]],
-                                        "volume": STATE["volume"], "pos": round(player_pos(), 1)})
+                                        "volume": STATE["volume"], "pos": round(player_pos(), 1), "version": pc_version()})
         self.reply(404, {"error": "not here"})
 
     def do_POST(self):
