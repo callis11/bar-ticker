@@ -8137,11 +8137,18 @@ def make_handler(ctl, feed):
                 # the LEDs are busy with karaoke words: send live games so the TV can carry the scores instead
                 words_on = bool(PIKARAOKE.cfg.get("words")) and bool(PIKARAOKE.now)
                 live = []
-                if words_on:
-                    for g in feed.games:
-                        if g.get("state") != "in":
+                if words_on:                             # same games as the top row (My teams / Live / Close, sports, picks) + big moments
+                    pool, have = [], set()
+                    shown = feed.held_games("top") if ctl.pin != "off" else \
+                        [g for g in feed.games if lg_ok(g, set(ctl.leagues))]   # no split: the ticker runs every game in your sports
+                    for g in list(shown) + list(feed.taken_games()):
+                        if g["id"] not in have:
+                            have.add(g["id"]); pool.append(g)
+                    for g in pool:
+                        if g.get("state") not in ("in", "post"):
                             continue
                         tag = "OT" if is_ot(g) else "UPSET" if is_upset(g) else "CLOSE" if is_close(g) else ""
+                        tag = "FINAL" if g.get("state") == "post" and not tag else tag
                         live.append({"id": g["id"], "league": g["league"], "away": g["away"], "home": g["home"],
                                      "ascore": g.get("ascore"), "hscore": g.get("hscore"), "detail": g.get("detail"),
                                      "tv": g.get("tv") or "", "tag": tag, "mine": bool(mine(g)[0])})

@@ -289,7 +289,7 @@ function drawScores() {        // the ticker's LEDs are showing the words: carry
   const L = (TV && TV.words_on && TV.live) || [];
   $("#scores").classList.toggle("hidden", !L.length);
   if (!L.length) return;
-  const html = L.map(g => `<span class="${g.mine ? "mine" : ""}">${g.tag ? `<span class="tag">${esc(g.tag)}</span>` : ""}<span class="lg">${esc(g.league)}</span>`
+  const html = L.map(g => `<span class="${g.mine ? "mine" : ""}">${g.tag ? `<span class="tag"${g.tag === "FINAL" ? ' style="background:#555"' : ""}>${esc(g.tag)}</span>` : ""}<span class="lg">${esc(g.league)}</span>`
     + `${esc(g.away)} ${esc(g.ascore ?? "")} · ${esc(g.home)} ${esc(g.hscore ?? "")}<span class="det">${esc(g.detail || "")}</span>`
     + `${g.tv ? `<span class="tvc">${esc(g.tv)}</span>` : ""}</span>`).join("");
   if (html === scoresKey) return;                       // same games: keep the crawl moving smoothly
