@@ -92,10 +92,11 @@ NOISE = re.compile(r"[\(\[][^)\]]*(karaoke|instrumental|lyrics?|official|video|a
 
 def song_name(title):
     """'Journey - Don't Stop Believin' (Official Karaoke Version) | Sing King' -> "Journey - Don't Stop Believin'"."""
-    t = NOISE.sub("", title or "")
-    t = re.split(r"\s+[|│]\s+", t)[0]
-    t = re.sub(r"\b(karaoke|official music video|official video|lyric video|lyrics)\b", "", t, flags=re.I)
-    return re.sub(r"\s+", " ", t).strip(" -–—|:")
+    words = lambda t: re.sub(r"\s+", " ", re.sub(r"\b(karaoke|official music video|official video|lyric video|lyrics)\b", "", t, flags=re.I)).strip(" -–—|:")
+    for part in re.split(r"\s+[|│]\s+", NOISE.sub("", title or "")):
+        if words(part):                                       # "Karaoke | Pour Me A Drink ...": the first part that says
+            return words(part)                                # anything (it used to come out as "", see have_song)
+    return ""
 
 
 KARAOKE_CHANNELS = ("sing king", "karafun", "stingray karaoke", "the karaoke channel", "karaoke version", "party tyme",
@@ -778,8 +779,15 @@ def free_gb():
 
 def have_song(name, kind):
     k = norm(song_name(name))
-    return bool(k) and any(v.get("kind") == kind and have(y) and (k in norm(song_name(v.get("title"))) or norm(song_name(v.get("title"))) in k)
-                           for y, v in LIB.items())
+    if not k:
+        return False
+    for y, v in LIB.items():
+        t = norm(song_name(v.get("title")))
+        if len(t) < 2 or v.get("kind") != kind:               # (a title that boils down to nothing is "inside" every name: Dec 12,
+            continue                                          #  one such upload made every song look like it had a karaoke version,
+        if (k in t or t in k) and have(y):                    #  and none were fetched for weeks of batches)
+            return True
+    return False
 
 
 def clean_track(track):
