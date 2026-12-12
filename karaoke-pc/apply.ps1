@@ -107,7 +107,7 @@ foreach ($f in @("ticker.py", "pictures.py")) {
   Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/$($f)?t=$(Get-Date -Format yyyyMMddHHmm)" "$E\$f" }
 $launcher = @"
 import sys, runpy
-log = open(r'$E\engine.log', 'a', buffering=1)
+log = open(r'$E\engine.log', 'a', buffering=1, encoding='utf-8', errors='replace')
 sys.stdout = sys.stderr = log
 sys.argv = ['ticker.py', '--engine', '--ffmpeg', r'$($ff.FullName)']
 runpy.run_path(r'$E\ticker.py', run_name='__main__')
@@ -146,7 +146,7 @@ try { (Invoke-RestMethod "https://raw.githubusercontent.com/callis11/bar-ticker/
 @{ ffmpeg = "$($ff.FullName)"; ytdlp = "$BIN\yt-dlp.exe" } | ConvertTo-Json | Set-Content "$P\barkaoke.json" -Encoding ASCII
 $plaunch = @"
 import sys, runpy
-log = open(r'$P\player.log', 'a', buffering=1)
+log = open(r'$P\player.log', 'a', buffering=1, encoding='utf-8', errors='replace')
 sys.stdout = sys.stderr = log
 sys.argv = ['barkaoke.py']
 runpy.run_path(r'$P\barkaoke.py', run_name='__main__')

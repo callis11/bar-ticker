@@ -64,8 +64,23 @@ os.makedirs(CFG["songs"], exist_ok=True)
 LIB_FILE = os.path.join(CFG["songs"], "library.json")
 
 
+for _s in (sys.stdout, sys.stderr):                 # the log file is opened in Windows' own encoding, which has no emoji:
+    try:                                             # a title like "\U0001f3a4 Karaoke ..." must print as "?", not raise
+        _s.reconfigure(errors="replace")
+    except Exception:
+        pass
+
+
 def log(*a):
-    print(time.strftime("%H:%M:%S"), *a, file=sys.stderr, flush=True)
+    """Never raises. (Dec 11: an emoji in a song title raised here inside the download loop's own error handler and
+    killed the background download thread for the night.)"""
+    try:
+        print(time.strftime("%H:%M:%S"), *a, file=sys.stderr, flush=True)
+    except Exception:
+        try:
+            print(time.strftime("%H:%M:%S"), *(str(x).encode("ascii", "replace").decode() for x in a), file=sys.stderr, flush=True)
+        except Exception:
+            pass
 
 
 def norm(s):
@@ -545,6 +560,14 @@ class Downloader:
 
     def loop(self, guests_only=False):
         while True:
+            try:
+                self.one(guests_only)
+            except Exception as ex:                            # whatever happens, this thread keeps going:
+                log("download loop:", repr(ex)[:200])          # without it nothing is fetched until the player restarts
+                time.sleep(2)
+
+    def one(self, guests_only=False):
+        if True:
             with LOCK:
                 todo = sorted([j for j in self.jobs if j["status"] == "waiting" and not (guests_only and j["low"])], key=lambda j: j["low"])
                 j = todo[0] if todo else None
@@ -557,7 +580,7 @@ class Downloader:
                     self.running.append(j)
             if not j:
                 time.sleep(0.25 if guests_only else 1)
-                continue
+                return
             try:
                 j["t0"] = time.time()
                 was_low = j["low"]
@@ -571,7 +594,8 @@ class Downloader:
             except Exception as ex:
                 log("download failed:", j["title"], ex)
                 with LOCK:
-                    self.jobs.remove(j)
+                    if j in self.jobs:
+                        self.jobs.remove(j)
                     for e in STATE["queue"]:
                         if e["yt"] == j["yt"]:
                             e["status"], e["err"] = "failed", "Couldn't get this one. Try another version."
