@@ -1213,6 +1213,69 @@ def standin_listening():
         return False
 
 
+STANDIN_TEST = threading.Lock()
+
+
+def standin_test():
+    """Can this PC run without the ticker? Starts the PC's own copy of the phone pages on a spare port for a few
+    seconds, the same way standin_loop would, and reports whether they came up. Nothing guests use changes and the
+    ticker doesn't have to be unplugged: /api/standin?test=1. (On Dec 11 these pages had crashed at start 174 times
+    on Windows before anyone noticed; this is how to see it.)"""
+    script = os.path.join(STANDIN_DIR, "ticker.py")
+    port = STANDIN_PORT + 1
+    out = {"ok": False, "installed": os.path.exists(script), "front_door": FRONT["ok"], "ticker_up": STANDIN["up"],
+           "ticker": STANDIN["ticker"], "addresses": sorted(my_ips()), "tv_code": guest_qr().get("url", "")}
+    try:                                                       # what apply.ps1 found when it last set the firewall
+        with open(os.path.join(os.path.dirname(STANDIN_DIR.rstrip("\\/")), "firewall.txt"), encoding="utf-8", errors="replace") as f:
+            out["firewall"] = [x.strip() for x in f.read().splitlines() if x.strip()][:20]
+    except OSError:
+        out["firewall"] = []
+    if not out["installed"]:
+        out["why"] = "the pages aren't on this PC yet (C:\\ProgramData\\karaoke\\standin)"
+        return out
+    if not STANDIN_TEST.acquire(blocking=False):
+        out["why"] = "a test is already running"
+        return out
+    logf = os.path.join(STANDIN_DIR, "standin-test.log")
+    proc, t0 = None, time.time()
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with open(logf, "w") as f:
+            proc = subprocess.Popen([sys.executable, script, "--standin", "--port", str(port)], cwd=STANDIN_DIR,
+                                    stdout=f, stderr=f, **({"creationflags": HIDE} if HIDE else {}))
+        got = {}
+        while time.time() - t0 < 25 and proc.poll() is None and len(got) < 2:
+            for name, path in (("guest_page", "/play"), ("app", "/")):
+                if name not in got:
+                    try:
+                        with direct.open(f"http://127.0.0.1:{port}{path}", timeout=3) as r:
+                            body = r.read()
+                        got[name] = {"bytes": len(body), "music_only": b'class="standin"' in body}
+                    except Exception:
+                        pass
+            if len(got) < 2:
+                time.sleep(1)
+        out.update(got)
+        out["secs"] = round(time.time() - t0, 1)
+        if proc.poll() is not None:
+            out["why"] = f"the pages stopped by themselves (exit {proc.poll()})"
+        out["ok"] = all(got.get(k, {}).get("bytes", 0) > 1000 and got[k]["music_only"] for k in ("guest_page", "app"))
+        if not out["ok"] and "why" not in out:
+            out["why"] = "the pages didn't answer in 25 s"
+    except Exception as e:
+        out["why"] = f"{type(e).__name__}: {e}"[:200]
+    finally:
+        if proc and proc.poll() is None:
+            proc.terminate()
+        try:
+            with open(logf, encoding="utf-8", errors="replace") as f:
+                out["log"] = [x.rstrip()[:200] for x in f.read().splitlines() if x.strip()][-12:]
+        except OSError:
+            out["log"] = []
+        STANDIN_TEST.release()
+    return out
+
+
 def front_door(handler, path):
     """/ or /app -> the phone app, /play -> the guest page: on the ticker when it's on, else on this PC."""
     page = "/play" if path.startswith("/play") else "/"
@@ -1355,6 +1418,8 @@ class H(BaseHTTPRequestHandler):
             return front_door(self, "/" if u.path == "/app" else "/play")
         if u.path == "/api/qr":
             return self.reply(200, guest_qr())
+        if u.path == "/api/standin" and q.get("test"):         # can this PC run without the ticker? (takes up to 25 s)
+            return self.reply(200, standin_test())
         if u.path == "/api/standin":
             return self.reply(200, {"ticker_up": STANDIN["up"], "ticker": STANDIN["ticker"], "running": standin_running(),
                                     "listening": standin_listening(), "front": FRONT["ok"], "note": STANDIN["note"], "ips": sorted(my_ips())})

@@ -29,6 +29,24 @@ foreach ($r in @(@{n="PiKaraoke"; p=5555}, @{n="Karaoke word finder"; p=5556}, @
     foreach ($o in $old) { Remove-NetFirewallRule -Name $o.Name -ErrorAction SilentlyContinue }
     Write-Host "  firewall: '$($r.n)' (port $($r.p)) allowed on any network setting, for devices on the same network only"
   } catch { Write-Host "  firewall: '$($r.n)' left as it was: $($_.Exception.Message)" } }
+# Version 100: what the firewall looks like now, written to a file. update.log doesn't keep what this script
+# prints and nobody has a PowerShell window on this PC from afar, so until now a rule change could not be confirmed.
+# The player shows the file at http://localhost:5555/api/standin?test=1 ("firewall").
+try {
+  $fw = @()
+  foreach ($fwName in @("PiKaraoke", "Karaoke word finder", "Karaoke Spotify words", "Karaoke front door", "Karaoke stand-in apps")) {
+    $fwFound = @(Get-NetFirewallRule -DisplayName $fwName -ErrorAction SilentlyContinue)
+    if ($fwFound.Count -eq 0) { $fw += "$fwName | NO RULE" }
+    foreach ($fwRule in $fwFound) {
+      $fwFrom = @(($fwRule | Get-NetFirewallAddressFilter).RemoteAddress) -join ","
+      $fwPort = @(($fwRule | Get-NetFirewallPortFilter).LocalPort) -join ","
+      $fw += "$fwName | port $fwPort | network setting: $($fwRule.Profile) | from: $fwFrom | on: $($fwRule.Enabled)"
+    }
+  }
+  foreach ($fwNet in @(Get-NetConnectionProfile)) { $fw += "this PC's network '$($fwNet.Name)' is set to $($fwNet.NetworkCategory)" }
+  $fw += "written $(Get-Date -Format s)"
+  Set-Content "$K\firewall.txt" $fw -Encoding ASCII
+} catch { Write-Host "  firewall.txt not written: $($_.Exception.Message)" }
 
 Write-Host "apply: Python"
 $py = "C:\Program Files\Python312\python.exe"
