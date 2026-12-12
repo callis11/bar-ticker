@@ -1904,10 +1904,10 @@ def grade_summary():
             continue
         g = grade(c, b, lib)
         careful += g.get("checked") == "careful"
-        good += acceptable(g, is_video(p))
+        good += plays_fine(g, is_video(p))
         o = g.get("overall") or "?"
         counts[o] = counts.get(o, 0) + 1
-        rows.append({"file": b, "title": title_of(b)[:70], "video": is_video(p), "ok": bool(acceptable(g, is_video(p))),
+        rows.append({"file": b, "title": title_of(b)[:70], "video": is_video(p), "ok": bool(plays_fine(g, is_video(p))),
                      **{k: g.get(k) for k in ("overall", "words", "on_time", "fill", "speed", "parts", "checked", "vcheck")}})
     rows.sort(key=lambda r: ("ABCDF?".index(r["overall"] or "?"), "ABCD?".index(r["fill"] or "?")), reverse=True)
     kinds = {k: {"songs": sum(1 for r in rows if r["video"] == v), "ok": sum(1 for r in rows if r["video"] == v and r["ok"])}
@@ -1944,6 +1944,14 @@ def acceptable(g, video=False):
             return False                                      # not the record's length and not proven all the way through
         return True                                           # (its fill is copied or worked out from the singing)
     return g.get("fill_share") is not None and g["fill_share"] >= ACCEPT["fill"]
+
+
+def plays_fine(g, video=False):
+    """Good enough to SING from. A sing-along shows our words, so it has to be acceptable(). A karaoke version shows its
+    own words on the TV (ours aren't drawn over it), so it plays fine as long as it has words on it at all, however far
+    the lyric site's line times are from its wipe. (Andrew, Dec 12: "karaoke can mostly be what is out there", the work
+    goes into the sing-alongs.) The letters on the report card still say how well OUR copy of its words lines up."""
+    return acceptable(g, True) if video else g.get("words") != "F"
 
 
 def g_rank(g):
@@ -2014,8 +2022,8 @@ def push_until_ok(base, c):
     g = grade(c, base, _lib())
     if not vid and c.get("fills_v") != FILL_V and g.get("on_time") in ("A", "B") and g.get("words") in ("A", "B"):
         return                                                # its fill hasn't been measured yet: judged again after that
-    if acceptable(g, vid) or c.get("better_tries", 0) >= int(CFG.get("better_tries", 3)) or c.get("best_we_can"):
-        return
+    if plays_fine(g, vid) or c.get("better_tries", 0) >= int(CFG.get("better_tries", 3)) or c.get("best_we_can"):
+        return                                                # (a karaoke version: only one with no words on it gets another upload)
     try:
         r = pk_get(f"/api/better?kind={'video' if vid else 'karaoke'}&file=" + urllib.parse.quote(base), timeout=150) or {}   # it searches YouTube: slow
     except Exception as e:
@@ -2332,7 +2340,7 @@ def careful_one():
         FILL_SEEN.discard(base)
         GRADES["at"] = 0
         g = grade(new, base, lib)
-        good = acceptable(g, vid) or (not vid and g.get("on_time") in ("A", "B") and g.get("words") in ("A", "B"))   # fill comes next
+        good = plays_fine(g, vid)
         changed = better and new.get("lines") != c.get("lines")
         review_note("better" if changed else "same", base, ok=bool(good))
         log(f"{base}: overnight review {'changed the words' if changed else 'kept the words'}: "
