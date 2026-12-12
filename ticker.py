@@ -6882,6 +6882,9 @@ KARAOKE_FAVES = {
 }
 
 
+PREP_MOST = 300                                          # songs in one "get popular songs ready" (the PC's own limit too)
+
+
 def faves_batch(n):
     """The next n favorites, taking turns through the styles; remembers where it got to."""
     order = [g for g in ("newcountry", "country", "classics", "90s", "grunge", "rap", "80s", "2000s", "oldcountry", "pop") if g in KARAOKE_FAVES]
@@ -6931,9 +6934,29 @@ def chart_batch(n):
     return out[:n]
 
 
+def guest_lists():
+    """The song lists on the guests' page (USA Top 100, Country, Duets, Everyone sings, Christmas, 90s & 2000s, Easy
+    first song), read from play.html itself so there is one copy of them. These are what guests tap most."""
+    try:
+        with open(os.path.join(HERE, "play.html"), encoding="utf-8") as f:
+            page = f.read()
+    except OSError:
+        return []
+    out, seen = [], set()
+    for key in ("top", "room", "easy", "country", "duets", "decades", "xmas"):
+        m = re.search(r'\n\s*%s: \{label: "[^"]+".*?songs: \[(.*?)\]\]\}' % key, page, re.S)
+        for t, a in re.findall(r'\["((?:[^"\\]|\\.)+)",\s*"((?:[^"\\]|\\.)+)"\]', (m.group(1) + "]") if m else ""):
+            t, a = t.replace('\\"', '"').replace("\\'", "'"), a.replace('\\"', '"').replace("\\'", "'")
+            if (t.lower(), a.lower()) not in seen:
+                seen.add((t.lower(), a.lower()))
+                out.append({"track": t, "artist": a})
+    return out
+
+
 def prep_popular():
     """Send the karaoke PC the songs people sing most (Basement Top 10, guests' requests and everything played in
-    the last week) so it gets both versions ready.
+    the last week), every song on the guests' page lists, a batch of bar favorites and this week's charts, so it
+    gets both versions ready. Songs it already has cost it nothing.
     Returns how many songs were sent, or None if our player isn't there."""
     try:
         info = json.loads(PIKARAOKE.call("/api/info", timeout=3) or b"{}")
@@ -6949,14 +6972,16 @@ def prep_popular():
             songs.append({"track": x["track"], "artist": x["artist"]})
     songs = songs[:40]
     have = {(x["track"].lower(), x["artist"].lower()) for x in songs}
+    songs += [x for x in guest_lists() if (x["track"].lower(), x["artist"].lower()) not in have]   # what guests can tap
+    have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
     songs += [x for x in faves_batch(45) if (x["track"].lower(), x["artist"].lower()) not in have]   # the bar favorites, by style
     have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
     try:
         songs += [x for x in chart_batch(20) if (x["track"].lower(), x["artist"].lower()) not in have]   # this week's charts
     except Exception as e:
         print("charts:", e, file=sys.stderr)
-    PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:100]}).encode(), "application/json", timeout=5)
-    return len(songs[:100])
+    PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:PREP_MOST]}).encode(), "application/json", timeout=5)
+    return len(songs[:PREP_MOST])
 
 
 def prep_loop():
