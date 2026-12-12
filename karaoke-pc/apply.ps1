@@ -17,13 +17,17 @@ powercfg /change monitor-timeout-ac 0
 # Public and silently dropped everything asking the word finder (the app's report cards hung, the helper on the
 # gaming PC couldn't call in). The new rule is made first and the old one removed after, so a failure leaves the
 # old rule in place.
+# Version 99: the same for the two doors phones use (80 the front door, 8080 the pages this PC serves when there is
+# no ticker). Andrew wants to take the PC to a friend's house: Windows sets a new Wi-Fi to Public, where the old
+# Private/Domain rules kept every phone out. Andrew said yes on Dec 12.
 try { Get-NetConnectionProfile | ForEach-Object { Write-Host "  network '$($_.Name)' is set to $($_.NetworkCategory)" } } catch { }
-foreach ($r in @(@{n="PiKaraoke"; p=5555}, @{n="Karaoke word finder"; p=5556}, @{n="Karaoke Spotify words"; p=5557})) {
+foreach ($r in @(@{n="PiKaraoke"; p=5555}, @{n="Karaoke word finder"; p=5556}, @{n="Karaoke Spotify words"; p=5557},
+                 @{n="Karaoke front door"; p=80}, @{n="Karaoke stand-in apps"; p=8080})) {
   try {
     $old = @(Get-NetFirewallRule -DisplayName $r.n -ErrorAction SilentlyContinue)
     New-NetFirewallRule -DisplayName $r.n -Direction Inbound -Protocol TCP -LocalPort $r.p -Action Allow -Profile Any -RemoteAddress LocalSubnet -ErrorAction Stop | Out-Null
     foreach ($o in $old) { Remove-NetFirewallRule -Name $o.Name -ErrorAction SilentlyContinue }
-    Write-Host "  firewall: '$($r.n)' (port $($r.p)) allowed on any network setting, home network only"
+    Write-Host "  firewall: '$($r.n)' (port $($r.p)) allowed on any network setting, for devices on the same network only"
   } catch { Write-Host "  firewall: '$($r.n)' left as it was: $($_.Exception.Message)" } }
 
 Write-Host "apply: Python"
@@ -175,9 +179,7 @@ New-Item -ItemType Directory -Force "$SI\fonts" | Out-Null
 foreach ($f in @("BarlowCondensed-Bold.ttf", "Oswald-SemiBold.ttf")) {
   if (-not (Test-Path "$SI\fonts\$f")) { Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/fonts/$f" "$SI\fonts\$f" } }
 Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*--standin*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-foreach ($r in @(@{n="Karaoke front door"; p=80}, @{n="Karaoke stand-in apps"; p=8080})) {
-  if (-not (Get-NetFirewallRule -DisplayName $r.n -ErrorAction SilentlyContinue)) {
-    New-NetFirewallRule -DisplayName $r.n -Direction Inbound -Protocol TCP -LocalPort $r.p -Action Allow -Profile Private,Domain | Out-Null } }
+# (the firewall rules for the front door, 80, and these pages, 8080, are made with the others at the top)
 Write-Host "apply: Update Karaoke button on the desktop"
 Get-File "https://raw.githubusercontent.com/callis11/bar-ticker/main/karaoke-pc/update-now.ps1?t=$(Get-Date -Format yyyyMMddHHmm)" "$K\update-now.ps1"
 try {

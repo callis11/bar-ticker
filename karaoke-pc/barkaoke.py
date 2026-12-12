@@ -1114,6 +1114,26 @@ def ticker_hosts():
     return seen + [h for h in (CFG.get("ticker_hosts") or ["192.168.5.0", "ticker.local"]) if h not in seen]
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):                       # the ticker never sends this page elsewhere: a redirect
+        return None                                            # means it's some other device (it comes back as an error)
+
+
+def is_ticker(ip):
+    """Something answers on port 80 at the ticker's address: is it the ticker? Away from home (the PC taken to a
+    friend's house) that address can belong to a printer or a TV, and guests were then sent to it. The ticker's own
+    small fixed page says "Bar Ticker". False = clearly something else, None = can't tell (slow, cut off, busy)."""
+    try:
+        req = urllib.request.Request(f"http://{ip}/manifest.json", headers={"User-Agent": "barkaoke"})
+        direct = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)   # straight to the device, never
+        with direct.open(req, timeout=4) as r:                                                # through a proxy set in Windows
+            return b"Bar Ticker" in r.read(4000)
+    except urllib.error.HTTPError as e:
+        return False if 300 <= e.code < 500 else None
+    except Exception:
+        return None
+
+
 def ticker_answers():
     """True if the real ticker's page answers (any of its known addresses). Remembers the one that did."""
     me = my_ips()
@@ -1123,8 +1143,14 @@ def ticker_answers():
             if ip in me or ip.startswith("127."):             # never mistake this PC for the ticker
                 continue
             with socket.create_connection((ip, 80), timeout=3):
-                STANDIN["ticker"] = h
-                return True
+                pass
+            if is_ticker(ip) is False:                        # can't tell counts as the ticker, as before
+                if STANDIN.get("other") != ip:
+                    STANDIN["other"] = ip
+                    log(f"{h} answers but it isn't the ticker (another device has that address here)")
+                continue
+            STANDIN["ticker"] = h
+            return True
         except OSError:
             continue
     return False
