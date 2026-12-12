@@ -6882,7 +6882,7 @@ KARAOKE_FAVES = {
 }
 
 
-PREP_MOST = 300                                          # songs in one "get popular songs ready" (the PC's own limit too)
+PREP_MOST = 450                                          # songs in one "get popular songs ready" (the PC's own limit too)
 
 
 def faves_batch(n):
@@ -6898,7 +6898,89 @@ def faves_batch(n):
     return [{"artist": a, "track": t} for a, t in batch]
 
 
-CHART_GENRES = {"country": 6, "hip-hop": 18, "pop": 14, "rock": 21, "alternative": 20}   # Apple's genre numbers
+CHART_GENRES = {"country": 6, "hip-hop": 18, "pop": 14, "rock": 21, "alternative": 20,    # Apple's genre numbers
+                "r&b": 15, "dance": 17, "singer-songwriter": 10, "soundtrack": 16, "holiday": 8}
+
+
+def chart_feed(gid):
+    """Apple's top songs for one style: 200 if it will give them, else 100, else 50."""
+    for limit in (200, 100, 50):
+        try:
+            j = get_json(f"https://itunes.apple.com/us/rss/topsongs/limit={limit}/genre={gid}/json")
+            e = (j.get("feed") or {}).get("entry") or []
+            if e:
+                return e if isinstance(e, list) else [e]
+        except Exception:
+            continue
+    raise OSError("no chart")
+
+
+NOT_THE_SONG = re.compile(r"\b(live|remix(ed)?|karaoke|instrumental|acoustic|demo|commentary|interlude|skit|intro|outro|a ?cappella|"
+                          r"reprise|voice memo|mix|edit|sped up|slowed|stripped|session|version|medley|mono|bonus)\b", re.I)
+
+
+def artist_names():
+    """Every artist the bar already knows: the favorites, the guests' page lists, and the charts sent so far. The first
+    name only ("Post Malone" out of "Post Malone & Morgan Wallen")."""
+    names, seen = [], set()
+    raw = [a for v in KARAOKE_FAVES.values() for a, _ in v] + [x["artist"] for x in guest_lists()] \
+        + [k.split("|")[0] for k in PIKARAOKE.cfg.get("chart_sent", [])]
+    for a in raw:
+        a = re.split(r"\s*(?:,|&| and | feat\.?| ft\.?| featuring | x | with )\s*", a.strip(), maxsplit=1, flags=re.I)[0].strip()
+        if len(a) >= 2 and a.lower() not in seen:
+            seen.add(a.lower())
+            names.append(a)
+    return names
+
+
+def artist_batch(n, artists=10, each=15):
+    """The best-known songs of artists the bar already plays, a few artists per batch, going round the list and
+    remembering what was sent (Andrew, Dec 12: fill the drive; the charts and the lists alone run dry in a day or two).
+    Apple's catalog, no key needed: find the artist, then its songs in the order Apple lists them (most popular first).
+    Other takes of a song (live, remix, acoustic ...) are left out. [] if Apple can't be reached."""
+    names = artist_names()
+    if not names:
+        return []
+    sent = set(PIKARAOKE.cfg.get("artist_sent", []))
+    at = int(PIKARAOKE.cfg.get("artist_at", 0)) % len(names)
+    out, used = [], 0
+    for name in (names + names)[at:at + len(names)]:
+        if len(out) >= n or used >= artists:
+            break
+        used += 1
+        try:
+            time.sleep(3)                                     # Apple allows about 20 questions a minute
+            r = get_json("https://itunes.apple.com/search?" + urllib.parse.urlencode(
+                {"term": name, "entity": "musicArtist", "limit": 3, "country": "US"})).get("results") or []
+            hit = next((x for x in r if (x.get("artistName") or "").lower() == name.lower()), r[0] if r else None)
+            if not hit or not hit.get("artistId"):
+                continue
+            time.sleep(3)
+            songs = get_json("https://itunes.apple.com/lookup?" + urllib.parse.urlencode(
+                {"id": hit["artistId"], "entity": "song", "limit": 50, "country": "US"})).get("results") or []
+        except Exception as e:
+            print("artist songs:", name, e, file=sys.stderr)
+            break                                             # Apple isn't answering: try again next batch, same place
+        got, mine = 0, set()
+        for x in songs:
+            t = re.sub(r"\s*[\(\[](feat|ft|with)[^)\]]*[\)\]]", "", (x.get("trackName") or ""), flags=re.I).strip()
+            a = (x.get("artistName") or "").strip()
+            k = f"{name}|{t}".lower()
+            if (x.get("wrapperType") != "track" or not t or not a or NOT_THE_SONG.search(t) or k in sent or t.lower() in mine
+                    or name.lower() not in a.lower()):
+                continue
+            mine.add(t.lower())
+            sent.add(k)
+            out.append({"artist": name, "track": t})
+            got += 1
+            if got >= each:
+                break
+    else:
+        used = len(names)
+    PIKARAOKE.cfg["artist_sent"] = sorted(sent)[-20000:]
+    PIKARAOKE.cfg["artist_at"] = (at + used) % len(names)
+    PIKARAOKE.save()
+    return out[:n]
 
 
 def chart_batch(n):
@@ -6911,12 +6993,12 @@ def chart_batch(n):
     per = max(2, n // len(gs) + 1)
     for name, gid in gs:
         try:
-            j = get_json(f"https://itunes.apple.com/us/rss/topsongs/limit=50/genre={gid}/json")
+            entries = chart_feed(gid)
         except Exception as e:
             print("charts:", name, e, file=sys.stderr)
             continue
         got = 0
-        for e in ((j.get("feed") or {}).get("entry") or []):
+        for e in entries:
             track = ((e.get("im:name") or {}).get("label") or "").strip()
             artist = ((e.get("im:artist") or {}).get("label") or "").strip()
             k = f"{artist}|{track}".lower()
@@ -6928,10 +7010,10 @@ def chart_batch(n):
                     break
         if len(out) >= n:
             break
-    PIKARAOKE.cfg["chart_sent"] = sorted(sent)[-3000:]
+    PIKARAOKE.cfg["chart_sent"] = sorted(sent)[-20000:]
     PIKARAOKE.cfg["chart_at"] = start + 1
     PIKARAOKE.save()
-    return out[:n]
+    return out                                            # (all of them: every one was just marked as sent)
 
 
 def guest_lists():
@@ -6979,7 +7061,9 @@ def prep_popular():
     songs += [x for x in faves_batch(60) if (x["track"].lower(), x["artist"].lower()) not in have]   # the bar favorites, by style
     have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
     try:
-        songs += [x for x in chart_batch(40) if (x["track"].lower(), x["artist"].lower()) not in have]   # this week's charts
+        songs += [x for x in chart_batch(60) if (x["track"].lower(), x["artist"].lower()) not in have]
+        have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
+        songs += [x for x in artist_batch(100) if (x["track"].lower(), x["artist"].lower()) not in have]   # this week's charts
     except Exception as e:
         print("charts:", e, file=sys.stderr)
     PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:PREP_MOST]}).encode(), "application/json", timeout=5)
