@@ -3,6 +3,7 @@
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
 ## WHERE THINGS STAND (Dec 11, 6:30 pm) -- read this first
+- **>>> EXTRA-EFFORT CHAT: YOUR JOB IS IN `TASK-borrow-words.md` (written 2:10 am Dec 12).** Fix the 24 sing-alongs that still fail by taking the words from another version of the song and letting fast voice timing place them on our video. You own `wordfinder.py`, `fastvoice.py` and `voicealign.py` while you do it; the first chat stays out of them and reads the PC for you. Karaoke versions are out of scope (version 95: they play with their own words).
 - **The 24 sing-alongs that still fail, read 2:05 am Dec 12 (PC on 95: karaoke versions OK 258 of 264, sing-alongs 175 of 199), and Andrew's idea for them: "use a cover of the real song to get the words and then match the song". NOT built.** Four kinds:
   (a) NO WORDS, 2: Phil Collins "In The Air Tonight" (Official Music Video HD Upgrade), Zach Bryan "Nine Ball (Official Audio) Country Music". Both have ANOTHER COPY IN THE LIBRARY with good words (the 2016 Remaster; "Zach Bryan - Nine Ball").
   (b) TIMING GOOD, WORDS POOR (on_time A, words D, via voice: the words were written down by listening), 3: "Somethin' 'Bout A Woman", Cody Johnson "I'm Gonna Love You", John Mayer "Heartbreak Warfare".
