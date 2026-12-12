@@ -1,9 +1,18 @@
-# Handoff: bar ticker + karaoke PC (as of Dec 11, 2026, 6:30 pm)
+# Handoff: bar ticker + karaoke PC (as of Dec 12, 2026, 3:15 am)
 
 Start here in a new chat. Andrew wants direct recommendations based on numbers, research first, and everything tested before it's called working.
 
-## WHERE THINGS STAND (Dec 11, 6:30 pm) -- read this first
-- **>>> EXTRA-EFFORT CHAT: YOUR JOB IS IN `TASK-borrow-words.md` (written 2:10 am Dec 12).** Fix the 24 sing-alongs that still fail by taking the words from another version of the song and letting fast voice timing place them on our video. You own `wordfinder.py`, `fastvoice.py` and `voicealign.py` while you do it; the first chat stays out of them and reads the PC for you. Karaoke versions are out of scope (version 95: they play with their own words).
+## WHERE THINGS STAND (Dec 12, 3:15 am) -- read this first
+- **Version 96 (extra-effort chat, merged ~3:15 am Dec 12 on Andrew's "merge and push without asking"): FAILING SING-ALONGS GET THE WORDS OF ANOTHER VERSION, PLACED BY THEIR OWN SINGING. The job in `TASK-borrow-words.md` is built and on main. NOT yet seen on the real PC. Full notes: item 26 below ("Done" list). FIRST CHAT, when you next read the PC, please write under this line:**
+  1. PC version (96?) and any Traceback or "borrowing words:" error line in the word finder's log.
+  2. `/status?grades=1` -> `voice.borrow`: `fixed`, `from`, `improved`, `left`, and the whole `couldnt` list (each has `why`, with the song's "% of its lines sure"; the bar to pass is 85).
+  3. The log lines "borrowing words, try N", "FIXED with borrowed words", "has words now, not proven on time", "couldn't fix it with borrowed words" for the 24 failing songs, especially the two with no words (In The Air Tonight HD Upgrade, Nine Ball Country Music).
+  4. Sing-alongs OK before and after (it was 175 of 199). It must not go DOWN; no passing song is touched by design.
+  5. How long a try takes on the karaoke PC (the "(N s)" at the end of each line).
+  If most misses sit between 70 and 85% sure, the bar can be lowered without a new version: `wordfinder.json` `"borrow_ok": {"sure": 0.8}` (measured: the 0.80-0.85 band had 85% of lines on time, worst song 70%).
+- **Andrew, 2:14-2:21 am Dec 12: the karaoke PC "has turned into its own thing ... should be able to live on its own ... the arcade PC is special to my setup, not everybody's ... I want my setup all integrated but also [the karaoke system] living on its own." NOT started. A plan was put to him at 3:15 am (new repo for the karaoke system; the PC's updater moved over in two safe steps; the phone remote and guest page served by the PC itself, with the ticker and the gaming-PC helper as optional add-ons; a separate chat/Project). Wait for his yes before moving anything: the PC and the ticker both update themselves from this repo.**
+- **Andrew, 2:32 am: "Nine Ball was great earlier today with the music video, a little behind and some off on lyric breaks, but overall singable."** That is the voice-timed copy (DG3pGOvbIqc). "A little behind": lines are shown 0.15 s before they're sung (`voice_lead`); showing them earlier is one number, not changed. "Off on lyric breaks": the first line after an instrumental break; the loose placement (item 26) handles breaks better on the test songs, but it is only used on failing songs for now.
+- **(DONE, version 96, see the first item.) The brief was: EXTRA-EFFORT CHAT: YOUR JOB IS IN `TASK-borrow-words.md` (written 2:10 am Dec 12).** Fix the 24 sing-alongs that still fail by taking the words from another version of the song and letting fast voice timing place them on our video. You own `wordfinder.py`, `fastvoice.py` and `voicealign.py` while you do it; the first chat stays out of them and reads the PC for you. Karaoke versions are out of scope (version 95: they play with their own words).
 - **The 24 sing-alongs that still fail, read 2:05 am Dec 12 (PC on 95: karaoke versions OK 258 of 264, sing-alongs 175 of 199), and Andrew's idea for them: "use a cover of the real song to get the words and then match the song". NOT built.** Four kinds:
   (a) NO WORDS, 2: Phil Collins "In The Air Tonight" (Official Music Video HD Upgrade), Zach Bryan "Nine Ball (Official Audio) Country Music". Both have ANOTHER COPY IN THE LIBRARY with good words (the 2016 Remaster; "Zach Bryan - Nine Ball").
   (b) TIMING GOOD, WORDS POOR (on_time A, words D, via voice: the words were written down by listening), 3: "Somethin' 'Bout A Woman", Cody Johnson "I'm Gonna Love You", John Mayer "Heartbreak Warfare".
@@ -854,6 +863,79 @@ where there is a gap it would fill it in."
   out, the rest complete 87.4% (7.1% more than 5 s out). So he's right: missing words cost timing, and complete
   words give it back. It will NOT move the PC's "67% vs label captions": that is measured on songs whose words a
   person typed (nothing missing there). Cost: one lookup and one more fast pass per heard song, once.
+
+**26. BORROWED WORDS: a sing-along that fails gets another version's words, placed by its own singing (PC version 96,
+Dec 12 ~3:15 am, extra-effort chat). Brief: `TASK-borrow-words.md`.**
+What runs (wordfinder.py section 3j, `borrow_one()`, straight after `fast_one()` in the worker loop, idle only, gives
+way to a guest's pick, one song at a time):
+- WHICH SONGS: sing-alongs with no words, or whose report card fails `acceptable(g, True)`, once the usual fast voice
+  timing has had its go (`fa.v`). A passing song is never read past its grade.
+- WHERE THE TEXT COMES FROM, in this order, no two the same text (`borrow_texts`, `caption_texts`):
+  "own" its own words when the words grade A/B (right words that won't line up: the (c) and (d) songs);
+  "copy" another copy on the PC, either kind, words A/B and not "heard", found by `borrow_twins` (same_song, or every
+  word of the shorter title in the longer: 'Zach Bryan - Nine Ball' / '... Nine Ball (Official Audio) Country Music');
+  "lyrics site" asked more loosely (`site_texts`: cleaned names, every bracket dropped, then up to three trailing
+  words dropped; records kept only if their name's words are all in our title and the artist matches; the record as
+  long as the video first); and only if none of those passed, "captions": a person's captions on this video or on
+  up to 3 other uploads from the player's `/api/search` (subtitles only, via the existing `captions()`; nothing is
+  added to the library). At most 4 texts tried (+2 captions).
+- HOW IT'S PLACED: `fastvoice.py --loose` (`viterbi_loose`, `LOOSE` = leave 6.0 a sound, other singing 0.3 a frame):
+  a whole line may be left out (it comes back `t` None, `"out": true`), and between lines the path may sit on singing
+  it has no words for. No rough timing is used at all. Through the helper when it has the new tool (`"loose"` in the
+  request; an older helper answers the plain way, which is noticed and the PC then does it itself for an hour).
+- WHAT COUNTS (`BORROW_OK`): "sure" = share of the placed lines both models put within 0.3 s. >= 0.85 and
+  `acceptable()` -> the song passes (on time B; A from 0.90). 0.65-0.85 -> used ONLY on a song with no words or with
+  on time D, graded C, still failing ("has words now, not proven"). Under 0.65 -> not used. At least 8 lines placed
+  and half of the text sung here. Best of the texts = most sure lines.
+- KEPT / MARKED: the replaced words go to `words-cache\before-borrow\<song>.json`; `/borrow?file=<file>&undo=1` puts
+  them back, `/borrow?file=<file>` tries again. Every song tried gets `bw` {v, at, did, what, tried[...], why, part,
+  site} so it isn't tried every night (`BW_V` bump = everything again; a song tried while the lyrics site was down
+  gets one more look after 6 hours). The new words carry `words_from` ("copy" / "lyrics site" / "captions"; own words
+  keep theirs), `borrowed` {from, what, lines, left_out}, `vcheck` {by "voice timing", how "loose", kept = sure}.
+- `hear_one` (writing words down by listening) now waits until borrowing has had its go at a no-words song.
+- REPORT: `/status?grades=1` -> `voice.borrow` {on, fixed, from, songs, couldnt[{title, file, yt, why, words}],
+  improved, left, bar, running}; the report card rows carry `from` / `placed`. App: "🧩 Words borrowed from another
+  version" box with the fixed songs and the "Couldn't fix" list (🟡 has words now, 🔴 nothing) pointing at the Wrong
+  version button.
+- Switches in wordfinder.json: `"borrow": false`, `"borrow_search": false` (no YouTube search for captions),
+  `"borrow_ok": {"sure": 0.8, "some": 0.65}`.
+MEASURED (20 hand-timed songs, saved listening, the real fastvoice.py; `tools/voice-tests/loose_eval.py`,
+`loose_gate.py`), lines within 0.4 s, plain placement -> loose:
+  right words 94.5 -> 96.3 (worst song 76.7 -> 81.2); 8 sung lines missing from the text 82.6 -> 92.0; 8 lines too
+  many in the middle 74.9 -> 96.0, at the end 75.0 -> 95.4, 6 at the start 79.1 -> 96.1; first 6 lines missing 83.1
+  -> 94.4; 1 word in 7 different 91.6 -> 92.5. Lines that aren't sung: 395 of 434 left out; sung lines left out by
+  mistake: 14 of 868. Another song's words: never above 0.46 sure (plain: 0.52).
+  The gate: sure >= 0.85 lets through 124 of 140 same-song results, 96.4% of their lines on time, none under 80%.
+  Found on the way: with the PLAIN placement a result can look sure and still have 1 line in 8 more than 5 s out when
+  the text is another version's, and dropping barely-heard lines then re-placing made it worse (`borrow_sure.py`,
+  `borrow_repair.py`). That is why the loose placement was built instead of reusing the plain one.
+TESTED END TO END (`tools/voice-tests/setup96.py`: a made-up library under the real titles, the real wordfinder.py and
+fastvoice.py on real audio, stand-ins for the player, its search, the lyrics site and yt-dlp):
+  'In The Air Tonight ... [HD Upgrade]' (no words) fixed from the '2016 Remaster' copy, 55 lines, 100% on time;
+  'Nine Ball (Official Audio) Country Music' (no words) fixed from 'Zach Bryan - Nine Ball', 96%; on-time-but-poor
+  words fixed from the lyrics site (the bracket dropped), 98%; a video starting 45 s into the record fixed with its
+  own words, 4 unsung lines left out, 92%; a right-length song 3 s off fixed, 92%; a "karaoke version" holding
+  another song's words refused (19% sure); a passing song untouched (file not rewritten, also when asked by hand);
+  captions found on another upload through the search (talent-show upload skipped) and placed at 76% -> "has words
+  now"; own words at 76% on a song merely "unclear" -> left alone, on a song known off -> replaced, still failing;
+  nothing anywhere -> listed. Also: a singer getting in line stops the run in 5 s and it starts over later; the
+  lyrics site down -> what's on the PC is still tried and the rest gets a second look; the helper with the new tool
+  does the placing; a helper with version 95's tool is noticed and bypassed; undo and retry by hand; the app box in
+  real Chrome. No tracebacks.
+NOT TESTED / NOT KNOWN: the real PC and Windows; the real lyrics site and real YouTube captions and search; the
+gaming PC's graphics card with the loose placement; and above all HOW SURE REAL SONGS COME OUT. The bar (85%) was set on
+clean test recordings where right words score 0.96 in the middle. Real records with dense production may land
+lower; each song's number is in the couldn't-fix list so the bar can be moved on evidence (see the first item).
+(d) SONGS, what could be found without the PC: nothing in their `.fast.json` could be read from here. From the code,
+a right-length song whose voice timing "didn't settle" was most likely refused for sure < 0.6 or for too few lines
+agreeing with the lyric site's shape (`voice_merge`, which trusts the rough timing). The loose placement depends on
+neither, and gets each of them another go with its own words; the result per song will be on the list. Not built for
+(d): swapping to the album-audio upload (the careful review's `push_until_ok` already asks for other uploads).
+NOT BUILT from the brief: step 4 (a cover written down by listening). `hear_one` on the song's own singing remains the
+last resort; a cover's heard words would be no better than that. No helper video is ever downloaded, so there was
+nothing to keep out of the library or delete.
+IDEA, not done: the loose placement beat the plain one even with the right words (96.3 vs 94.5). It could become the
+normal fast voice timing for every sing-along; that needs its own test against the PC's label-captioned songs first.
 
 ## Next (recommended to Andrew)
 000. **As of Dec 11, 6:30 pm the current list is the "SECOND CHAT CLOSED" item at the top of this file** (confirm

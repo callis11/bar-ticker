@@ -1848,7 +1848,10 @@ def grade(c, base, lib=None):
     if lines and c.get("status") == "ready" and is_video_name(base):   # a music video: only its own singing proves the timing
         vc = c.get("vcheck") or {}
         pr = vc.get("parts") or {}
-        if vc.get("by") == "voice timing":                    # each line set by the singer's own voice
+        if vc.get("by") == "voice timing" and vc.get("how") == "loose":   # borrowed words placed by the voice alone (3j):
+            k = vc.get("kept", 0)                             # nothing else vouches for them, so the bar is higher
+            g["on_time"] = "A" if k >= BORROW_OK["sure_a"] else "B" if k >= BORROW_OK["sure"] else "C"
+        elif vc.get("by") == "voice timing":                  # each line set by the singer's own voice
             g["on_time"] = "A" if vc.get("kept", 0) >= 0.85 else "B"
         elif vc.get("result") == "ok":                        # A: every part of the song that could be checked is on time
             g["on_time"] = "A" if vc.get("agree_voice", 0) >= 0.85 or (pr.get("ok", 0) >= 3 and pr.get("ok", 0) >= 0.5 * max(1, pr.get("all", 0)) and not vc.get("thin")) else "B"
@@ -1874,6 +1877,10 @@ def grade(c, base, lib=None):
         g["speed"] = L(total, (30, 60, 120))
         g["secs"] = {"download": dl, "words": took, "total": round(total, 1)}
     g["checked"] = "careful" if c.get("depth") == "careful" else "quick"
+    if c.get("words_from"):
+        g["from"] = c["words_from"]                           # "heard", or borrowed: "copy" / "lyrics site" / "captions" (3j)
+    if (c.get("borrowed") or {}).get("from"):
+        g["placed"] = "loose"                                 # placed by the voice alone, lines it doesn't sing left out
     if c.get("len_diff") is not None:
         g["len_diff"] = c["len_diff"]
     g["text"], g["line_err"] = chk.get("text"), chk.get("line_err")
@@ -1908,7 +1915,7 @@ def grade_summary():
         o = g.get("overall") or "?"
         counts[o] = counts.get(o, 0) + 1
         rows.append({"file": b, "title": title_of(b)[:70], "video": is_video(p), "ok": bool(plays_fine(g, is_video(p))),
-                     **{k: g.get(k) for k in ("overall", "words", "on_time", "fill", "speed", "parts", "checked", "vcheck")}})
+                     **{k: g.get(k) for k in ("overall", "words", "on_time", "fill", "speed", "parts", "checked", "vcheck", "from", "placed")}})
     rows.sort(key=lambda r: ("ABCDF?".index(r["overall"] or "?"), "ABCD?".index(r["fill"] or "?")), reverse=True)
     kinds = {k: {"songs": sum(1 for r in rows if r["video"] == v), "ok": sum(1 for r in rows if r["video"] == v and r["ok"])}
              for k, v in (("karaoke", False), ("sing", True))}
@@ -2805,6 +2812,8 @@ def hear_one():
         if not c or c.get("v") != VERSION or c.get("hear_v") == HEAR_V or not (redo or (not c.get("lines") and c.get("status") == "none")):
             HEAR_SKIP.add(base)
             continue
+        if not redo and borrow_on() and (c.get("bw") or {}).get("v") != BW_V:
+            continue                                          # words from another version of the song come first (3j)
         HEAR_SKIP.add(base)
         HEAR["running"] = base
         t0 = time.time()
@@ -3138,7 +3147,7 @@ def helper_url():
     return HELPER["url"] if time.time() - HELPER["seen"] < 120 else ""
 
 
-def fast_remote(url, path, base, lines):
+def fast_remote(url, path, base, lines, loose=False):
     """Have the helper time this song: unpack the video's sound here (a second), send it with the lyrics, get the same
     result fastvoice.py would have written. None when the helper can't be reached or fails (then it's done here);
     the helper is left alone for a minute after that."""
@@ -3151,7 +3160,7 @@ def fast_remote(url, path, base, lines):
         pcm = run([FFMPEG, "-v", "error", "-i", path, "-vn", "-t", "1200", "-ac", "2", "-ar", "44100", "-f", "s16le", "-"],
                   timeout=120, check=True, capture_output=True).stdout
         t1 = time.time()
-        head = json.dumps({"fmt": "s16", "name": title_of(base)[:80], "lines": [[t, x] for t, x in lines]}).encode("utf-8") + b"\n"
+        head = json.dumps({"fmt": "s16", "name": title_of(base)[:80], "lines": [[t, x] for t, x in lines], "loose": bool(loose)}).encode("utf-8") + b"\n"
         req = urllib.request.Request(url + "/align", data=head + pcm, method="POST", headers={"Content-Type": "application/octet-stream"})
         with urllib.request.urlopen(req, timeout=int(CFG.get("fast_helper_limit", 150))) as r:
             res = json.loads(r.read())
@@ -3169,9 +3178,10 @@ def fast_remote(url, path, base, lines):
         return None
 
 
-def fast_local(script, base, path, c, rank, playing, t0):
-    """fastvoice.py on this PC, as its own program. Returns its result, or None when it gave way to a guest's song."""
-    out = fast_file(base)
+def fast_local(script, base, path, c, rank, playing, t0, out=None, loose=False):
+    """fastvoice.py on this PC, as its own program. Returns its result, or None when it gave way to a guest's song.
+    loose: the words are from another version of the song (3j): lines may be left out, no rough timing is used."""
+    out = out or fast_file(base)
     lyr = out + ".lyrics"
     with open(lyr, "w", encoding="utf-8") as f:
         json.dump([[t, x] for t, x in c["lines"]], f)
@@ -3189,7 +3199,7 @@ def fast_local(script, base, path, c, rank, playing, t0):
     threads = (int(CFG.get("voice_busy_threads", 2)) if playing else max(1, cores - 1) if gentle
                else int(CFG.get("fast_threads") or max(2, cores // 2)))
     p = subprocess.Popen([sys.executable, script, path, lyr, out, models, "--ffmpeg=" + FFMPEG, "--threads=%d" % threads]
-                         + ([] if gentle else ["--priority=below"]),
+                         + ([] if gentle else ["--priority=below"]) + (["--loose"] if loose else []),
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          **({"creationflags": LOW if gentle else 0x08004000} if os.name == "nt" else {}))   # no window + below normal
     limit = int(CFG.get("fast_limit", 240)) + (900 if first_time else 0)      # the first run also downloads the models (200 MB)
@@ -3544,6 +3554,458 @@ def plain_summary():
     return dict(s, waiting=max(0, round(PL["wait"] - time.time())))
 
 
+# ---------- 3j. a sing-along that still fails: BORROW THE WORDS from another version, placed by this video's own voice ----------
+# Andrew, Dec 12: "If we have fails find how we can fix them maybe even using a cover to the real song to get the
+# words and then match the song." A sing-along needs the TEXT of the words and WHEN each line is sung in this video.
+# Fast voice timing answers "when" from the video's own singing, so a video whose words are missing or poor can take
+# only the text from another version; that version's clock never matters. PC version 96.
+#   Where the text comes from, cheapest first:  "own"  its own words, when they're right but won't line up (a video
+#   that isn't the record's length);  "copy"  another copy of the song on this PC whose words are good (found by a
+#   LOOSE title match: 'Nine Ball (Official Audio) Country Music' and 'Nine Ball');  "lyrics site"  asked again more
+#   loosely (every bracket dropped, then trailing words);  "captions"  a person's captions on this video or on another
+#   upload the player's search finds (only the captions are fetched, never the video).
+#   Each text is placed by fastvoice.py --loose: lines this video doesn't sing are left out, singing there are no
+#   words for is passed over. The song PASSES with it only when 85% of the placed lines are ones both models agree on
+#   (measured Dec 12, 20 hand-timed songs x 7 kinds of "other version": those results had 96.4% of lines within
+#   0.4 s, none under 80%; another song's words never got past 46% sure) and acceptable() says so. From 65% up it is
+#   still USED on a song that has no words at all or whose words are known to be off (on time D): words to sing from
+#   beat none, but it grades C on time and stays on the failing list.
+#   A song that passes is never touched. The words it replaces are kept in words-cache/before-borrow/. A song it
+#   can't fix is marked (bw) so it isn't tried every night, and listed for the app's "couldn't fix" list.
+#   wordfinder.json: "borrow": false = off; "borrow_search": false = don't ask the player to search YouTube.
+#   By hand: /borrow?file=<file> (try it again next), /borrow?file=<file>&undo=1 (put the old words back).
+BW_V = 1
+BW = {"running": "", "tried": 0, "fixed": 0, "wait": 0}
+BW_SEEN = {}                                  # song -> its saved words' time stamp when it was last looked at
+BW_FIRST = []                                 # asked for by hand
+BW_SUM = {"at": 0, "sum": {}}
+BORROW_OK = {"sure": 0.85, "sure_a": 0.9,     # share of the placed lines both models agree on: to PASS (B on time) / for an A
+             "some": 0.65,                    # ...to be used at all, on a song that has no words or whose words are known to be
+             #                                  off (on time D): it then has words to sing from, graded C, still on the failing list
+             "lines": 8, "kept": 0.5}         # at least this many lines placed, and this share of the borrowed text sung here
+BORROW_OK.update({k: v for k, v in (CFG.get("borrow_ok") or {}).items() if k in BORROW_OK})   # wordfinder.json "borrow_ok": {"sure": 0.8}
+BORROW_MOST = 4                               # texts tried on one song (each is a fast voice timing run)
+
+
+def borrow_on():
+    return (bool(CFG.get("borrow", True)) and bool(CFG.get("fast", True)) and not FA["off"] and fast_on()
+            and os.path.exists(os.path.join(HERE, "fastvoice.py")))
+
+
+def sung_text(lines):
+    """Just the words, line by line, of [[t, text]] / [(t, text)] / [text]: what gets borrowed."""
+    out = []
+    for x in lines:
+        x = re.sub(r"\s+", " ", CAP_JUNK.sub(" ", str(x[1] if isinstance(x, (list, tuple)) else x))).strip(" -")
+        if len(norm(x)) >= 2:
+            out.append(x)
+    return out
+
+
+def same_text(a, b):
+    """Two texts of a song that are (nearly) the same words: no point trying both."""
+    wa, wb = norm(" ".join(a)).split(), norm(" ".join(b)).split()
+    if not wa or not wb:
+        return False
+    left = {}
+    for w in wa:
+        left[w] = left.get(w, 0) + 1
+    both = 0
+    for w in wb:
+        if left.get(w, 0) > 0:
+            left[w] -= 1
+            both += 1
+    return both >= 0.95 * max(len(wa), len(wb))
+
+
+def borrow_twins(base):
+    """Other copies of this song on the PC, either kind, by a LOOSE match on the title: same_song(), or every word of
+    the shorter title in the longer one ('Zach Bryan - Nine Ball' / '... Nine Ball (Official Audio) Country Music').
+    A wrong pairing costs one try and nothing more: the words still have to fit this video's singing."""
+    mine = set(song_key(title_of(base)).split())
+    _, ar, _ = split_title(title_of(base))
+    art = {w for w in norm(ar).split() if len(w) > 2} if ar else set()
+    with LOCK:
+        others = [(b, STATE["paths"].get(b)) for b, st in STATE["files"].items() if b != base and st == "ready"]
+    out = []
+    for b, p in others:
+        if not p or not os.path.exists(p):
+            continue
+        theirs = set(song_key(title_of(b)).split())
+        if not mine or not theirs:
+            continue
+        small, big = (mine, theirs) if len(mine) <= len(theirs) else (theirs, mine)
+        if same_song(base, b) or (len(small) >= 2 and small <= big and (not art or art & theirs)):
+            out.append(b)
+    return out
+
+
+def site_texts(title, vd):
+    """The lyrics site asked again, more loosely than candidates() does, for every record that could be this song:
+    the cleaned names, then with every bracket dropped, then with words dropped off the end of the song's name.
+    -> [(what it is, [line, ...])], the record as long as this video first. Raises OSError when the site never
+    answered (then nothing is concluded about the song)."""
+    track, artist, whole = split_title(title)
+    t2, a2 = clean_names(track, artist)
+    bare = re.sub(r"\s+", " ", re.sub(r"[\(\[][^)\]]*[\)\]]", " ", t2)).strip(" -|:") or t2
+    names = []
+    for t in (t2, bare):
+        if t and t not in names:
+            names.append(t)
+    w = bare.split()
+    for k in (1, 2, 3):                                       # 'Nine Ball Country Music' -> '... Country' -> 'Nine Ball' -> 'Nine'
+        if len(w) - k >= (1 if a2 else 2) and " ".join(w[:-k]) not in names:
+            names.append(" ".join(w[:-k]))
+    asks = (["/search?" + urllib.parse.urlencode({"track_name": t, "artist_name": a2}) for t in names] if a2 else [])
+    asks += ["/search?q=" + urllib.parse.quote(f"{a2} {t}".strip()) for t in names[:2]]
+    found, ids, answered = [], set(), 0
+    for path in asks:
+        try:
+            rows = lrclib(path)
+        except Exception:
+            continue
+        answered += 1
+        for r in (rows if isinstance(rows, list) else [])[:6]:
+            if isinstance(r, dict) and (r.get("syncedLyrics") or r.get("plainLyrics")) and r.get("id") not in ids:
+                ids.add(r.get("id"))
+                found.append(r)
+    if not answered:
+        raise OSError("the lyrics site didn't answer")
+    ours = set(norm(whole).split())
+    art = {x for x in norm(a2).split() if len(x) > 2}
+    out = []
+    for r in found:
+        rt, ra = set(norm(r.get("trackName") or "").split()), set(norm(r.get("artistName") or "").split())
+        if not rt or not rt <= ours or (art and not art & (ra | rt)):
+            continue                                          # its name has words ours doesn't, or it's by someone else
+        lines = [x for _, x in parse_lrc(r.get("syncedLyrics"))] if r.get("syncedLyrics") else site_lines(r.get("plainLyrics"))
+        d = abs(float(r.get("duration") or 0) - vd) if r.get("duration") and vd else 999.0
+        out.append((d > 3, -len(rt), d, f"{r.get('artistName') or ''} - {r.get('trackName') or ''}"[:70]
+                    + (f" ({round(float(r['duration']))} s)" if r.get("duration") else ""), lines))
+    out.sort(key=lambda x: x[:3])
+    return [(what, lines) for _, _, _, what, lines in out[:6]]
+
+
+def caption_texts(base, path):
+    """Words a person typed as captions: on this video itself, or on another upload of the song (the official video,
+    a lyric video) that the player's search finds. Only the captions are fetched, never the video, so nothing a guest
+    could pick is added to the library. -> [("captions", what, [line, ...])]"""
+    out = []
+
+    def take(what, target):
+        try:
+            cap = captions(target)
+        except Exception as e:
+            log(f"{base}: captions for borrowing failed: {e}")
+            return
+        if cap and cap[0] == "manual" and len(cap[1]) >= BORROW_OK["lines"]:
+            out.append(("captions", what, [x for _, x in cap[1]]))
+    take("this video's own captions", path)
+    if not CFG.get("borrow_search", True) or not YTDLP:
+        return out
+    track, artist, _ = split_title(title_of(base))
+    t2, a2 = clean_names(track, artist)
+    q = re.sub(r"\s+", " ", re.sub(r"[\(\[][^)\]]*[\)\]]", " ", f"{a2} {t2}")).strip()
+    mine = re.search(r"---([\w-]{6,})\.\w+$", base)
+    try:
+        res = (pk_get("/api/search?kind=video&q=" + urllib.parse.quote(q), timeout=150) or {}).get("results") or []
+    except Exception as e:
+        log(f"{base}: couldn't search for other uploads to borrow captions from: {e}")
+        return out
+    looked = 0
+    for r in res:
+        yt = r.get("yt")
+        if not yt or (mine and yt == mine.group(1)) or r.get("other") or not re.fullmatch(r"[\w-]{6,}", yt):
+            continue
+        if looked >= 3 or len(out) >= 2 or not idle():
+            break
+        looked += 1
+        take(f"captions of another upload: {str(r.get('title') or yt)[:60]}", f"borrow---{yt}.mp4")
+    return out
+
+
+def borrow_texts(base, path, c, lib, vd):
+    """Every text worth trying for this song, best bet first, no two the same: ([(kind, what, [line, ...])], whether
+    the lyrics site answered)."""
+    out = []
+
+    def add(kind, what, lines):
+        t = sung_text(lines)
+        if len(t) >= BORROW_OK["lines"] and not any(same_text(t, x[2]) for x in out):
+            out.append((kind, what, t))
+    lines = c.get("lines") or []
+    if len(lines) >= BORROW_OK["lines"] and c.get("words_from") != "heard" and grade(c, base, lib).get("words") in ("A", "B"):
+        add("own", "its own words, placed again by the voice alone", lines)
+    twins = borrow_twins(base)
+    twins.sort(key=lambda b: (not is_video_name(b), b))        # another video of the song before its karaoke version
+    for b in twins[:6]:
+        k = cached(b)
+        if not k or len(k.get("lines") or []) < BORROW_OK["lines"] or k.get("words_from") == "heard":
+            continue
+        if grade(k, b, lib).get("words") not in ("A", "B"):
+            continue                                          # read off the screen, or doesn't match its own video
+        add("copy", title_of(b)[:80], k["lines"])
+    try:
+        for what, t in site_texts(title_of(base), vd):
+            add("lyrics site", what, t)
+    except OSError:
+        return out, False                                     # the site is down: the song gets another look when it's back
+    return out, True
+
+
+def loose_time(script, path, base, texts):
+    """Fast voice timing, the loose way, for these words on this video: through the helper when there is one that
+    knows how, else on this PC. None = it gave way to a guest's song."""
+    lines = [[None, x] for x in texts]
+    hp = helper_url() if time.time() >= BW.get("old_helper", 0) else ""
+    r = fast_remote(hp, path, base, lines, loose=True) if hp else None
+    if r is not None and r.get("lines") and r.get("how") != "loose":
+        r = None                                              # an older helper: it placed them the plain way
+        BW["old_helper"] = time.time() + 3600                 # (asked again in an hour: it updates itself)
+        log("borrowing words: the helper hasn't got the new fast voice timing yet, so this PC places borrowed words itself for the next hour")
+    if r is None:
+        out = fast_file(base)[:-len(".fast.json")] + ".borrow.json"
+        r = fast_local(script, base, path, {"lines": lines}, 5, bool(STATE.get("playing")), time.time(), out=out, loose=True)
+    return r
+
+
+def borrow_new(r, texts, kind, what):
+    """The tool's loose result for a borrowed text -> (the song's new saved words, "") or (None, why not). The new
+    words carry how sure they are (vcheck.kept): under BORROW_OK["sure"] they grade C on time and don't pass."""
+    vl = r.get("lines") or []
+    if r.get("how") != "loose" or len(vl) != len(texts):
+        return None, "fast voice timing on this PC can't place borrowed words yet"
+    keep = [i for i, ln in enumerate(vl) if ln.get("t") is not None]
+    sure = r.get("sure") or 0.0
+    if len(keep) < BORROW_OK["lines"] or len(keep) < BORROW_OK["kept"] * len(texts):
+        return None, f"only {len(keep)} of its {len(texts)} lines are sung in this video"
+    if sure < BORROW_OK["some"]:
+        return None, f"doesn't fit this video's singing ({round(100 * sure)}% of its lines sure)"
+    lead = float(CFG.get("voice_lead", 0.15))
+    vk = [vl[i] for i in keep]
+    times, last = [], -1e9
+    for ln in vk:
+        last = max(ln["t"], last)
+        times.append(last)
+    fills = {k: [[0.0, 0.0]] + [[round(a + lead, 2), b] for a, b in f[1:]] for k, f in voice_fills(vk, times).items()}
+    new = {"v": VERSION, "status": "ready", "source": "timed", "via": "voice", "shift": 0,
+           "agree": sum(1 for ln in vk if ln.get("sure")),
+           "lines": [[round(max(0.0, t - lead), 2), texts[i][:1].upper() + texts[i][1:]] for i, t in zip(keep, times)],
+           "ends": [round(ln["end"], 2) if ln.get("end") is not None else None for ln in vk],
+           "fills": fills, "fills_v": FILL_V, "depth": "careful", "rv": REVIEW_V,
+           "vcheck": {"result": "ok", "by": "voice timing", "how": "loose", "kept": sure, "sure": sure, "heard": r.get("heard"),
+                      "left_out": len(texts) - len(keep)},
+           "fa": {"v": FA_V, "at": time.strftime("%m-%d %H:%M"), "use": "lines", "how": "loose", "sure": sure, "heard": r.get("heard"),
+                  "lines": len(keep), "secs": r.get("secs"), "mode": r.get("mode")},
+           "borrowed": {"from": kind, "what": what[:120], "lines": len(texts), "left_out": len(texts) - len(keep)}}
+    if kind != "own":
+        new["words_from"] = kind
+    return new, ""
+
+
+def borrow_one():
+    """One sing-along that has no words, or whose words fail their report card, gets the words of another version
+    placed on it by its own singing (see the notes above). Only while nobody's singing; it gives way to a guest's
+    pick like everything else. Returns True if it looked at a song."""
+    if not borrow_on() or not idle() or queued_now() or time.time() < BW["wait"]:
+        return False
+    script = os.path.join(HERE, "fastvoice.py")
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st in ("ready", "none")]
+        paths = dict(STATE["paths"])
+    lib, pick = None, None
+    for base in [b for b in BW_FIRST if b in bases] + bases:
+        path = paths.get(base)
+        if not path or not is_video(path) or not os.path.exists(path):
+            continue
+        try:
+            m = os.path.getmtime(cache_path(base))
+        except OSError:
+            continue
+        if BW_SEEN.get(base) == m and base not in BW_FIRST:
+            continue
+        c = raw_cached(base)
+        lines = (c or {}).get("lines") or []
+        bw = (c or {}).get("bw") or {}
+        again = bw.get("site") is False and not bw.get("did") and time.time() - (bw.get("ts") or 0) > 6 * 3600   # the lyrics site was down that time
+        if not c or c.get("v") != VERSION or c.get("status") not in ("ready", "none") or (bw.get("v") == BW_V and not again):
+            if not (bw.get("site") is False and not bw.get("did")):
+                BW_SEEN[base] = m
+            continue
+        if len(lines) >= 6 and (c.get("fa") or {}).get("v") != FA_V:
+            continue                                          # the usual fast voice timing has its go first
+        lib = lib or _lib()
+        if lines and acceptable(grade(c, base, lib), True):
+            BW_SEEN[base] = m
+            continue                                          # it passes: never touched
+        pick = (base, path, c)
+        break
+    if not pick:
+        return False
+    base, path, c = pick
+    if base in BW_FIRST:
+        BW_FIRST.remove(base)
+    BW["running"] = base
+    t0 = time.time()
+    note = {"v": BW_V, "at": time.strftime("%m-%d %H:%M"), "ts": round(time.time()), "did": "", "tried": []}
+    cands, site_ok = borrow_texts(base, path, c, lib, duration(path))
+    if not site_ok:
+        note["site"] = False
+        log(f"{base}: borrowing words: the lyrics site didn't answer; trying what's on the PC, and the site again in a few hours")
+    best, searched, i = None, False, 0
+    while True:
+        if i >= len(cands):
+            if best or searched:
+                break
+            searched = True                                   # nothing so far: captions, on this video or another upload
+            for k, w, t in caption_texts(base, path):
+                t = sung_text(t)
+                if len(t) >= BORROW_OK["lines"] and not any(same_text(t, y[2]) for y in cands):
+                    cands.append((k, w, t))
+            continue
+        kind, what, texts = cands[i]
+        i += 1
+        if len(note["tried"]) >= BORROW_MOST + (2 if searched else 0):
+            break
+        r = loose_time(script, path, base, texts)
+        if r is None:                                         # a guest's song comes first: this one starts over later
+            BW["running"] = ""
+            return False
+        err = r.get("error") or ""
+        if "No module named" in err or "ModuleNotFoundError" in err or "download" in err or "urlopen" in err or "URLError" in err:
+            BW["running"] = ""
+            BW["wait"] = time.time() + 900                    # the tool itself isn't ready: not this song's fault
+            log("borrowing words: fast voice timing isn't ready, trying again in 15 minutes:", err[:120])
+            return False
+        new, why = (None, err[:160]) if err else borrow_new(r, texts, kind, what)
+        full = bool(new) and (r.get("sure") or 0) >= BORROW_OK["sure"]
+        note["tried"].append({"from": kind, "what": what[:80], "lines": len(texts), "left_out": r.get("left_out"), "sure": r.get("sure"),
+                              "heard": r.get("heard"), "ok": full, **({"why": why} if why else {})})
+        log(f"{base}: borrowing words, try {len(note['tried'])}: {kind} ({what[:60]}), {len(texts)} lines: "
+            + (f"{'fits' if full else 'fits partly'} ({r.get('sure')} of the placed lines sure, {r.get('left_out')} lines not sung here)" if new else f"no: {why}"))
+        if new:
+            score = (full, new["agree"], r.get("sure") or 0)
+            if best is None or score > best[0]:
+                best = (score, new, kind, what)
+            if (r.get("sure") or 0) >= BORROW_OK["sure_a"] and (r.get("left_out") or 0) <= 0.15 * len(texts):
+                break                                         # as good as it gets: no need to try the rest
+    BW["running"] = ""
+    BW["tried"] += 1
+    cur = raw_cached(base) or c
+    if cur.get("lines") != c.get("lines") or cur.get("status") != c.get("status"):
+        return True                                           # the song was redone while this ran: it's looked at again as it now stands
+    if best:
+        _, new, kind, what = best
+        for k in ("file", "took", "retry", "pc", "title", "artist", "better_tries", "best_we_can", "names_v", "len_diff"):
+            if k in cur and k not in new:
+                new[k] = cur[k]
+        if kind == "own" and (cur.get("check") or {}).get("text") is not None:
+            new["check"] = {"text": cur["check"]["text"]}     # how well these words matched the karaoke video's: still true
+        g = grade(new, base, lib)
+        go = grade(cur, base, lib) if cur.get("lines") else {}
+        passes = bool(acceptable(g, True))
+        # not sure enough to pass, but the song has nothing, or words known to be off: words to sing from beat that
+        some = not passes and g.get("on_time") == "C" and g.get("words") in ("A", "B") and (not cur.get("lines") or go.get("on_time") in ("D", "F"))
+        if passes or some:
+            old_dir = os.path.join(CFG["cache"], "before-borrow")
+            os.makedirs(old_dir, exist_ok=True)
+            with open(os.path.join(old_dir, os.path.basename(cache_path(base))), "w", encoding="utf-8") as f:
+                json.dump(cur, f)                             # what it replaces, so it can be put back (/borrow?file=...&undo=1)
+            note.update(did=kind, what=what[:120], took=round(time.time() - t0))
+            if some:
+                note["part"] = True
+                note["why"] = (f"it has words now ({kind}), but only {round(100 * new['vcheck']['sure'])}% of its lines are sure "
+                               f"({round(100 * BORROW_OK['sure'])}% needed to pass)")
+            new["bw"] = note
+            with open(cache_path(base), "w", encoding="utf-8") as f:
+                json.dump(new, f)
+            with LOCK:
+                STATE["files"][base] = "ready"
+            GRADES["at"] = FA_SUM["at"] = BW_SUM["at"] = FIX["at"] = 0
+            FILL_SEEN.discard(base)
+            BW["fixed"] += 1
+            v = new["vcheck"]
+            log(f"{base}: {'FIXED with' if passes else 'has words now, not proven on time:'} borrowed words ({kind}: {what[:60]}): {len(new['lines'])} lines, "
+                f"{v['sure']} of them sure, {v['left_out']} not sung here left out; now {g.get('words')}/{g.get('on_time')} ({note['took']} s)")
+            review_note("better", base, ok=passes)
+            return True
+        note["why"] = (f"words were found ({kind}) and {round(100 * new['vcheck']['sure'])}% of their lines are sure: not enough to pass "
+                       f"({round(100 * BORROW_OK['sure'])}% needed), and not surely better than what it has")
+    if not note.get("why"):
+        tried = note["tried"]
+        if not tried:
+            note["why"] = ("no other version of this song with words was found (no other copy on the PC, " +
+                           ("nothing on the lyrics site" if site_ok else "the lyrics site didn't answer") + ", no captions)")
+        else:
+            top = max(tried, key=lambda x: x.get("sure") or 0)
+            note["why"] = (f"{len(tried)} set{'s' if len(tried) != 1 else ''} of words tried, none fits this video's singing "
+                           f"(best: {top['from']}, {round(100 * (top.get('sure') or 0))}% of its lines sure, {round(100 * BORROW_OK['sure'])}% needed to pass)")
+    note["took"] = round(time.time() - t0)
+    cur["bw"] = note
+    with open(cache_path(base), "w", encoding="utf-8") as f:
+        json.dump(cur, f)
+    BW_SUM["at"] = 0
+    log(f"{base}: couldn't fix it with borrowed words: {note['why']} ({note['took']} s)")
+    return True
+
+
+def borrow_undo(base):
+    """Put back the words a borrowed result replaced. The song is marked as tried, so it isn't borrowed again."""
+    old = os.path.join(CFG["cache"], "before-borrow", os.path.basename(cache_path(base)))
+    try:
+        with open(old, encoding="utf-8") as f:
+            c = json.load(f)
+    except Exception:
+        return False
+    c["bw"] = {"v": BW_V, "at": time.strftime("%m-%d %H:%M"), "did": "", "tried": [], "why": "the borrowed words were taken off again by hand"}
+    with open(cache_path(base), "w", encoding="utf-8") as f:
+        json.dump(c, f)
+    with LOCK:
+        if base in STATE["files"]:
+            STATE["files"][base] = "ready"
+    GRADES["at"] = FA_SUM["at"] = BW_SUM["at"] = FIX["at"] = 0
+    FILL_SEEN.discard(base)
+    log(f"{base}: borrowed words taken off again, the old words are back")
+    return True
+
+
+def borrow_summary():
+    """For the scorecard: which sing-alongs were fixed with borrowed words and from where, which couldn't be, how
+    many failing ones haven't had their try yet."""
+    if time.time() - BW_SUM["at"] < 60 and BW_SUM["sum"]:
+        return dict(BW_SUM["sum"], running=BW["running"])
+    lib = _lib()
+    with LOCK:
+        bases = [b for b, st in STATE["files"].items() if st in ("ready", "none")]
+        paths = dict(STATE["paths"])
+    fixed, frm, cant, left = [], {}, [], 0
+    for b in bases:
+        p = paths.get(b)
+        if not p or not is_video(p) or not os.path.exists(p):
+            continue
+        c = raw_cached(b) or {}
+        if c.get("v") != VERSION:
+            continue
+        bw = c.get("bw") or {}
+        ok = bool(c.get("lines")) and bool(acceptable(grade(c, b, lib), True))
+        if bw.get("v") == BW_V and bw.get("did") and c.get("borrowed") and ok:
+            fixed.append({"title": title_of(b)[:60], "from": bw["did"], "what": bw.get("what"), "ok": ok,
+                          "left_out": (c.get("borrowed") or {}).get("left_out")})
+            frm[bw["did"]] = frm.get(bw["did"], 0) + 1
+        elif not ok:
+            if bw.get("v") == BW_V:
+                m = re.search(r"---([\w-]{6,})\.\w+$", b)
+                cant.append({"title": title_of(b)[:60], "file": b, "yt": m.group(1) if m else "", "why": bw.get("why") or "",
+                             "words": bool(bw.get("part") and c.get("borrowed"))})
+            else:
+                left += 1
+    cant.sort(key=lambda r: not r["words"])
+    s = {"on": borrow_on(), "fixed": len(fixed), "from": frm, "songs": fixed[:40], "couldnt": cant[:40], "left": left,
+         "improved": sum(1 for r in cant if r["words"]), "bar": BORROW_OK["sure"]}
+    BW_SUM.update(at=time.time(), sum=s)
+    return dict(s, running=BW["running"])
+
+
 def fix_secs():
     """About how long a held song waits for its words to be fixed: seconds when the fast way is in use and hasn't
     had its go at that song yet, otherwise the slow way's minutes."""
@@ -3580,6 +4042,13 @@ def worker():
             FA["running"] = ""
             FA["wait"] = time.time() + 300
             log("fast voice timing:", e)
+        try:
+            if borrow_one():                                  # a failing sing-along: words from another version (3j)
+                continue
+        except Exception as e:
+            BW["running"] = ""
+            BW["wait"] = time.time() + 900
+            log("borrowing words:", f"{type(e).__name__}: {e}")
         quiet = not STATE.get("playing")                      # nothing on the TV (a held song counts as nothing on)
         if VA_FIRST and not queued_now() and (quiet or (CFG.get("voice_while_playing", True) and time.time() - VA.get("busy_try", 0) > 20)):
             did = False                                       # picked by a singer or asked for by hand: before the overnight work
@@ -3719,6 +4188,7 @@ class H(BaseHTTPRequestHandler):
                 body["voice"] = voice_summary()
                 body["voice"]["fast"] = fast_summary()
                 body["voice"]["plain"] = plain_summary()
+                body["voice"]["borrow"] = borrow_summary()
         elif u.path == "/ok":                                  # {youtube id: 1 good to go / 0 not yet}: the guest page's badge
             body = {}
             grade_summary()
@@ -3754,6 +4224,22 @@ class H(BaseHTTPRequestHandler):
                 FA["off"], FA["wait"], FA["streak"] = "", 0, 0
                 FA_FIRST.append(base)
             body = {"ok": ok, "file": base, "note": "next in line for fast voice timing; see /status?voice=1 (voice.fast)" if ok else "no such sing-along"}
+        elif u.path == "/borrow":                              # try borrowing this song's words again next / &undo=1: put the old words back
+            base = q.get("file", [""])[0]
+            c = raw_cached(base)
+            ok = bool(c) and base in STATE["files"] and is_video_name(base)
+            if ok and q.get("undo", [""])[0]:
+                ok = borrow_undo(base)
+                body = {"ok": ok, "file": base, "note": "the old words are back" if ok else "nothing saved to put back"}
+            else:
+                if ok:
+                    if c.pop("bw", None) is not None:
+                        with open(cache_path(base), "w", encoding="utf-8") as f:
+                            json.dump(c, f)
+                    BW_SEEN.pop(base, None)
+                    BW["wait"] = 0
+                    BW_FIRST.append(base)
+                body = {"ok": ok, "file": base, "note": "next in line for borrowed words (only if it fails its report card); see /status?grades=1 (voice.borrow)" if ok else "no such sing-along"}
         elif u.path == "/voice":                               # work out this song's voice timing next (a test by hand)
             base = q.get("file", [""])[0]
             c = cached(base)

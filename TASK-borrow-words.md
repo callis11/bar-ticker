@@ -1,5 +1,12 @@
 # TASK: fix the sing-alongs that still fail, by borrowing the words from another version of the song
 
+**STATUS, 3:15 am Dec 12: BUILT, PC version 96, on main (extra-effort chat). Not yet seen on the real PC.** What was
+built, measured and tested is `HANDOFF.md` item 26; what to read on the PC is the first item under "WHERE THINGS
+STAND". Short version: steps 1 to 3 of "The idea" are in (own words, another copy, the lyrics site asked loosely,
+captions of another upload), placed by a new loose placement in `fastvoice.py` that can leave out lines the video
+doesn't sing. Step 4 (a cover written down by listening) is not built. For (d) nothing could be read from the PC; the
+same loose placement gives each of those songs another go with its own words.
+
 Written by the first chat, 2:10 am Dec 12 2026, for an extra-effort chat. Read `HANDOFF.md` ("WHERE THINGS STAND")
 first; this file is the brief for one job.
 

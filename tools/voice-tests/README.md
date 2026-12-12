@@ -46,6 +46,27 @@ Run `python3 ticker.py --sim --demo --port 8099` from a copy of the repo, then:
   for the first two; port in the script).
 - `app_cards_boxes.py`: the voice timing and "Words a computer heard" boxes from saved `/status?grades=1` answers.
 
+## D. Borrowed words (PC version 96, Dec 12 2026: `TASK-borrow-words.md`)
+Needs the saved listening from `cachejam.py` (group A) for the first five, and the song files from `setup_live.py`
+(group B) for the rig.
+- `borrow_sure.py`: with the PLAIN placement, is "both models agree" enough to tell a good result from a bad one when
+  the words come from another version (a verse missing, a verse too many)? No: such results can look sure and still
+  have 1 line in 8 more than 5 s out.
+- `borrow_conf.py`, `borrow_repair.py`: dropping barely-heard lines and placing the rest again. Made things worse
+  (kept for the record; not used).
+- `loose_eval.py [leave,other ...]`: the real `karaoke-pc/fastvoice.py` placement, plain or loose (`viterbi_loose`:
+  lines may be left out, singing without words passed over), on 8 kinds of "other version" text x 20 songs. The
+  settings in use are 6.0 / 0.3.
+- `loose_gate.py`: which "sure" cut-off lets good results through and keeps another song's words out (0.85 to pass:
+  124 of 140 results, 96.4% of their lines on time, none under 80%; a wrong song never above 0.46).
+- `setup96.py [json settings]`: a made-up library in `/tmp/b96` under the real failing songs' titles (the two
+  no-words songs with a good copy, poor words fixed from the lyrics site, a video shorter than the record, a wrong
+  pairing, a passing song that must not be touched, captions on another upload, the two "not sure enough" cases).
+  `player96.py` (port 5599, with a YouTube search stand-in), `site96.py` (strict lyrics site, port 5598), and a
+  do-nothing `yt-dlp` on the PATH (`/tmp/b96/bin`) stand in for the rest. Then
+  `cd /tmp/b96/pc && PATH=/tmp/b96/bin:$PATH python3 wordfinder.py`, wait about four minutes, `look96.py -c`.
+- `app96.py`: the app's "Words borrowed from another version" box in a real browser from a saved answer.
+
 ## Not possible in the sandbox
 The real slow tool (`voicealign.py`: its models' hosts are blocked), the real lyrics site from the shell
 (lrclib.net is blocked; one read through the web tool worked), anything Windows (PowerShell, firewall, CUDA).

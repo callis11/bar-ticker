@@ -43,6 +43,10 @@ N_FFT, HOP, BINS, PATCH = 4096, 1024, 1024, 512
 STEP = 256 / 22050 * 3                        # seconds between the listening model's answers (about 29 a second)
 HEARD = 0.25                                  # a sound counts as heard when the model gives it at least this much
 AGREE = 0.3                                   # both models within this many seconds = a sure line
+LOOSE = {"leave": 6.0, "other": 0.3}          # viterbi_loose's two costs. Measured Dec 12 on the 20 hand-timed songs with
+#   the words "borrowed from another version" (a verse missing, a verse too many, at the start, the middle, the end):
+#   lines on time 92-96% (the plain way: 75-83%), 9 in 10 of the lines that aren't sung left out, 1.6% of the sung
+#   lines left out. With the RIGHT words it also beats the plain way (96.3% against 94.5%).
 BLANK = 40
 PHONES = ['AA', 'AE', 'AH', 'AO', 'AW', 'AY', 'B', 'CH', 'D', 'DH', 'EH', 'ER', 'EY', 'F', 'G', 'HH', 'IH', 'IY',
           'JH', 'K', 'L', 'M', 'N', 'NG', 'OW', 'OY', 'P', 'R', 'S', 'SH', 'T', 'TH', 'UH', 'UW', 'V', 'W', 'Y',
@@ -561,6 +565,104 @@ def viterbi(E, toks, blank, window=None, extra=None):
     return [(sp[0], sp[1], sp[2] / sp[3]) if sp else None for sp in spans]
 
 
+def viterbi_loose(E, toks, owner, blank, extra=None, leave=3.0, other=1.0):
+    """viterbi() for words that come from ANOTHER VERSION of the song (another upload, the lyrics site's record of the
+    album cut): the text may have lines this video never sings, and the video may sing lines the text doesn't have.
+    - A whole line may be LEFT OUT, at a cost of `leave` per sound in it (about what a sound costs when it is forced
+      onto singing that isn't it). Its sounds come back as None.
+    - Between two lines the path may sit on singing it has no words for (`other`: the cost per frame of doing so,
+      on top of how sure the model is that something is being sung there), instead of having to call it silence.
+    No rough timing here: there is none to trust. Returns the same spans as viterbi(), or None."""
+    T, S = E.shape[0], len(toks)
+    if S == 0 or T < 4:
+        return None
+    y = np.asarray(toks)
+    st = np.full(2 * S + 1, blank)
+    st[1::2] = y
+    skip = np.zeros(2 * S + 1, dtype=bool)
+    skip[3::2] = y[1:] != y[:-1]
+    first, count = [], []                                     # per line that has sounds: its first sound, how many sounds
+    seen = {}
+    for k, (li, _) in enumerate(owner):
+        if li < 0:
+            continue
+        if li not in seen:
+            seen[li] = len(first)
+            first.append(k)
+            count.append(0)
+        count[seen[li]] += 1
+    L = len(first)
+    B = np.asarray([2 * k for k in first], dtype=np.int64)    # the gap state just before each line's first sound
+    B[0] = 0
+    P = np.concatenate(([0.0], np.cumsum(np.asarray(count, dtype=np.float64) * leave))).astype(np.float32)   # cost of leaving out lines 0..j-1
+    NEG = np.float32(-1e30)
+    Eb = E[:, blank]
+    star = np.log(np.maximum(1.0 - np.exp(Eb.astype(np.float64)), 1e-9)).astype(np.float32) - np.float32(other)
+    wait = np.maximum(Eb, star)                               # between lines: silence, or singing there are no words for
+    gaps = np.zeros(2 * S + 1, dtype=bool)
+    gaps[B] = True
+    gaps[2 * S] = True
+    cur = np.full(2 * S + 1, NEG, dtype=np.float32)
+    cur[0], cur[1] = wait[0], E[0, st[1]]
+    back = np.zeros((T, 2 * S + 1), dtype=np.uint8)
+    jump = np.full((T, L), -1, dtype=np.int32)
+    xm = xv = None
+    if extra is not None:
+        xm = np.zeros(2 * S + 1, dtype=np.float32)
+        xm[1::2] = np.asarray(extra[0], dtype=np.float32)
+        xv = np.asarray(extra[1], dtype=np.float32)
+        cur[1] += xm[1] * xv[0]
+    ar = np.arange(L)
+    for t in range(1, T):
+        a = cur
+        b = np.concatenate(([NEG], cur[:-1]))
+        c = np.where(skip, np.concatenate(([NEG, NEG], cur[:-2])), NEG)
+        best = np.maximum(np.maximum(a, b), c)
+        back[t] = np.where(best == a, 0, np.where(best == b, 1, 2))
+        if L > 1:                                             # from the gap before line m straight to the gap before line j
+            A = cur[B] + P[:L]
+            pm = np.maximum.accumulate(A)
+            who = np.maximum.accumulate(np.where(A >= pm, ar, 0))
+            cand = pm[:-1] - P[1:L]
+            better = cand > best[B[1:]]
+            if better.any():
+                jj = np.nonzero(better)[0] + 1
+                best[B[jj]] = cand[jj - 1]
+                jump[t, jj] = who[jj - 1]
+        em = E[t, st]
+        em = np.where(gaps, wait[t], em)
+        cur = best + em
+        if xm is not None:
+            cur += xm * xv[t]
+    ends = [(cur[2 * S], 2 * S, -1), (cur[2 * S - 1], 2 * S - 1, -1)]
+    tail = cur[B] - (P[L] - P[:L])                            # stop before line m: the lines from m on are left out
+    m = int(np.argmax(tail))
+    ends.append((tail[m], int(B[m]), m))
+    score, s, _ = max(ends, key=lambda x: x[0])
+    if score <= NEG / 2:
+        return None
+    line_of = {int(B[j]): j for j in range(L)}
+    path = np.empty(T, dtype=np.int32)
+    for t in range(T - 1, -1, -1):
+        path[t] = s
+        j = line_of.get(s)
+        if j is not None and jump[t, j] >= 0:
+            s = int(B[jump[t, j]])
+        else:
+            s -= int(back[t, s])
+    spans = [None] * S
+    Pr = np.exp(E[np.arange(T), st[path]])
+    for t in np.nonzero(path % 2 == 1)[0]:
+        k = path[t] // 2
+        if spans[k] is None:
+            spans[k] = [t, t, Pr[t], 1]
+        else:
+            spans[k][1] = t
+            spans[k][2] += Pr[t]
+            spans[k][3] += 1
+    return [(sp[0], sp[1], sp[2] / sp[3]) if sp else None for sp in spans]
+
+
 def lines_from(spans, owner, lines, frame=STEP):
     """Per lyric line: {"t": start, "end": end, "conf": 0..1 how sure, "words": [[start, end], ...]} (seconds).
     A line with nothing to say (no words the model can spell) has t = None."""
@@ -609,11 +711,13 @@ def windows(owner, rough, T, slack):
     return win
 
 
-def align_lyrics(E, E2, starts, lines, rough=None, slack=20.0, weight=0.8):
+def align_lyrics(E, E2, starts, lines, rough=None, slack=20.0, weight=0.8, loose=False):
     """E = the main model's answers, E2 = the second model's, starts = the helper's line-start probability.
     Two tries with the main model, the better-heard one wins: no hints, and (when a rough timing is known) each line
     kept within `slack` seconds of it. The second model then does the winning try by itself; a line both put within
-    0.3 s of each other is sure. Returns (lines, "free"/"near", the losing try for the scorecard)."""
+    0.3 s of each other is sure. Returns (lines, "free"/"near", the losing try for the scorecard).
+    loose=True: the words are from another version of the song (viterbi_loose): no rough timing is used, a line
+    that isn't sung here comes back with t None and "out": True. Returns (lines, "loose", {})."""
     toks, owner = tokens_for(lines)
     T = min(E.shape[0], E2.shape[0], len(starts))
     E, E2 = E[:T], E2[:T]
@@ -622,6 +726,20 @@ def align_lyrics(E, E2, starts, lines, rough=None, slack=20.0, weight=0.8):
         first.append(li >= 0 and li not in seen)
         seen.add(li)
     extra = (first, np.log(np.maximum(starts[:T], 1e-6)) * weight)
+    if loose:
+        sp = viterbi_loose(E, toks, owner, BLANK, extra, LOOSE["leave"], LOOSE["other"])
+        if sp is None:
+            return None, None, {}
+        res = lines_from(sp, owner, lines)
+        sp2 = viterbi_loose(E2, toks, owner, BLANK, extra, LOOSE["leave"], LOOSE["other"])
+        other = lines_from(sp2, owner, lines) if sp2 is not None else None
+        said = {li for li, _ in owner if li >= 0}
+        for i, r in enumerate(res):
+            o = other[i]["t"] if other else None
+            r["sure"] = bool(r["t"] is not None and o is not None and abs(r["t"] - o) <= AGREE)
+            if r["t"] is None and i in said:
+                r["out"] = True                               # it has words, and this video doesn't sing them
+        return res, "loose", {}
     tries = []
     sp = viterbi(E, toks, BLANK, None, extra)
     if sp is not None:
@@ -667,7 +785,7 @@ class Engine:
                 rnn.flatten_parameters()
         self.load_secs = round(time.time() - t0, 1)
 
-    def run(self, wav, lines, rough=None):
+    def run(self, wav, lines, rough=None, loose=False):
         """wav = [2, samples] floats at 44.1 kHz -> the result (see align_song), with the seconds each step took."""
         import torch
         if wav.shape[1] < SR * 20:
@@ -680,17 +798,18 @@ class Engine:
         E, E2, starts = listen(voice, [self.main, self.second, self.helper])
         del voice
         t4 = time.time()
-        res, how, alt = align_lyrics(E, E2, starts, lines, rough)
+        res, how, alt = align_lyrics(E, E2, starts, lines, rough, loose=loose)
         if res is None:
             return {"error": "the lyrics don't fit this video's length"}
         return {"lines": res, "how": how, "heard": heard(res), "sure": sure_share(res), "by": "fast", "frames": int(E.shape[0]),
-                "step": STEP, "alt": alt,
+                "step": STEP, "alt": alt, "left_out": sum(1 for r in res if r.get("out")),
                 "secs": {"separate": round(t3 - t2, 1), "listen": round(t4 - t3, 1), "align": round(time.time() - t4, 1)}}
 
 
-def align_song(path, lines, rough=None, threads=None, models="."):
-    """{"lines": [{"t", "end", "conf", "sure", "words"}], "how": "free"/"near", "heard": 0..1, "sure": 0..1 (the share
-    of lines both models agree on), "by": "fast", "secs": {...}, "frames": n}"""
+def align_song(path, lines, rough=None, threads=None, models=".", loose=False):
+    """{"lines": [{"t", "end", "conf", "sure", "words"}], "how": "free"/"near"/"loose", "heard": 0..1, "sure": 0..1
+    (the share of the placed lines both models agree on), "left_out": lines not sung here (loose only), "by": "fast",
+    "secs": {...}, "frames": n}"""
     ta = time.time()
     import torch
     torch.set_num_threads(max(1, threads or (os.cpu_count() or 4) - 1))
@@ -700,7 +819,7 @@ def align_song(path, lines, rough=None, threads=None, models="."):
     t1 = time.time()
     wav = decode(path)
     t2 = time.time()
-    res = eng.run(wav, lines, rough)
+    res = eng.run(wav, lines, rough, loose)
     if not res.get("error"):
         res["secs"] = dict({"torch": round(t0 - ta, 1), "load": round(t1 - t0, 1), "decode": round(t2 - t1, 1)}, **res["secs"])
     return res
@@ -745,7 +864,7 @@ class Helper:
                 self.eng = Engine(self.models, "cpu")
         return self.eng
 
-    def align(self, wav, lines, rough):
+    def align(self, wav, lines, rough, loose=False):
         import torch
         with self.lock:
             self.busy = True
@@ -754,7 +873,7 @@ class Helper:
                 eng = self.engine()
                 load = round(time.time() - t0, 1)
                 try:
-                    res = eng.run(wav, lines, rough)
+                    res = eng.run(wav, lines, rough, loose)
                 except Exception as e:                        # the card ran out of memory or its driver hiccuped:
                     if self.device == "cpu":                  # once more on the processor, and stay there
                         raise
@@ -764,7 +883,7 @@ class Helper:
                         torch.cuda.empty_cache()
                     except Exception:
                         pass
-                    res = self.engine().run(wav, lines, rough)
+                    res = self.engine().run(wav, lines, rough, loose)
                 if not res.get("error"):
                     res["secs"]["load"] = load
                 self.jobs += 1
@@ -850,7 +969,7 @@ def serve(models, port=5560, karaoke=("karaoke", "karaoke.local"), version_url=N
                 rough = None
                 if lines and isinstance(lines[0], list):
                     rough, lines = [x[0] for x in lines], [x[1] for x in lines]
-                res = H.align(wav, lines, rough)
+                res = H.align(wav, lines, rough, bool(head.get("loose")))
                 if not res.get("error"):
                     res["secs"]["decode"] = round(t1 - t0, 1)
                 res["mode"] = {"pri": "helper", "host": me, "device": H.device, "what": H.what}
@@ -977,7 +1096,7 @@ def main():
         names = tuple(x for x in opt.get("karaoke", "karaoke,karaoke.local").split(",") if x)
         serve(os.path.join(args[0], "fast"), int(opt.get("port", 5560)), names, opt.get("version"))
         return
-    video, lyr, out = args[0], args[1], args[2]
+    video, lyr, out = args[0], args[1], args[2]                # fastvoice.py <video> <lyrics.json> <out.json> [models] [--loose]
     models = os.path.join(args[3] if len(args) > 3 else ".", "fast")
     level = "below" if "--priority=below" in sys.argv[1:] else "idle"
     took = unthrottle(level)
@@ -988,7 +1107,7 @@ def main():
         rough = None
         if lines and isinstance(lines[0], list):
             rough, lines = [x[0] for x in lines], [x[1] for x in lines]
-        res = align_song(video, lines, rough, threads, models)
+        res = align_song(video, lines, rough, threads, models, loose="--loose" in sys.argv[1:])
     except Exception as e:
         res = {"error": f"{type(e).__name__}: {e}"[:300]}
     res["mode"] = {"pri": level, "threads": threads, "set": took}      # how it was run: for the scorecard's timings
