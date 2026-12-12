@@ -852,6 +852,11 @@
       <p class="karaOnly hint center" id="spMem" style="margin:6px 0 0"></p>
       </div>
       <p class="hint" id="spReconnect" hidden style="color:#ffbe00;margin:8px 0 0">To let guests request songs, reconnect Spotify once (open Spotify settings below and tap Connect again).</p>
+      <div id="spLearnBox" hidden style="margin:10px 0 0;padding:10px;border:1px solid #ffffff22;border-radius:12px">
+        <p class="hint" style="margin:0 0 8px">🎧 <b>Get my music ready.</b> Let the karaoke PC read your Spotify playlists, liked songs and most-played, and get those songs ready ahead of time. Read-only: it can't change anything in your Spotify.</p>
+        <button class="btn" id="spLearn">Allow it in Spotify (one tap)</button>
+      </div>
+      <p class="hint" id="spLearned" hidden style="margin:8px 0 0">🎧 The karaoke PC is getting your Spotify music ready<span id="spLearnedN"></span>.</p>
       <div hidden><button class="karaOnly btn" id="spFollow" style="width:100%;font-size:19px;padding:15px;background:#1db954">🎤 Sing along with Spotify</button><div class="switch karaOnly" style="margin-top:10px"><span>✨ Words come up by themselves <small class="dim">(whenever Spotify plays; back to scores 30 s after it stops)</small></span><input type="checkbox" id="spAuto" class="karaOnly"></div><button class="btn" id="spMusic" style="width:100%;font-size:19px;padding:15px;margin-bottom:6px"></button><p class="hint" id="spMusicNote" style="margin:0 0 12px"></p></div>
       
       
@@ -4606,6 +4611,9 @@ $("#panelCheckBtn").onclick = async () => {
     if (kv.holding > 0) $("#spOffset").textContent += " · new song, holding the words";
     document.querySelectorAll("#spStart button").forEach(b => b.classList.toggle("on", +b.dataset.s === (kv.start_delay ?? 5)));
     $("#spReconnect").hidden = !sp.connected || sp.can_queue;
+    $("#spLearnBox").hidden = !sp.connected || !!sp.can_read || !sp.client_id;
+    $("#spLearned").hidden = !(sp.connected && sp.can_read);
+    $("#spLearnedN").textContent = sp.learned ? ` (${sp.learned} songs sent so far)` : "";
     $("#spReqBox").hidden = !sp.can_queue;
     const rq = sp.requests || [];
     $("#spReq").innerHTML = (sp.singer && sp.now ? (sp.mode === "jukebox" ? `<div>Playing now: <b>${esc(sp.singer)}</b>'s pick · ${esc(sp.now.track)}</div>` : `<div>Singing now: <b>${esc(sp.singer)}</b> · ${esc(sp.now.track)}</div>`) : "") +
@@ -4761,6 +4769,11 @@ $("#panelCheckBtn").onclick = async () => {
   $("#spFollow").onclick = async () => { kv = await kcall({action: "spotify_follow", on: !(kv.spotify || {}).follow}); kpaint(); };
   $("#spConnect").onclick = async () => {
     const id = $("#spId").value.trim(); if (!id) return toast("Paste the Client ID first");
+    const r = await kcall({action: "spotify_login", client_id: id, home: location.origin});
+    location.href = r.url;
+  };
+  $("#spLearn").onclick = async () => {                    // the same sign-in, asking for the read-only permissions too
+    const id = ((kv && kv.spotify) || {}).client_id; if (!id) return toast("Connect Spotify first");
     const r = await kcall({action: "spotify_login", client_id: id, home: location.origin});
     location.href = r.url;
   };

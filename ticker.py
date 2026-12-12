@@ -5163,7 +5163,9 @@ class Plays:
 
 PLAYS = Plays()          # client id + refresh token (kept out of git)
 SPOTIFY_RETURN = "https://callis11.github.io/bar-ticker/spotify.html"
-SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state user-modify-playback-state"
+SPOTIFY_SCOPE = ("user-read-currently-playing user-read-playback-state user-modify-playback-state "
+                 "user-top-read user-library-read playlist-read-private playlist-read-collaborative")   # the last four: read-only, so the
+SPOTIFY_READ = "user-top-read"                           # karaoke PC can get the owner's own music ready (spotify_songs)
 REQUESTS_EACH = 2        # songs one person can have waiting in the queue
 
 
@@ -5213,6 +5215,7 @@ class Spotify:
     def status(self):
         return {"client_id": self.cfg.get("client_id", ""), "connected": bool(self.cfg.get("refresh")),
                 "can_queue": "user-modify-playback-state" in self.cfg.get("scope", ""),
+                "can_read": SPOTIFY_READ in self.cfg.get("scope", ""), "learned": len(self.cfg.get("lib_sent", [])),
                 "requests": [dict({k: r[k] for k in ("who", "track", "artist", "uri")}, votes=len(r.get("votes", [])),
                                   voters=r.get("votes", []), next=bool(r.get("boost"))) for r in self.line()], "singer": self.singer,
                 "skip_votes": len(self._skip_votes) if self._skip_song and self._skip_song == (self.now or {}).get("track") else 0,
@@ -6919,6 +6922,98 @@ NOT_THE_SONG = re.compile(r"\b(live|remix(ed)?|karaoke|instrumental|acoustic|dem
                           r"reprise|voice memo|mix|edit|sped up|slowed|stripped|session|version|medley|mono|bonus)\b", re.I)
 
 
+SPOT_TAIL = re.compile(r"\s+[-–]\s+[^-–]*\b(remaster(ed)?|version|edit|mix|mono|stereo|single|bonus|from|feat\.?|with)\b.*$", re.I)
+SPOT_LIB = {"at": 0.0, "songs": []}
+
+
+def spot_clean(name):
+    """ "Dreams - 2004 Remaster" / "Last Night (feat. X)" -> the song's own name; "" for one that isn't the song."""
+    t = SPOT_TAIL.sub("", name or "")
+    t = re.sub(r"\s*[\(\[][^)\]]*\b(feat|ft|with|remaster(ed)?|version|edit|mono|stereo|bonus|from)\b[^)\]]*[\)\]]", "", t, flags=re.I).strip()
+    return "" if not t or re.search(r"\b(live|karaoke|instrumental|commentary|interlude|skit|remix|a ?cappella|acoustic|demo)\b", name or "", re.I) else t
+
+
+def spotify_songs():
+    """The owner's own music from Spotify, best guesses first: his most played songs, his liked songs, every song on
+    his playlists, then the top ten of his most played artists. Read once a day. Needs the read permissions
+    (SPOTIFY_READ: reconnect Spotify once from the app); [] without them or if Spotify can't be reached."""
+    if SPOTIFY_READ not in SPOTIFY.cfg.get("scope", "") or not SPOTIFY.cfg.get("refresh"):
+        return []
+    if SPOT_LIB["songs"] and time.time() - SPOT_LIB["at"] < 86400:
+        return SPOT_LIB["songs"]
+    out, seen = [], set()
+
+    def add(tr):
+        if not isinstance(tr, dict) or tr.get("is_local") or tr.get("type", "track") != "track":
+            return
+        t, a = spot_clean(tr.get("name")), ((tr.get("artists") or [{}])[0].get("name") or "").strip()
+        if t and a and (t.lower(), a.lower()) not in seen:
+            seen.add((t.lower(), a.lower()))
+            out.append({"artist": a, "track": t})
+
+    def pages(path, params, most, pick):
+        got, off = 0, 0
+        while got < most:
+            j = SPOTIFY.api("GET", path, dict(params, limit=50, offset=off))
+            items = j.get("items") or []
+            for it in items:
+                pick(it)
+            got, off = got + len(items), off + 50
+            if len(items) < 50:
+                break
+            time.sleep(0.3)
+
+    def step(what, fn):
+        try:
+            fn()
+        except Exception as e:                               # one part failing (a playlist Spotify won't show) isn't the end
+            print("spotify songs:", what, e, file=sys.stderr)
+
+    for rng in ("short_term", "medium_term", "long_term"):
+        step("top " + rng, lambda: pages("/me/top/tracks", {"time_range": rng}, 100, add))
+    step("liked", lambda: pages("/me/tracks", {}, 2000, lambda it: add(it.get("track"))))
+    lists = []
+    step("playlists", lambda: pages("/me/playlists", {}, 200, lists.append))
+    for pl in lists:
+        if pl and pl.get("id"):
+            step("playlist " + str(pl.get("name"))[:30],
+                 lambda pl=pl: pages("/playlists/%s/tracks" % pl["id"], {"fields": "items(track(name,type,is_local,artists(name)))"},
+                                     1000, lambda it: add(it.get("track"))))
+    arts = []
+    for rng in ("medium_term", "long_term"):
+        step("top artists " + rng, lambda: pages("/me/top/artists", {"time_range": rng}, 50, arts.append))
+    done = set()
+    for ar in arts:
+        if ar and ar.get("id") and ar["id"] not in done:
+            done.add(ar["id"])
+            step("artist " + str(ar.get("name"))[:30],
+                 lambda ar=ar: [add(t) for t in (SPOTIFY.api("GET", "/artists/%s/top-tracks" % ar["id"], {"market": "US"}).get("tracks") or [])])
+            time.sleep(0.3)
+    if out:
+        SPOT_LIB.update(at=time.time(), songs=out)
+    print(f"spotify songs: {len(out)} of the owner's own ({len(lists)} playlists, {len(done)} artists)", file=sys.stderr)
+    return out
+
+
+def spotify_batch(n):
+    """The next n of the owner's own Spotify songs that haven't been sent to the karaoke PC yet."""
+    if n <= 0:
+        return []
+    sent = set(SPOTIFY.cfg.get("lib_sent", []))
+    out = []
+    for x in spotify_songs():
+        k = f"{x['artist']}|{x['track']}".lower()
+        if k not in sent:
+            sent.add(k)
+            out.append(x)
+            if len(out) >= n:
+                break
+    if out:
+        SPOTIFY.cfg["lib_sent"] = sorted(sent)[-20000:]
+        SPOTIFY.save()
+    return out
+
+
 def artist_names():
     """Every artist the bar already knows: the favorites, the guests' page lists, and the charts sent so far. The first
     name only ("Post Malone" out of "Post Malone & Morgan Wallen")."""
@@ -7061,9 +7156,14 @@ def prep_popular():
     songs += [x for x in faves_batch(60) if (x["track"].lower(), x["artist"].lower()) not in have]   # the bar favorites, by style
     have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
     try:
-        songs += [x for x in chart_batch(60) if (x["track"].lower(), x["artist"].lower()) not in have]
+        fresh = lambda got: [x for x in got if (x["track"].lower(), x["artist"].lower()) not in have]
+        room = lambda: max(0, PREP_MOST - len(songs))         # each well gives only what still fits: what it hands over it marks as sent
+        mine = fresh(spotify_batch(min(120, room())))         # the owner's own music first
+        songs += mine
         have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
-        songs += [x for x in artist_batch(100) if (x["track"].lower(), x["artist"].lower()) not in have]   # this week's charts
+        songs += fresh(chart_batch(min(40 if mine else 60, room())))
+        have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
+        songs += fresh(artist_batch(min(60 if mine else 100, room())))   # this week's charts
     except Exception as e:
         print("charts:", e, file=sys.stderr)
     PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:PREP_MOST]}).encode(), "application/json", timeout=5)
