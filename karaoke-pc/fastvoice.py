@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# FROZEN COPY. The karaoke system lives in github.com/callis11/barkaoke since Dec 12, 2026: change it THERE.
+# This file stays only because a helper PC set up before the move downloads it at every start; started that
+# way it fetches the home's copy and runs that instead (new_home() below). See MOVED.md.
 """Fast voice timing: when each word of a song is sung in THIS video, in seconds instead of minutes.
 
 Same job as voicealign.py (same command line, same result file), a different way of doing it:
@@ -1074,6 +1077,46 @@ def unthrottle(level):
     return out
 
 
+OLD_HOME = "callis11/bar-ticker/main/karaoke-pc"
+NEW_HOME = "callis11/barkaoke/main/karaoke-pc"
+
+
+def new_home(argv):
+    """A helper set up before Dec 12, 2026 (the gaming PC) starts the copy of this program that sits in the
+    bar-ticker repository, and watches the version number there. The karaoke system now lives in
+    github.com/callis11/barkaoke. Started that old way, this fetches the home's copy and runs it in its place, with
+    the version address pointed at the home: the helper follows the move without anyone visiting that computer.
+    Anything wrong (no internet, a short or broken file, the home's copy failing): this copy carries on, as before.
+    True when the home's copy ran."""
+    if "--serve" not in argv or not any(a.startswith("--version=") and OLD_HOME in a for a in argv):
+        return False
+    import urllib.request
+    raw = os.environ.get("KARAOKE_RAW", "https://raw.githubusercontent.com/")      # (a test points this elsewhere)
+    live = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fastvoice-home.py")
+    try:
+        with urllib.request.urlopen(raw + NEW_HOME + "/fastvoice.py?t=%d" % time.time(), timeout=20) as r:
+            src = r.read()
+        if len(src) < 20000:
+            raise ValueError("only %d bytes" % len(src))
+        compile(src, live, "exec")
+        with open(live + ".new", "wb") as f:
+            f.write(src)
+        os.replace(live + ".new", live)
+    except Exception as e:
+        print(time.strftime("%H:%M:%S"), "the home's copy wasn't fetched (%s: %s): running this one" % (type(e).__name__, str(e)[:120]), flush=True)
+        return False
+    print(time.strftime("%H:%M:%S"), "moved: running the copy from github.com/callis11/barkaoke", flush=True)
+    sys.argv = [live] + [a.replace(OLD_HOME, NEW_HOME) for a in argv[1:]]
+    import runpy
+    try:
+        runpy.run_path(live, run_name="__main__")
+    except Exception as e:
+        print(time.strftime("%H:%M:%S"), "the home's copy stopped (%s: %s): running this one" % (type(e).__name__, str(e)[:160]), flush=True)
+        sys.argv = argv
+        return False
+    return True
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if "--fetch" in sys.argv[1:]:                             # fastvoice.py --fetch <models folder>
@@ -1116,4 +1159,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if not new_home(sys.argv):
+        main()

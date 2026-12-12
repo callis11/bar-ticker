@@ -3,10 +3,10 @@
 Andrew said yes on Dec 12, 2026 (8:08 am): name `barkaoke`, public. This folder is the whole move as a script, so
 it can be run the minute the repository exists and run again if bar-ticker has moved on in between.
 
-**Status: NOT DONE. Waiting for the empty repository.** This chat's GitHub connection can't create one on a
-personal account ("403 Resource not accessible by integration"). Andrew was asked to create it at github.com/new
-(name `barkaoke`, Public, no README) and, if his Claude GitHub app is set to "Only select repositories", to add it
-there.
+**Status: DONE on Dec 12, 2026, about 9:10 am.** Andrew created the empty repository himself at 8:57 am (this chat's
+GitHub connection can't create one on a personal account: "403 Resource not accessible by integration"). Both
+halves below were run as written; PC version 101 is the move. Whether the PC followed is recorded at the top of
+barkaoke's `HANDOFF.md`.
 
 ## What must not break
 
