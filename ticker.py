@@ -6964,6 +6964,8 @@ def prep_popular():
         return None
     if info.get("app") != "barkaoke":
         return None
+    if (info.get("prep") or {}).get("running"):
+        return 0                                             # still on the last batch: don't use up the next one
     seen, songs = set(), []
     for x in PLAYS.tonight() + PLAYS.asked(15) + PLAYS.recent(7) + PLAYS.faves(25):
         k = (x["track"].lower(), x["artist"].lower())
@@ -6974,24 +6976,36 @@ def prep_popular():
     have = {(x["track"].lower(), x["artist"].lower()) for x in songs}
     songs += [x for x in guest_lists() if (x["track"].lower(), x["artist"].lower()) not in have]   # what guests can tap
     have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
-    songs += [x for x in faves_batch(45) if (x["track"].lower(), x["artist"].lower()) not in have]   # the bar favorites, by style
+    songs += [x for x in faves_batch(60) if (x["track"].lower(), x["artist"].lower()) not in have]   # the bar favorites, by style
     have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
     try:
-        songs += [x for x in chart_batch(20) if (x["track"].lower(), x["artist"].lower()) not in have]   # this week's charts
+        songs += [x for x in chart_batch(40) if (x["track"].lower(), x["artist"].lower()) not in have]   # this week's charts
     except Exception as e:
         print("charts:", e, file=sys.stderr)
     PIKARAOKE.send("/api/prep", json.dumps({"songs": songs[:PREP_MOST]}).encode(), "application/json", timeout=5)
     return len(songs[:PREP_MOST])
 
 
+def pc_singing():
+    """Is a song playing or waiting in line on the karaoke PC right now? (Can't tell: say yes, and leave it alone.)"""
+    try:
+        st = json.loads(PIKARAOKE.call("/api/state", timeout=3) or b"{}")
+        return bool(st.get("now") or st.get("queue"))
+    except Exception:
+        return True
+
+
 def prep_loop():
-    """At 4 am, and again at 2 pm when it's not karaoke night: send the karaoke PC the next batch to get ready
-    (the bar's songs, favorites by style, this week's charts). It fetches them quietly and lines them up carefully."""
+    """Keep the karaoke PC stocked so few songs ever have to be worked out on the spot (Andrew, Dec 12: the wait
+    between songs is what matters). At 4 am, and at 9 am, 2 pm, 7 pm and 11 pm whenever nobody is singing: send it the
+    next batch to get ready (the bar's songs, the guests' page lists, favorites by style, this week's charts). It
+    fetches them quietly, lines them up carefully, and gives way to anyone who picks a song. A batch still running
+    is left to finish."""
     last = {}
     while True:
         time.sleep(600)
         now = datetime.now()
-        slot = 4 if now.hour == 4 else 14 if now.hour == 14 and not PIKARAOKE.active() else None
+        slot = 4 if now.hour == 4 else now.hour if now.hour in (9, 14, 19, 23) and not pc_singing() else None
         if slot is not None and last.get(slot) != now.date():
             last[slot] = now.date()
             try:
