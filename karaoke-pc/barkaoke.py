@@ -166,6 +166,14 @@ def not_the_record(title):
     return bool(NEVER_RECORD.search(title or "")) or bool(other_take(title))
 
 
+# record labels that post their artists' real videos under the label's own name ("RHINO" has The B-52's - Love Shack)
+LABELS = re.compile(r"^\s*(rhino|atlantic|warner|sony|universal|umg|capitol|interscope|columbia|republic|big machine|island|rca|"
+                    r"epic|def jam|motown|geffen|polydor|parlophone|emi|elektra|mercury|arista|bmg|legacy|big loud|broken bow|"
+                    r"curb|mca|sub pop|roadrunner|fueled by ramen|hollywood)"
+                    r"(\s+(records?|music|recordings|nashville|entertainment|group|label group|music group))*\s*$")   # the whole name, not a word in it
+OWN_TAILS = ("music", "tv", "band", "channel", "hq", "online", "videos", "video", "live", "vevo", "official", "theband", "musicvideos")
+
+
 def trusted_channel(title, channel, q=""):
     """The artist's own channel, their label, VEVO, or YouTube's album upload ("Topic"). The artist's own channel
     is one whose name is in the video's title or in what was searched for ("Burn It Down (Radio Edit)" on the
@@ -173,9 +181,16 @@ def trusted_channel(title, channel, q=""):
     t, ch = (title or "").lower(), (channel or "").lower()
     if not ch:
         return False
-    own = norm(ch.replace("vevo", "")).replace(" ", "")
-    return (ch.endswith(" - topic") or ch.endswith("vevo") or "official" in ch or "records" in ch
-            or (len(own) >= 3 and (own in norm(t).replace(" ", "") or own in norm(q).replace(" ", ""))))
+    own = norm(ch.replace("vevo", "")).replace(" ", "").replace("'", "")
+    flat = lambda x: norm(x).replace(" ", "").replace("'", "")
+    if ch.endswith(" - topic") or ch.endswith("vevo") or "official" in ch or "records" in ch or LABELS.search(ch):
+        return True
+    if len(own) >= 3 and (own in flat(t) or own in flat(q)):
+        return True
+    # "TheKillersMusic", "ColdplayTV", "Bryan Adams Music": the artist's name with a word stuck on (the artist is what
+    # the title says before " - "). Not a fan, lyrics, tribute, cover or karaoke channel with the name in it.
+    artist = flat(re.split(r"\s+[-–—]\s+", t)[0]) if re.search(r"\s[-–—]\s", t) else ""
+    return bool(len(artist) >= 4 and own.startswith(artist) and own[len(artist):] in OWN_TAILS)
 
 
 def rank(r, kind, q=""):
@@ -824,7 +839,7 @@ def prep(songs):
                 by_artist = lambda r: bool(aw & set(norm(r["title"] + " " + r.get("channel", "")).split()))
                 try:
                     res = [r for r in search(f"{artist} {track}".strip(), kind) if not r["have"]
-                           and all(w in norm(r["title"]) for w in want)     # the song itself, not just the same artist
+                           and all(w.replace("'", "") in norm(r["title"]).replace("'", "") for w in want)     # the song itself, not just the same artist ("Summer of '69" is posted as "Summer Of 69")
                            and (r["score"] >= (6 if kind == "video" else 2) or (kind != "video" and r["score"] >= 0 and by_artist(r)))
                            and r.get("trusted", True) and r["yt"] not in TRIES.get("_retired", [])]
                 except Exception:
