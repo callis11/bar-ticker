@@ -6576,9 +6576,49 @@ class PiKaraoke:
     def active(self):
         return SPOTIFY.cfg.get("mode") == "pikaraoke"
 
-    def base(self):
+    def named(self):
+        """The karaoke PC's address as set (usually by name, http://karaoke.local:5555)."""
         u = str(self.cfg.get("url") or "http://karaoke.local:5555").strip().rstrip("/")
         return u if re.match(r"(?i)https?://", u) else "http://" + u
+
+    FALLBACK_IP = "192.168.4.100"     # the karaoke PC's home address, used only if its name never worked here
+
+    def base(self):
+        """The address to talk to the PC at. Looking the name up ("karaoke.local") keeps failing on the Pi now and
+        then, and every time it did the ticker lost the PC: words on the LEDs stopped and the open mic ended. So
+        the name is looked up in the background every 2 minutes and the number it gave is used; when the lookup
+        fails the last good number is kept (it's saved, so it survives restarts)."""
+        u = self.named()
+        m = re.match(r"(?i)(https?://)([^/:]+)(.*)$", u)
+        if not m or re.match(r"^[\d.]+$", m.group(2)) or m.group(2).lower() == "localhost":
+            return u
+        self.watch_name()
+        ip = getattr(self, "_ip", None) or self.cfg.get("ip")
+        if not ip and getattr(self, "_name_failed", False):
+            ip = self.FALLBACK_IP
+        return m.group(1) + ip + m.group(3) if ip else u
+
+    def watch_name(self):
+        if getattr(self, "_namer", None):
+            return
+        self._namer = True
+
+        def loop():
+            import socket
+            while True:
+                m = re.match(r"(?i)https?://([^/:]+)", self.named())
+                host = m.group(1) if m else ""
+                if host and not re.match(r"^[\d.]+$", host):
+                    try:
+                        ip = socket.getaddrinfo(host, None, socket.AF_INET)[0][4][0]
+                        self._ip, self._name_failed = ip, False
+                        if self.cfg.get("ip") != ip:
+                            self.cfg["ip"] = ip
+                            self.save()
+                    except Exception:
+                        self._name_failed = True
+                time.sleep(120)
+        threading.Thread(target=loop, daemon=True).start()
 
     def where(self):
         """Where karaoke shows: the TV only (video, no ticker words), the TV and the ticker, or the ticker only."""
@@ -6794,7 +6834,7 @@ class PiKaraoke:
 
     def status(self):
         n = self.now or {}
-        return {"on": self.active(), "url": self.base(), "up": self.up, "err": self.err if self.active() else "",
+        return {"on": self.active(), "url": self.named(), "addr": self.base(), "up": self.up, "err": self.err if self.active() else "",
                 "words": self.words_on(), "where": self.where(), "driving": self.driving, "note": self.note, "source": self.source, "offset": round(self.offset(), 2), "volume": round(float(self.cfg.get("vol", 0.8)) * 100),
                 "app": self.app,
                 "now": ({"title": n.get("now_playing"), "user": n.get("now_playing_user"), "pos": n.get("now_playing_position"),
@@ -6817,6 +6857,8 @@ class PiKaraoke:
             if u and not PK_HOST_OK.match(u):
                 raise ValueError("That doesn't look like an address on your home network (like http://karaoke.local:5555)")
             self.cfg["url"] = u
+            self.cfg.pop("ip", None)                                    # a new address: look its name up afresh
+            self._ip, self._name_failed = None, False
             self.save()
             self.now, self.queue, self.up = None, [], False
         elif a == "pk_words":
