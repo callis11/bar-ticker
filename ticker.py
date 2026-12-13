@@ -6594,8 +6594,6 @@ class PiKaraoke:
             return u
         self.watch_name()
         ip = getattr(self, "_ip", None) or self.cfg.get("ip")
-        if not ip and getattr(self, "_name_failed", False):
-            ip = self.FALLBACK_IP
         return m.group(1) + ip + m.group(3) if ip else u
 
     def watch_name(self):
@@ -6609,14 +6607,31 @@ class PiKaraoke:
                 m = re.match(r"(?i)https?://([^/:]+)", self.named())
                 host = m.group(1) if m else ""
                 if host and not re.match(r"^[\d.]+$", host):
+                    # Every number the name gives, then the last good one, then the PC's home number: the first
+                    # where our player answers wins. (Dec 13 the name gave 192.168.4.90, where nothing answered;
+                    # the player was at .100.)
+                    tries = []
                     try:
-                        ip = socket.getaddrinfo(host, None, socket.AF_INET)[0][4][0]
-                        self._ip, self._name_failed = ip, False
+                        tries = [a[4][0] for a in socket.getaddrinfo(host, None, socket.AF_INET)]
+                    except Exception:
+                        pass
+                    self._name_failed = not tries
+                    seen = set()
+                    for ip in tries + [self.cfg.get("ip"), self.FALLBACK_IP]:
+                        if not ip or ip in seen:
+                            continue
+                        seen.add(ip)
+                        port = (re.search(r":(\d+)$", re.sub(r"(?i)^https?://", "", self.named())) or [0, "5555"])[1]
+                        try:
+                            with urllib.request.urlopen("http://%s:%s/now_playing" % (ip, port), timeout=3) as r:
+                                json.loads(r.read() or b"null")
+                        except Exception:
+                            continue
+                        self._ip = ip
                         if self.cfg.get("ip") != ip:
                             self.cfg["ip"] = ip
                             self.save()
-                    except Exception:
-                        self._name_failed = True
+                        break
                 time.sleep(120)
         threading.Thread(target=loop, daemon=True).start()
 
