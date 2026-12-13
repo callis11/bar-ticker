@@ -69,6 +69,11 @@
   body.standin #standinBar { display:block; }
   body.standin #tabs, body.standin #viewBtn, body.standin #refreshBtn, body.standin #dot, body.standin .screen,
   body.standin .noStandin, body.standin #spMode, body.standin #pkTick, body.standin #favEdit { display:none !important; }
+  /* ...and trivia: the game card sits under the Music card (there are no tabs), the questions and scores show on the PC's TV */
+  body.standin #gameCard { display:block !important; }
+  body.standin #gameType { grid-template-columns:repeat(2,1fr) !important; }
+  body.standin #gameType button[data-gt="tune"] { display:none; }     /* name that tune plays through Spotify on the ticker */
+  .standinOnly { display:none; } body.standin .standinOnly { display:block; } body.standin span.standinOnly { display:inline !important; }
   body.simple #homeScreen, body.simple #pkCards, body.simple #favEdit, body.simple #pkSet, body.simple #msgHow button[data-how="sched"], body.simple #gameOpts { display:none !important; }
   body.simple #msgHow { grid-template-columns:repeat(2,1fr) !important; }
   .incLbl { font-size:13px; color:var(--dim); margin:12px 0 6px; }
@@ -415,7 +420,7 @@
 <div class="screen"><img id="frame" alt="What the ticker is showing now"><canvas id="sim" width="640" height="64" hidden></canvas></div>
 <div class="warn" id="warn"></div>
 
-<div id="standinBar">🎤 <b>The ticker is off.</b> Music and karaoke are running from the karaoke PC. Everything else comes back by itself when the ticker is plugged in again. Guests can still use the Bar Night page.</div>
+<div id="standinBar">🎤 <b>No ticker here.</b> Music, karaoke and trivia are running from the karaoke PC, and guests use the code on its TV. At home, everything else comes back by itself when the ticker is plugged in again.</div>
 <div class="tabs" id="tabs">
   <button data-mode="home"><span class="ti">🏠</span>Home</button>
   <button data-mode="scroll"><span class="ti">📺</span>Ticker</button>
@@ -700,7 +705,8 @@
 
 <div class="card panel" data-panel="game" id="gameCard">
   <h2>🧠 Trivia game</h2>
-  <p class="hint" style="margin:0 0 10px">Everyone plays on their phone: they scan the code on the ticker or go to <b>ticker.local/play</b>.</p>
+  <p class="hint noStandin" style="margin:0 0 10px">Everyone plays on their phone: they scan the code on the ticker or go to <b>ticker.local/play</b>.</p>
+  <p class="hint standinOnly" style="margin:0 0 10px">Everyone plays on their phone: they scan the code on the TV and tap <b>🧠 Trivia</b>. The questions and the scores show on the TV between songs.</p>
   <div id="gameSetup">
     <div class="ptiles" id="gameType" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
       <button data-gt="reg"><span class="ico">🧠</span><b>Trivia</b><i>Grown-ups</i></button>
@@ -738,7 +744,7 @@
   </div>
   <p class="hint" id="gameStatus" style="margin:10px 0"></p>
   <div style="display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px">
-    <button class="btn" id="gameMain" style="font-size:19px">Start game</button><button class="btn ghost" id="gameShow">📺 Join screen on ticker</button><button class="btn ghost" id="gameEnd" hidden>End game</button>
+    <button class="btn" id="gameMain" style="font-size:19px">Start game</button><button class="btn ghost" id="gameShow">📺 Join screen on <span class="noStandin">ticker</span><span class="standinOnly" style="display:none">the TV</span></button><button class="btn ghost" id="gameEnd" hidden>End game</button>
   </div>
 </div>
 

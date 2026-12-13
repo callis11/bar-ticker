@@ -795,7 +795,12 @@ $("#pkGames").onclick = async e => {
   if (navigator.vibrate) navigator.vibrate(20);
   pickPoll();
 };
-if (document.body.classList.contains("standin")) { view = "sing"; $("#sw").style.display = "none"; }   // ticker off: the karaoke PC serves music only
+if (document.body.classList.contains("standin")) {        // no ticker: the karaoke PC serves these pages itself. Music and trivia
+  const pk = document.querySelector('#sw button[data-v="pick"]');   // (the game shows on its TV); pick'em needs the ticker's scores
+  if (pk) pk.style.display = "none";
+  let saved = null; try { saved = localStorage.getItem("play_view"); } catch (e) {}
+  if (saved !== "trivia") view = "sing";                     // a first-time guest lands on the songs, as before
+}
 setView(view);
 // a newer guest page on the ticker: reload quietly when nobody's typing (phones keep old tabs open for days)
 let pageLen = 0;
