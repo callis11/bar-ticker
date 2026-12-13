@@ -3384,7 +3384,7 @@ class Feed:
         if mix and not ctl.sports_on:
             pass
         elif src in ("mix",):
-            rest = [g for g in self.held_games("bot") if g["id"] not in skip] if ctl.bot_pin != "all" or True else []
+            rest = self.held_games("bot", skip)
             if rest:
                 out.append(("games", rest))
         if src == "weather" or (mix and ctl.wx_on):
@@ -3655,16 +3655,19 @@ class Feed:
                 out.append(g)
         return out[:3]
 
-    def held_games(self, which):
-        out = self._held_games(which)
+    def held_games(self, which, skip=()):
+        """The games one row shows. skip: ids of the games on the top row right now, for the bottom row:
+        a game that's held on top never shows underneath as well."""
+        out = self._held_games(which, skip)
         if which == "top" and self.ctl.take_where == "top":   # big moments share the top row
             have = {g["id"] for g in out}
             out = out + [g for g in self.taken_games() if g["id"] not in have]
         return out
 
-    def _held_games(self, which):
+    def _held_games(self, which, skip=()):
         """The games one row shows. Filter (My teams / Live / Close / Picked / All), sports (none picked = all of them),
-        exact games picked inside a sport, and "all sports" is capped to the best ten unless expanded."""
+        exact games picked inside a sport, and "all sports" is capped to the best ten unless expanded.
+        Games in skip (on the other row) are left out before the best ten are counted, so the row stays full."""
         ctl = self.ctl
         top = which == "top"
         f = ctl.pin if top else ctl.bot_pin
@@ -3691,7 +3694,8 @@ class Feed:
         if ids:                                          # exact games picked: those (in the sports chosen)
             chosen = [g for g in now if g["id"] in ids]
             if chosen:
-                return chosen
+                return [g for g in chosen if g["id"] not in skip]
+        now = [g for g in now if g["id"] not in skip]
         order = {"in": 0, "pre": 1, "post": 2}
         now.sort(key=lambda g: (not mine(g)[0], order.get(g["state"], 3), not is_close(g), not g.get("ranked"),
                                 g.get("start") or 0, g["league"]))
@@ -9296,28 +9300,35 @@ def run_display(ctl, feed, matrix):
         return "game" if GAME.state != "off" else "karaoke" if KARAOKE.on else ctl.mode
 
     def row_empty(src, h):
-        msg = {"games": "NO GAMES RIGHT NOW", "weather": "NO WEATHER YET", "stocks": "NO STOCKS ON", "standings": "NOTHING TO SHOW YET",
+        msg = {"games": "NO GAMES RIGHT NOW", "others": "NO OTHER GAMES RIGHT NOW", "weather": "NO WEATHER YET", "stocks": "NO STOCKS ON", "standings": "NOTHING TO SHOW YET",
                "parlay": "NO PARLAYLABS PICKS YET"}.get(src, "NOTHING ON RIGHT NOW")
         img = Image.new("RGB", (W, h))
         f = font(max(10, min(20, h - 12)))
         ImageDraw.Draw(img).text((W // 2, h // 2), msg, font=f, fill=(110, 110, 110), anchor="mm")
         return img
 
-    def row_frame(which, src, h, other_src=None):
+    def on_top(src):
+        """Ids of the games the top row is showing right now. They stay off the bottom row: one game, one row."""
+        gs = feed.taken_games() if src == "take" else feed.held_games("top") if src == "games" else []
+        return frozenset(g["id"] for g in gs)
+
+    def row_frame(which, src, h, skip=frozenset()):
+        """One row's picture. skip: the games on the top row (only passed for the bottom row of a split screen)."""
         now = time.time()
         if src == "take" or (which == "bot" and ctl.take_where == "bot" and feed.taken_games()):
-            tk = feed.taken_games()                     # a big moment in another game owns this row for now
+            tk = [g for g in feed.taken_games() if g["id"] not in skip]   # a big moment in another game owns this row for now
             if tk:
                 return pinned_frame(tk, now, ctl, h)
             src = "mix" if src == "take" else src
         if src == "games":
-            gs = feed.held_games(which)
-            return pinned_frame(gs, now, ctl, h) if gs else row_empty(src, h)
+            gs = feed.held_games(which, skip)
+            if gs:
+                return pinned_frame(gs, now, ctl, h)
+            return row_empty("others" if skip and feed.held_games(which) else src, h)   # they're all on the top row already
         key = (which, src)
         c = rows_cache.get(key)
-        if c is None or now - c[0] > 2:
-            skip = {g["id"] for g in feed.held_games("top")} if which == "bot" and ctl.top_src == "games" and ctl.pin != "off" else ()
-            c = rows_cache[key] = (now, feed.row_items(src, skip))
+        if c is None or now - c[0] > 2 or c[2] != skip:
+            c = rows_cache[key] = (now, feed.row_items(src, skip), skip)
         items = c[1]
         if not items:
             return row_empty(src, h)
@@ -9589,7 +9600,7 @@ def run_display(ctl, feed, matrix):
             if len(plan) == 2:
                 img = Image.new("RGB", (W, ROWS))
                 img.paste(row_frame("top", plan[0][1], TOP_H), (0, 0))
-                img.paste(row_frame("bot", plan[1][1], BOTTOM_H), (0, ROWS - BOTTOM_H))
+                img.paste(row_frame("bot", plan[1][1], BOTTOM_H, on_top(plan[0][1])), (0, ROWS - BOTTOM_H))
                 ImageDraw.Draw(img).line([(0, TOP_H), (W, TOP_H)], fill=(35, 35, 35))
             else:
                 img = row_frame(plan[0][0], plan[0][1], ROWS)
