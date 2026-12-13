@@ -74,6 +74,12 @@
   body.standin #gameType { grid-template-columns:repeat(2,1fr) !important; }
   body.standin #gameType button[data-gt="tune"] { display:none; }     /* name that tune plays through Spotify on the ticker */
   .standinOnly { display:none; } body.standin .standinOnly { display:block; } body.standin span.standinOnly { display:inline !important; }
+  .tvRow { display:flex; gap:8px; margin:0 0 12px; }
+  .tvI { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 4px 10px; border-radius:16px;
+         background:#ffffff0d; border:1px solid #ffffff1f; color:inherit; font:inherit; cursor:pointer; }
+  .tvI.on { background:#4a8af4; border-color:#4a8af4; color:#fff; }
+  .tvI i { font-style:normal; font-size:30px; line-height:1; }
+  .tvI b { font-size:13px; font-weight:700; text-align:center; line-height:1.2; }
   body.simple #homeScreen, body.simple #pkCards, body.simple #favEdit, body.simple #pkSet, body.simple #msgHow button[data-how="sched"], body.simple #gameOpts { display:none !important; }
   body.simple #msgHow { grid-template-columns:repeat(2,1fr) !important; }
   .incLbl { font-size:13px; color:var(--dim); margin:12px 0 6px; }
@@ -764,7 +770,7 @@
       <div class="fillKinds" id="spFillKinds"><button data-k="newcountry">🆕 Today's country</button><button data-k="country">🤠 Country hits</button><button data-k="oldcountry">🎻 Old country</button><button data-k="90s">📼 90s</button><button data-k="grunge">🎸 90s grunge</button><button data-k="rap">🎤 Rap</button><button data-k="2000s">💿 2000s</button>
         <button data-k="topcountry">🔥 Top country <small>this week</small></button><button data-k="toppop">📈 Top hits <small>this week</small></button><button data-k="tophiphop">🎧 Top hip-hop <small>this week</small></button><button data-k="toprock">⚡ Top rock &amp; alt <small>this week</small></button></div>
   </div>
-  <div id="tvBtns" hidden style="display:flex;gap:8px;margin:0 0 12px"><button class="btn" id="tvTestPc" style="flex:1">📺 Show karaoke PC on the TV</button><button class="btn ghost" id="tvTestHome" style="flex:1">↩ Back to the game (Fire TV)</button></div>
+  <div id="tvBtns" hidden class="tvRow"><button class="tvI on" id="tvTestPc"><i>📺</i><b>Karaoke on TV</b></button><button class="tvI" id="tvTestHome"><i>🏈</i><b>Game on TV</b></button><button class="tvI" id="pkJump"><i>🎛️</i><b>Karaoke controls</b></button></div>
   <p class="hint" id="tvMsg" style="margin:-6px 0 12px" hidden></p>
   <div id="songBox" hidden style="margin:0 0 12px">
     <div class="switch"><span>🎶 Show the song on the ticker <small class="dim">(NOW PLAYING: song · artist)</small></span><input type="checkbox" id="spNowPlay"></div>
@@ -4749,6 +4755,13 @@ $("#panelCheckBtn").onclick = async () => {
   $("#tvHdmi").onclick = async e => { const b = e.target.closest("button"); if (!b) return; kv = await kcall({action: "tv_set", hdmi: +b.dataset.p}); kpaint(); };
   const tvTest = to => async () => { kv = await kcall({action: "tv_test", to}); kpaint(); setTimeout(async () => { kv = await kcall().catch(() => kv); kpaint(); }, 3000); };
   $("#tvTestPc").onclick = tvTest("pc"); $("#tvTestHome").onclick = tvTest("home");
+  // 🎛️ straight to the karaoke buttons (skip, pause, wrong version, up next...), in the full view
+  $("#pkJump").onclick = () => {
+    if (document.body.classList.contains("simple")) $("#viewBtn").click();
+    const box = $("#pkBox");
+    if (!box || box.hidden) { toast("Pick 🎤 Karaoke above first"); return; }
+    setTimeout(() => (($("#pkNow") && !$("#pkNow").hidden) ? $("#pkNow") : box).scrollIntoView({behavior: "smooth", block: "start"}), 80);
+  };
   $("#spSing").onclick = async () => {
     const b = $("#spSing"); b.disabled = true;
     try { kv = await kcall({action: "sing_this"}); kpaint(); toast(kv.warn || "🎤 Lining up the karaoke version"); }
