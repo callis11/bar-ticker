@@ -5313,7 +5313,46 @@ class Spotify:
             "90s": ["year:1990-1999", "genre:pop year:1990-1999", "genre:rock year:1990-1999", "genre:r-n-b year:1990-1999"],
             "grunge": ["genre:grunge", "genre:grunge year:1990-1999", "genre:alt-rock year:1990-1999"],
             "rap": ["genre:hip-hop", "genre:hip-hop year:1995-2015", "genre:rap"],
-            "2000s": ["year:2000-2009", "genre:pop year:2000-2009", "genre:rock year:2000-2009", "genre:hip-hop year:2000-2009"]}
+            "2000s": ["year:2000-2009", "genre:pop year:2000-2009", "genre:rock year:2000-2009", "genre:hip-hop year:2000-2009"],
+            "topcountry": [], "toppop": [], "tophiphop": [], "toprock": []}       # this week's charts (CHARTS), not a search
+    # This week's top songs by style. Spotify won't let our kind of app read its own lists ("Hot Country", "Today's Top
+    # Hits": closed to new apps since Nov 2024), so the songs come from Apple's chart (open to anyone) and are found on
+    # Spotify one by one. Apple's genre numbers; rock is rock + alternative.
+    CHARTS = {"topcountry": [6], "toppop": [14], "tophiphop": [18], "toprock": [21, 20]}
+
+    def chart_uris(self, k, n):
+        """n random songs from this week's top 60 in a style, as Spotify songs. Each song's Spotify match is kept, the
+        chart itself for 6 hours."""
+        cache = self.__dict__.setdefault("_charts", {})
+        found = self.__dict__.setdefault("_chart_hits", {})
+        top = cache.get(k)
+        if not top or time.time() - top[0] > 6 * 3600:
+            songs = []
+            for gid in self.CHARTS[k]:
+                try:
+                    for e in chart_feed(gid)[:60]:
+                        t = re.sub(r"\s*[\(\[](feat|ft|with)[^)\]]*[\)\]]", "", (e.get("im:name") or {}).get("label") or "", flags=re.I).strip()
+                        a = ((e.get("im:artist") or {}).get("label") or "").strip()
+                        if t and a:
+                            songs.append((t, a))
+                except Exception as ex:
+                    print("jukebox chart:", k, ex, file=sys.stderr)
+            if not songs:
+                raise ValueError("couldn't read this week's chart")
+            top = cache[k] = (time.time(), songs)
+        out, no_swear = [], self.cfg.get("clean") or k in self.NO_SWEARING
+        for t, a in random.sample(top[1], len(top[1])):
+            if len(out) >= n:
+                break
+            key = (t.lower(), a.lower())
+            if key not in found:
+                first = re.split(r"\s*(?:,|&| and | feat\.?| ft\.?| x )\s*", a, maxsplit=1, flags=re.I)[0]
+                j = self.api("GET", "/search", {"q": f'track:"{t}" artist:"{first}"', "type": "track", "limit": 1})
+                hit = ((j.get("tracks") or {}).get("items") or [None])[0]
+                found[key] = (hit["uri"], bool(hit.get("explicit"))) if hit and hit.get("uri") else None
+            if found[key] and not (no_swear and found[key][1]) and found[key][0] not in out:
+                out.append(found[key][0])
+        return out
     FILL_DEFAULT = ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"]
     NO_SWEARING = set()                                      # styles that skip explicit songs even when Clean words is off
 
@@ -5407,6 +5446,12 @@ class Spotify:
         per = max(3, 24 // len(kinds))                          # an even mix of every style picked
         uris = []
         for k in kinds:
+            if k in self.CHARTS:
+                try:
+                    uris += [u for u in self.chart_uris(k, per) if u not in uris]
+                except Exception as e:
+                    print("jukebox chart:", k, e, file=sys.stderr)
+                continue
             got = []
             for q in random.sample(self.FILL[k], min(2, len(self.FILL[k]))):
                 j = self.api("GET", "/search", {"q": q, "type": "track", "limit": 10, "offset": random.randint(0, 200)})
