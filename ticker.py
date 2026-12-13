@@ -84,6 +84,12 @@ if CUSTOM_MAP:                                      # set on the phone page (Wir
     PANEL_MAP = CUSTOM_MAP
 if PANELS_FLIPPED:
     PANEL_MAP = [(o, sp, not fl) for o, sp, fl in PANEL_MAP]
+def tfmt(t, fmt):
+    """strftime with "%-I" style (no leading zero). That spelling is Linux's; Windows wants "%#I" and raises
+    "Invalid format string" on the other, which stopped this program at start on the karaoke PC (Dec 13)."""
+    return t.strftime(fmt.replace("%-", "%#") if os.name == "nt" else fmt)
+
+
 FONT_PATH     = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 if not os.path.exists(FONT_PATH):                    # not the Pi (the karaoke PC standing in, a laptop): any bold face will do,
     FONT_PATH = next((f for f in (                   # nothing is drawn on LEDs there, but the program must still start
@@ -608,8 +614,8 @@ def date_label(ts):
     """'SUN 11/9 1:00 PM' (just the time for today)."""
     t = datetime.fromtimestamp(ts)
     if t.date() == datetime.now().date():
-        return t.strftime("%-I:%M %p")
-    return t.strftime("%a %-m/%-d %-I:%M %p").upper()
+        return tfmt(t, "%-I:%M %p")
+    return tfmt(t, "%a %-m/%-d %-I:%M %p").upper()
 
 def fetch_next_game(league, team_id):
     """A team's next game that hasn't finished, from its ESPN schedule. Then that day's scoreboard,
@@ -724,7 +730,7 @@ def is_today(g):
 def slot_label(ts):
     """Start time slot like "SUN 1:00 PM" (just "1:00 PM" for today)."""
     t = datetime.fromtimestamp(ts)
-    clock = t.strftime("%-I:%M %p")
+    clock = tfmt(t, "%-I:%M %p")
     return clock if t.date() == datetime.now().date() else f"{t:%a} {clock}".upper()
 
 def game_seg(g, odds):
@@ -1381,7 +1387,7 @@ def until_text(iso):
         dt = datetime.fromisoformat(iso).astimezone()
     except (TypeError, ValueError):
         return ""
-    clock = f"{dt:%-I:%M %p}"
+    clock = tfmt(dt, "%-I:%M %p")
     return f"until {clock}" if dt.date() == datetime.now().astimezone().date() else f"until {dt:%a} {clock}"
 
 def wx_alert_color(ev):
@@ -2748,7 +2754,7 @@ def text_strip(segs, stamp=True, hide_msg=False, h=ROWS):
     Games are two-line blocks; headers are colored boxes; everything else is one big line.
     Where your message sits is kept in img.info["spans"] so effects can find it while it scrolls by."""
     if stamp:
-        segs = [(f"  {datetime.now():%-I:%M}  ", (0, 180, 255))] + (segs or [("No games right now", GRAY)])
+        segs = [("  " + tfmt(datetime.now(), "%-I:%M") + "  ", (0, 180, 255))] + (segs or [("No games right now", GRAY)])
     F = font(FONT_SIZE) if h == ROWS else font(HALF_SIZE)
     pieces = []
     for sg in segs:
@@ -2843,7 +2849,7 @@ def make_cards(segs):
                 card["icon"] = icon
             cards.append(card)
         cur, icon = [], None
-    cards.append({"label": None, "segs": [(datetime.now().strftime("%-I:%M"), (0, 180, 255))], "msg": False})
+    cards.append({"label": None, "segs": [(tfmt(datetime.now(), "%-I:%M"), (0, 180, 255))], "msg": False})
     for sg in segs:
         tag = sg[2] if len(sg) > 2 else None
         if tag == "hdr":
@@ -7220,7 +7226,8 @@ def pikaraoke_loop():
                 if PIKARAOKE.driving and gone:
                     PIKARAOKE.driving = False
                     KARAOKE.act("stop")
-                if n is not None and not name:
+                    key = None                                               # ...and when the song is seen again, load its words again
+                if n is not None and not name:                              # (before: the words stayed off for the rest of that song)
                     key = None
                 time.sleep(1 if n is not None else 3)
                 continue
