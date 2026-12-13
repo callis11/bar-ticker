@@ -6770,7 +6770,7 @@ class PiKaraoke:
     def poll(self, with_queue=True):
         """Ask PiKaraoke what's playing (and what's next). None = can't reach it."""
         try:
-            n = json.loads(self.call("/now_playing", timeout=2.5) or b"null")
+            n = json.loads(self.call("/now_playing?from=ticker", timeout=2.5) or b"null")   # (tells our player karaoke is the mode: its open mic waits for that)
             if not isinstance(n, dict):
                 raise ValueError("still starting up")
             if with_queue:
@@ -7331,7 +7331,7 @@ def pikaraoke_loop():
                 w = PIKARAOKE.pc_words(name)
                 if w and w.get("status") == "ready" and w.get("lines"):
                     pc_wait, pc_next = True, 0.0
-            if n.get("now_playing_position") is not None:              # count it for the Basement Top 10 (both versions = one song)
+            if n.get("now_playing_position") is not None and not n.get("open_mic"):   # count it for the Basement Top 10 (both versions = one song; the open mic's songs nobody picked don't count)
                 try:
                     tr, ar, _ = pk_split(name)
                     PLAYS.seen({"id": "pk:" + re.sub(r"\W+", "", (tr + "|" + ar).lower()), "track": tr, "artist": ar,
