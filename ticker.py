@@ -6729,44 +6729,79 @@ class PiKaraoke:
         ip = getattr(self, "_ip", None) or self.cfg.get("ip")
         return m.group(1) + ip + m.group(3) if ip else u
 
+    @staticmethod
+    def is_home(ip, port):
+        """Is the karaoke PC AT HOME answering at this address? True / False (nobody there, or a travelling player) /
+        None (someone answers but couldn't say which they are, just now).
+        A travelling player ("Karaoke Go", the old mini PC) runs the very same player, and on Andrew's network it
+        still answers to the old PC's name, "karaoke". Dec 13 that name pointed the ticker at it while it was only
+        switched on (nothing answered: "can't reach the karaoke PC"); Dec 14, with its player running, the ticker took
+        it for the karaoke PC, and the app drove the wrong box and said it couldn't reach a PC that was playing. A
+        player whose /api/info has "travel" is never the karaoke PC."""
+        try:
+            with urllib.request.urlopen("http://%s:%s/now_playing" % (ip, port), timeout=3) as r:
+                json.loads(r.read() or b"null")
+        except Exception:
+            return False
+        try:
+            with urllib.request.urlopen("http://%s:%s/api/info" % (ip, port), timeout=5) as r:
+                info = json.loads(r.read() or b"{}")
+            return not (isinstance(info, dict) and info.get("travel"))
+        except urllib.error.HTTPError:
+            return True                                        # plain PiKaraoke: no such page, and it never travels
+        except Exception:
+            return None
+
     def watch_name(self):
         if getattr(self, "_namer", None):
             return
         self._namer = True
+        self._look = threading.Event()                         # set = look again now (poll() found a traveller on the line)
 
         def loop():
             import socket
             while True:
-                m = re.match(r"(?i)https?://([^/:]+)", self.named())
-                host = m.group(1) if m else ""
-                if host and not re.match(r"^[\d.]+$", host):
-                    # Every number the name gives, then the last good one, then the PC's home number: the first
-                    # where our player answers wins. (Dec 13 the name gave 192.168.4.90, where nothing answered;
-                    # the player was at .100.)
-                    tries = []
-                    try:
-                        tries = [a[4][0] for a in socket.getaddrinfo(host, None, socket.AF_INET)]
-                    except Exception:
-                        pass
-                    self._name_failed = not tries
-                    seen = set()
-                    for ip in tries + [self.cfg.get("ip"), self.FALLBACK_IP]:
-                        if not ip or ip in seen:
-                            continue
-                        seen.add(ip)
-                        port = (re.search(r":(\d+)$", re.sub(r"(?i)^https?://", "", self.named())) or [0, "5555"])[1]
+                try:
+                    m = re.match(r"(?i)https?://([^/:]+)", self.named())
+                    host = m.group(1) if m else ""
+                    if host and not re.match(r"^[\d.]+$", host):
+                        # The address in use (no hopping about while it works), then every number the name gives,
+                        # then the PC's home number: the first where the karaoke PC at home answers wins.
+                        tries = []
                         try:
-                            with urllib.request.urlopen("http://%s:%s/now_playing" % (ip, port), timeout=3) as r:
-                                json.loads(r.read() or b"null")
+                            tries = [a[4][0] for a in socket.getaddrinfo(host, None, socket.AF_INET)]
                         except Exception:
-                            continue
-                        self._ip = ip
-                        if self.cfg.get("ip") != ip:
-                            self.cfg["ip"] = ip
-                            self.save()
-                        break
-                time.sleep(120)
+                            pass
+                        self._name_failed = not tries
+                        port = (re.search(r":(\d+)$", re.sub(r"(?i)^https?://", "", self.named())) or [0, "5555"])[1]
+                        seen = set()
+                        for ip in [getattr(self, "_ip", None), self.cfg.get("ip")] + tries + [self.FALLBACK_IP]:
+                            if not ip or ip in seen:
+                                continue
+                            seen.add(ip)
+                            if self.is_home(ip, port) is not True:
+                                continue
+                            self._ip = ip
+                            if self.cfg.get("ip") != ip:
+                                self.cfg["ip"] = ip
+                                self.save()
+                            break
+                except Exception as e:
+                    print("karaoke PC address:", e, file=sys.stderr)
+                self._look.wait(120)
+                self._look.clear()
         threading.Thread(target=loop, daemon=True).start()
+
+    def not_home(self):
+        """poll() found a travelling player at the address in use: drop it, fall back to the karaoke PC's home number
+        and have the address looked up again right away."""
+        bad = getattr(self, "_ip", None) or self.cfg.get("ip")
+        self._ip = self.FALLBACK_IP if bad != self.FALLBACK_IP else None
+        if self.cfg.get("ip") == bad:
+            self.cfg.pop("ip", None)
+            self.save()
+        if getattr(self, "_look", None):
+            self._look.set()
 
     def where(self):
         """Where karaoke shows: the TV only (video, no ticker words), the TV and the ticker, or the ticker only."""
@@ -6984,10 +7019,16 @@ class PiKaraoke:
             self.now, self.up, self.err, self.seen_at = n, True, "", time.time()
             if time.time() - getattr(self, "_app_at", 0) > 60:
                 self._app_at = time.time()
+                traveller = False
                 try:
-                    self.app = json.loads(self.call("/api/info", timeout=2) or b"{}").get("app") or "pikaraoke"
+                    info = json.loads(self.call("/api/info", timeout=2) or b"{}")
+                    self.app = info.get("app") or "pikaraoke"
+                    traveller = bool(info.get("travel")) and not STANDIN[0] and self.base() != self.named()   # (found by name, not set by number)
                 except Exception:
                     self.app = "pikaraoke"
+                if traveller:                                   # that's Karaoke Go answering to the karaoke PC's name
+                    self.not_home()
+                    raise ValueError("a travelling player answered")
             if self.app == "barkaoke":
                 self.push_hits()
             return n
