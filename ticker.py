@@ -6832,7 +6832,10 @@ class PiKaraoke:
         return float(self.cfg.get("pc_offset", -self.PC_LEAD))
 
     def pc_timed(self):
-        return self.source in ("pc-timed", "pc-screen")
+        """Words the karaoke PC lined up to the video itself (pc-timed, pc-screen, pc-video, ...): its clock is
+        right, only the ticker's small lead applies. (Dec 14: "pc-video" was missing here, so those songs got the old
+        PiKaraoke-days offset of +1.5 s and the LEDs ran 1.3 s behind the TV.)"""
+        return str(self.source or "").startswith("pc-")
 
     def save(self):
         try:
