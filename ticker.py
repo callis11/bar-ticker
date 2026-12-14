@@ -6583,6 +6583,115 @@ def pk_find_words(name, secs):
 
 
 STANDIN = [False]                                        # True on the karaoke PC while it stands in for a ticker that's off
+PLACE = {"at": 0.0, "name": "Basement", "traveller": False}
+
+
+def standin_place():
+    """Where these pages are running. On the ticker, or on the karaoke PC at home standing in for it: "Basement".
+    On a travelling player (the PC's player has a travel.json: "Karaoke Go"): its own name, its own Top 10 (this
+    copy's plays.json only ever holds what was played on this PC) and an admin page behind a PIN. Asked from the
+    player on this same PC, once a minute."""
+    if STANDIN[0] and time.time() - PLACE["at"] > 60:
+        PLACE["at"] = time.time()
+        try:
+            t = json.loads(PIKARAOKE.call("/api/info", timeout=3) or b"{}").get("travel")
+            if t:
+                nm = re.sub(r"[-_ ]+", " ", str(t.get("name") or "")).strip().title()
+                PLACE.update(name=nm or "Karaoke Go", traveller=True)
+            else:
+                PLACE.update(name="Basement", traveller=False)
+        except Exception:
+            PLACE["at"] = time.time() - 50                     # the player isn't answering yet: ask again in 10 s
+    return PLACE
+
+
+class Admin:
+    """The admin page's PIN on a travelling player (Andrew, Dec 14: "an admin tab that I can log into with the
+    password"). Guests get the song page; the phone app (volume, what plays when nobody sings, the PC's sound) opens
+    only for a phone that gave the PIN, for 12 hours. Only a scrambled copy of the PIN is kept (here as the starting
+    one Andrew chose, then in admin.json beside this file once he changes it). Forgotten: delete admin.json on that
+    PC and the starting PIN is back. Five wrong tries from one phone: a minute's wait."""
+    FILE = os.path.join(HERE, "admin.json")
+    START = {"salt": "02fcba465b59719f", "hash": "da0722efc668e7a14163ef1b3b376f333a08c917103fa358681d5e1d0fdbcf02"}
+    HOURS = 12
+
+    def __init__(self):
+        try:
+            with open(self.FILE) as fh:
+                self.d = json.load(fh)
+        except (OSError, ValueError):
+            self.d = {}
+        self.bad = {}                                          # phone address -> [wrong tries, locked until]
+        if not self.d.get("secret"):
+            self.d["secret"] = os.urandom(16).hex()            # signs the "this phone is the admin" cookie
+            self.save()
+
+    def save(self):
+        try:
+            with open(self.FILE, "w") as fh:
+                json.dump(self.d, fh)
+        except OSError:
+            pass
+
+    @staticmethod
+    def scramble(salt, pin):
+        import hashlib
+        return hashlib.sha256((salt + str(pin)).encode()).hexdigest()
+
+    def check(self, pin, who=""):
+        """True / False, or raises ValueError while this phone has to wait."""
+        import hmac
+        n, until = self.bad.get(who, [0, 0])
+        if time.time() < until:
+            raise ValueError("Too many wrong tries. Wait a minute and try again.")
+        cur = self.d if self.d.get("hash") else self.START
+        ok = hmac.compare_digest(self.scramble(cur["salt"], str(pin or "").strip()), cur["hash"])
+        if ok:
+            self.bad.pop(who, None)
+        else:
+            n += 1
+            self.bad[who] = [0, time.time() + 60] if n >= 5 else [n, 0]
+        return ok
+
+    def change(self, new):
+        new = str(new or "").strip()
+        if not re.fullmatch(r"\d{4,8}", new):
+            raise ValueError("The new PIN has to be 4 to 8 numbers")
+        self.d["salt"] = os.urandom(8).hex()
+        self.d["hash"] = self.scramble(self.d["salt"], new)
+        self.d["secret"] = os.urandom(16).hex()                # every phone that was let in has to give the new PIN
+        self.save()
+
+    def _sig(self, exp):
+        import hashlib, hmac
+        return hmac.new(self.d["secret"].encode(), str(exp).encode(), hashlib.sha256).hexdigest()[:32]
+
+    def token(self):
+        exp = int(time.time()) + self.HOURS * 3600
+        return "%d.%s" % (exp, self._sig(exp))
+
+    def valid(self, token):
+        import hmac
+        try:
+            exp, sig = str(token or "").split(".", 1)
+            return int(exp) > time.time() and hmac.compare_digest(sig, self._sig(int(exp)))
+        except ValueError:
+            return False
+
+
+ADMIN = None
+
+
+def admin():
+    global ADMIN
+    if ADMIN is None:
+        ADMIN = Admin()
+    return ADMIN
+
+
+def admin_gate():
+    """Is the admin PIN in force here? Only on a travelling player."""
+    return bool(STANDIN[0] and standin_place()["traveller"])
 
 
 class PiKaraoke:
@@ -8653,7 +8762,18 @@ def make_handler(ctl, feed):
         def log_message(self, *a):
             pass
 
-        def send(self, code, body, ctype="application/json"):
+        def is_admin(self):
+            """Did this phone give the admin PIN (a travelling player's admin page)?"""
+            m = re.search(r"(?:^|;\s*)adm=([\w.]+)", self.headers.get("Cookie") or "")
+            return bool(m) and admin().valid(m.group(1))
+
+        def page_body(self, page):
+            """A stand-in's pages say where they are: <body class="standin [traveller]" data-place="Karaoke Go">."""
+            pl = standin_place()
+            tag = '<body class="standin%s" data-place="%s">' % (" traveller" if pl["traveller"] else "", html.escape(pl["name"], quote=True))
+            return page.replace(b"<body>", tag.encode(), 1)
+
+        def send(self, code, body, ctype="application/json", extra=None):
             if isinstance(body, (dict, list)):
                 body = json.dumps(body).encode()
             elif isinstance(body, str):
@@ -8661,6 +8781,8 @@ def make_handler(ctl, feed):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Cache-Control", "no-store")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
             if self.path.startswith("/api/tvteams"):
                 self.send_header("Access-Control-Allow-Origin", "*")      # the karaoke PC page reads this
             self.send_header("Content-Length", str(len(body)))
@@ -8670,12 +8792,14 @@ def make_handler(ctl, feed):
         def do_GET(self):
             path = self.path.split("?")[0]
             if path in ("/", "/index.html"):
+                if admin_gate() and not self.is_admin():        # a travelling player: the app is the admin page, PIN first
+                    return self.send(302, b"", "text/plain", {"Location": "/play?admin=1"})
                 # the Pi's copy says "Bar Ticker Pi" on the home screen and tab; the shared demo page keeps "Bar Ticker"
                 page = open(os.path.join(HERE, "index.html"), "rb").read()
                 for tag in (b'apple-mobile-web-app-title" content="Bar Ticker"', b'application-name" content="Bar Ticker"', b"<title>Bar Ticker</title>"):
                     page = page.replace(tag, tag.replace(b"Bar Ticker", b"Bar Ticker Pi"))
                 if STANDIN[0]:                             # the karaoke PC standing in: the app shows its Music part only
-                    page = page.replace(b"<body>", b'<body class="standin">', 1)
+                    page = self.page_body(page)
                 self.send(200, page, "text/html; charset=utf-8")
             elif path.lstrip("/") in STATIC_FILES:                # icon + home-screen bookmark files
                 name = path.lstrip("/")
@@ -8686,7 +8810,7 @@ def make_handler(ctl, feed):
             elif path == "/play":                         # the trivia game page for everyone's phones
                 page = open(os.path.join(HERE, "play.html"), "rb").read()
                 if STANDIN[0]:                             # the karaoke PC standing in: guests get the Music part only
-                    page = page.replace(b"<body>", b'<body class="standin">', 1)
+                    page = self.page_body(page)
                 self.send(200, page, "text/html; charset=utf-8")
             elif path == "/spotify/callback":            # back from Spotify's login (via the GitHub Pages hop)
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
@@ -8784,6 +8908,8 @@ def make_handler(ctl, feed):
                 if v.get("spotify", {}).get("connected"):
                     v["spotify"]["spq"] = SPOTIFY.spotify_queue()
                 self.send(200, v)
+            elif path == "/api/admin":                    # is there an admin PIN here, and has this phone given it?
+                self.send(200, {"gate": admin_gate(), "in": admin_gate() and self.is_admin(), "place": standin_place()["name"]})
             elif path == "/api/game":
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
                 self.send(200, GAME.view(q.get("pid")))
@@ -8927,6 +9053,31 @@ def make_handler(ctl, feed):
             if n > 2_000_000:
                 return self.send(413, {"error": "too big"})
             body = self.rfile.read(n)
+            if path == "/api/admin":                          # {"pin"} let this phone in / {"pin", "new"} change it / {"lock": true}
+                try:
+                    j = json.loads(body or b"{}")
+                except ValueError:
+                    j = {}
+                if j.get("lock"):
+                    return self.send(200, {"ok": True}, extra={"Set-Cookie": "adm=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"})
+                try:
+                    if not admin().check(j.get("pin"), self.client_address[0]):
+                        return self.send(403, {"error": "That's not the PIN"})
+                    if "new" in j:
+                        admin().change(j.get("new"))
+                except ValueError as e:
+                    return self.send(429 if "wait" in str(e).lower() else 400, {"error": str(e)})
+                return self.send(200, {"ok": True}, extra={"Set-Cookie": "adm=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax"
+                                                                         % (admin().token(), Admin.HOURS * 3600)})
+            if admin_gate() and not self.is_admin():          # a travelling player: guests pick songs and play trivia, the
+                guest = path in ("/api/songs", "/api/pickem")  # rest (volume, the line, settings, the game's host buttons) is the admin's
+                if path == "/api/game":
+                    try:
+                        guest = json.loads(body or b"{}").get("action") in ("join", "answer", "team")
+                    except ValueError:
+                        guest = False
+                if not guest:
+                    return self.send(403, {"error": "Admin PIN needed", "admin": True})
             try:
                 if path == "/api/state":
                     ctl.update(json.loads(body or b"{}"))
@@ -9141,6 +9292,16 @@ def make_handler(ctl, feed):
                         if "hdmi" in j: SPOTIFY.cfg["tv_hdmi"] = max(1, min(4, int(j["hdmi"])))
                         SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
+                    if j.get("action") == "pc_audio":                # the karaoke PC's own sound: which output, how loud
+                        try:
+                            body2 = {k: j[k] for k in ("device", "volume", "step", "mute") if k in j}
+                            raw = PIKARAOKE.send("/api/audio", json.dumps(body2).encode(), "application/json", timeout=10) \
+                                if body2 else PIKARAOKE.call("/api/audio", timeout=8)
+                            au = json.loads(raw or b"{}")
+                        except Exception as e:
+                            au = {"ok": False, "error": "This PC's player is too old for this (it needs version 120): " + str(e)[:60], "devices": []}
+                        v = KARAOKE.view(); v["audio"] = au
+                        return self.send(200, v)
                     if j.get("action") == "om":                      # the karaoke PC's open mic: on/off and genres
                         try:
                             body = {k: j[k] for k in ("on", "genres") if k in j}
