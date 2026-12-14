@@ -75,9 +75,8 @@
   body.standin #gameType button[data-gt="tune"] { display:none; }     /* name that tune plays through Spotify on the ticker */
   .standinOnly { display:none; } body.standin .standinOnly { display:block; } body.standin span.standinOnly { display:inline !important; }
   .volBox { background:#ffffff08; border:1px solid #ffffff1a; border-radius:16px; padding:10px 12px 12px; margin:0 0 14px; }
-  .volWhat { display:flex; gap:6px; margin:0 0 10px; }
-  .volWhat button { flex:1; padding:7px 4px; border-radius:999px; border:1px solid #ffffff22; background:none; color:inherit; font:inherit; font-size:14px; cursor:pointer; }
-  .volWhat button.on { background:#4a8af4; border-color:#4a8af4; color:#fff; font-weight:700; }
+  .volHead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px; }
+  .volSw { padding:6px 12px; border-radius:999px; border:1px solid #ffffff22; background:none; color:inherit; font:inherit; font-size:13px; cursor:pointer; }
   .volRow { display:flex; align-items:center; gap:12px; }
   .volB { width:64px; height:64px; flex:0 0 64px; border-radius:50%; border:none; background:#4a8af4; color:#fff; font-size:38px; font-weight:700; line-height:1; cursor:pointer; }
   .volB:active { transform:scale(.94); }
@@ -766,13 +765,6 @@
 
 <div class="card panel" data-panel="sing" id="karaCard">
   <h2>🎵 Music</h2>
-  <div id="volBox" class="volBox noStandin">
-    <div class="volWhat" id="volWhat"><button data-w="karaoke">🎤 Karaoke</button><button data-w="spotify">🎵 Spotify</button><button data-w="tv">📺 TV</button></div>
-    <div class="volRow"><button class="volB" id="volDn" aria-label="Quieter">−</button>
-      <div class="volMid"><b id="volN">🔊</b><input type="range" id="volSl" min="0" max="100" step="5"></div>
-      <button class="volB" id="volUp" aria-label="Louder">+</button></div>
-    <p class="hint" id="volMsg" style="margin:6px 0 0">Set the Pyle once to the loudest you'd ever want, then turn it up and down here.</p>
-  </div>
   <div class="lbl noStandin" style="margin:0 0 6px">What's playing tonight? <small class="dim">(pick one)</small></div>
   <div class="ptiles" id="spMode" style="margin-bottom:8px;grid-template-columns:repeat(3,1fr)">
     <button data-m="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>On the PC or the TV</i></button>
@@ -786,6 +778,13 @@
       <div class="switch"><span>🎲 Keep the music going <small class="dim">(nobody's picked anything for a minute: random songs start)</small></span><input type="checkbox" id="spFill"></div>
       <div class="fillKinds" id="spFillKinds"><button data-k="newcountry">🆕 Today's country</button><button data-k="country">🤠 Country hits</button><button data-k="oldcountry">🎻 Old country</button><button data-k="90s">📼 90s</button><button data-k="grunge">🎸 90s grunge</button><button data-k="rap">🎤 Rap</button><button data-k="2000s">💿 2000s</button>
         <button data-k="topcountry">🔥 Top country <small>this week</small></button><button data-k="toppop">📈 Top hits <small>this week</small></button><button data-k="tophiphop">🎧 Top hip-hop <small>this week</small></button><button data-k="toprock">⚡ Top rock &amp; alt <small>this week</small></button></div>
+  </div>
+  <div id="volBox" class="volBox noStandin">
+    <div class="volHead"><b id="volLbl">🔊 Volume</b><button id="volSw" class="volSw">📺 TV sound instead</button></div>
+    <div class="volRow"><button class="volB" id="volDn" aria-label="Quieter">−</button>
+      <div class="volMid"><b id="volN">🔊</b><input type="range" id="volSl" min="0" max="100" step="5"></div>
+      <button class="volB" id="volUp" aria-label="Louder">+</button></div>
+    <p class="hint" id="volMsg" style="margin:6px 0 0"></p>
   </div>
   <div id="tvBtns" hidden class="tvRow"><button class="tvI on" id="tvTestPc"><i>📺</i><b>Karaoke on TV</b></button><button class="tvI" id="tvTestHome"><i>🏈</i><b>Game on TV</b></button><button class="tvI" id="pkJump"><i>🎛️</i><b>Karaoke controls</b></button></div>
   <p class="hint" id="tvMsg" style="margin:-6px 0 12px" hidden></p>
@@ -820,7 +819,7 @@
       <div id="pkVer" hidden></div>
       <button class="linkBtn" id="pkOff" style="text-align:center;padding-top:8px">👎 Words were off on this one</button>
       <button class="linkBtn" id="pkWrong" hidden style="text-align:center;padding-top:8px">🔁 Wrong version of this song</button>
-      <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span>🔉</span><input type="range" id="pkVol" min="0" max="100" step="5" style="flex:1"><span>🔊</span><b id="pkVolN" style="min-width:3.2em;text-align:right"></b></div>
+      <div style="display:none;align-items:center;gap:10px;margin-top:10px"><span>🔉</span><input type="range" id="pkVol" min="0" max="100" step="5" style="flex:1"><span>🔊</span><b id="pkVolN" style="min-width:3.2em;text-align:right"></b></div>
     </div>
     <details class="help" id="pkCards"><summary>📊 Song report cards</summary><div id="pkCardsBody" class="hint">Loading…</div></details>
     <details class="help" id="favEdit"><summary>🏆 Basement Top 10: remove songs</summary><div id="favEditBody" class="hint">Loading…</div></details>
@@ -4777,32 +4776,38 @@ $("#panelCheckBtn").onclick = async () => {
   const tvTest = to => async () => { kv = await kcall({action: "tv_test", to}); kpaint(); setTimeout(async () => { kv = await kcall().catch(() => kv); kpaint(); }, 3000); };
   $("#tvTestPc").onclick = tvTest("pc"); $("#tvTestHome").onclick = tvTest("home");
   // 🎛️ straight to the karaoke buttons (skip, pause, wrong version, up next...), in the full view
-  // 🔊 one volume control: the karaoke player, Spotify (jukebox) or the TV itself
-  let volW = null, volPicked = false;
+  // 🔊 one volume control: it turns up whatever's playing (karaoke = the karaoke PC, jukebox = Spotify);
+  // "TV sound instead" switches it to the Fire TV's own volume (the game) and back
+  let volW = null, volTV = false, volMode = "";
+  const VOL_NAME = {karaoke: "🎤 Karaoke volume", spotify: "🎵 Spotify volume", tv: "📺 TV volume"};
+  const VOL_HINT = "Set the Pyle once to the loudest you'd ever want, then turn it up and down here.";
   const volPaint = r => {
     if (!r) return;
     volW = r.what;
-    document.querySelectorAll("#volWhat button").forEach(b => b.classList.toggle("on", b.dataset.w === volW));
+    $("#volLbl").textContent = VOL_NAME[volW] || "🔊 Volume";
+    $("#volSw").textContent = volW === "tv" ? "🎵 Back to the music" : "📺 TV sound instead";
+    $("#volSw").hidden = volW === "tv" && volMode === "";
     const known = r.level != null;
     $("#volN").textContent = known ? r.level + "%" : (volW === "tv" ? "📺" : "🔊");
     $("#volSl").hidden = !known;
     if (known && document.activeElement !== $("#volSl")) $("#volSl").value = r.level;
-    $("#volMsg").textContent = r.msg || "Set the Pyle once to the loudest you'd ever want, then turn it up and down here.";
+    $("#volMsg").textContent = r.msg || VOL_HINT;
   };
   const volGo = async body => {
     try { const j = await kcall(Object.assign({action: "vol", what: volW}, body)); kv = j; kpaint(); volPaint(j.vol);
       if (volW === "tv" && body.step) setTimeout(async () => { try { const k = await kcall({action: "vol", what: "tv", step: 0}); volPaint(k.vol); } catch (e) {} }, 2500);
     } catch (e) {}
   };
+  const volMusic = () => volMode === "pikaraoke" ? "karaoke" : volMode === "jukebox" ? "spotify" : "tv";
   $("#volUp").onclick = () => volGo({step: 1});
   $("#volDn").onclick = () => volGo({step: -1});
   $("#volSl").oninput = e => { $("#volN").textContent = e.target.value + "%"; };
   $("#volSl").onchange = e => volGo({level: +e.target.value});
-  document.querySelectorAll("#volWhat button").forEach(b => b.onclick = () => { volPicked = true; volW = b.dataset.w; volGo({step: 0}); });
-  // first look (and whenever the music changes from karaoke to jukebox): follow what's playing unless one was picked
-  window.volFollow = mode => { const w = mode === "pikaraoke" ? "karaoke" : mode === "jukebox" ? "spotify" : "tv";
-    if (!volPicked && w !== volW) { volW = w; volGo({step: 0}); }
-    if (mode === "bluetooth") $("#volMsg").textContent = "Bluetooth: the phone that's playing turns it up and down with its own buttons."; };
+  $("#volSw").onclick = () => { volTV = volW !== "tv"; volW = volTV ? "tv" : volMusic(); volGo({step: 0}); };
+  window.volFollow = mode => { volMode = mode === "bluetooth" ? "" : mode;
+    $("#volBox").hidden = mode === "bluetooth" && !volTV;
+    const w = volTV ? "tv" : volMusic();
+    if (w !== volW) { volW = w; volGo({step: 0}); } };
   $("#pkJump").onclick = () => {
     if (document.body.classList.contains("simple")) $("#viewBtn").click();
     const box = $("#pkBox");
