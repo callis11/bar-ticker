@@ -8239,7 +8239,7 @@ def tv_input(where):
 
 def tv_volume(step):
     """Fire TV's own volume (the game sound, and what goes out its headphone jack to the amp): a few presses of the
-    remote's volume key over Wi-Fi (ADB). Runs in the background; TVCTL["msg"] says how it went."""
+    remote's volume key over Wi-Fi (ADB), one press a tap. Runs in the background; TVCTL["msg"] says how it went."""
     addr = str(SPOTIFY.cfg.get("tv_addr", "")).strip()
     if not addr:
         TVCTL["msg"] = "Put the TV's address in first (Music tab, TV settings)"
@@ -8253,7 +8253,7 @@ def tv_volume(step):
             if "connected" not in (r.stdout + r.stderr):
                 TVCTL["msg"] = "Couldn't reach the TV: " + (r.stdout + r.stderr).strip()[:80]
                 return
-            r = subprocess.run(["adb", "-s", addr, "shell", "input", "keyevent", key, key, key],
+            r = subprocess.run(["adb", "-s", addr, "shell", "input", "keyevent", key],
                                capture_output=True, text=True, timeout=10)
             err = (r.stdout + r.stderr).strip()
             if "unauthorized" in err:
@@ -8271,14 +8271,14 @@ def tv_volume(step):
 
 def volume(what, step=0, level=None):
     """One volume control for the phone: what = "karaoke" (the karaoke PC's player), "spotify" (the jukebox, on the
-    PC or the TV) or "tv" (the Fire TV itself). step +1/-1 = one notch, 0 = just read; level = 0-100.
+    PC or the TV) or "tv" (the Fire TV itself). step +1/-1 = 1 % (one press for the TV), 0 = just read; level = 0-100.
     Returns {"what", "level" (None if unknown), "msg"}."""
     if what == "karaoke":
         cur = round(float(PIKARAOKE.cfg.get("vol", 0.8)) * 100)
         if level is None and step:
-            level = cur + 10 * (1 if step > 0 else -1)
+            level = cur + (1 if step > 0 else -1)
         if level is not None:
-            level = max(0, min(100, int(round(float(level) / 5.0) * 5)))
+            level = max(0, min(100, int(round(float(level)))))
             PIKARAOKE.act({"action": "pk_vol", "level": level})
             cur = level
         return {"what": what, "level": cur, "msg": ""}
@@ -8294,7 +8294,7 @@ def volume(what, step=0, level=None):
             return {"what": what, "level": None, "msg": "Spotify can't change the volume on " + (dev.get("name") or "that player") +
                     ". Use 📺 TV instead"}
         if level is None and step:
-            level = int(cur) + 10 * (1 if step > 0 else -1)
+            level = int(cur) + (1 if step > 0 else -1)
         if level is not None:
             level = max(0, min(100, int(level)))
             try:
