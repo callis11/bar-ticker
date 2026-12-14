@@ -5147,6 +5147,17 @@ class Plays:
             return [{"uri": "spotify:track:" + x["key"], "track": x["track"], "artist": x["artist"], "n": x["n"], "sung": x["sung"]}
                     for x in self.merged()[:n]]
 
+    def hits(self, n=75, least=30):
+        """The basement's hits, for the karaoke PC's open mic ("Basement hits"): the songs played most here. A song
+        counts when it has played at least twice or somebody asked for it; one-off songs (mostly the jukebox's own
+        random picks) only fill the list up to `least` while there isn't much history yet. Most played first."""
+        with self.lock:
+            m = self.merged()
+        real = [x for x in m if x["n"] >= 2 or x["sung"]]
+        if len(real) < least:
+            real += [x for x in m if x not in real][:least - len(real)]
+        return [{"track": x["track"], "artist": x["artist"]} for x in real[:n]]
+
     def asked(self, n=25):
         """Songs guests have requested the most."""
         with self.lock:
@@ -6822,6 +6833,20 @@ class PiKaraoke:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read()
 
+    def push_hits(self):
+        """Tell our player which songs get played most in the basement (its open mic has a "Basement hits" choice).
+        In the background, at most every 10 minutes; a player too old to know about it just ignores the list."""
+        if time.time() - getattr(self, "_hits_at", 0) < 600:
+            return
+        self._hits_at = time.time()
+
+        def go():
+            try:
+                self.send("/api/open_mic", json.dumps({"hits": PLAYS.hits()}).encode(), "application/json", timeout=8)
+            except Exception:
+                self._hits_at = time.time() - 540                # didn't get through: again in a minute
+        threading.Thread(target=go, daemon=True).start()
+
     def poll(self, with_queue=True):
         """Ask PiKaraoke what's playing (and what's next). None = can't reach it."""
         try:
@@ -6841,6 +6866,8 @@ class PiKaraoke:
                     self.app = json.loads(self.call("/api/info", timeout=2) or b"{}").get("app") or "pikaraoke"
                 except Exception:
                     self.app = "pikaraoke"
+            if self.app == "barkaoke":
+                self.push_hits()
             return n
         except Exception as e:
             self.up = False
@@ -9062,11 +9089,11 @@ def make_handler(ctl, feed):
                     if j.get("action") == "om":                      # the karaoke PC's open mic: on/off and genres
                         try:
                             body = {k: j[k] for k in ("on", "genres") if k in j}
-                            raw = PIKARAOKE.send("/api/open_mic", json.dumps(body).encode(), "application/json", timeout=8) \
-                                if body else PIKARAOKE.call("/api/open_mic", timeout=5)
+                            body["hits"] = PLAYS.hits()              # the basement's most played, for "Basement hits"
+                            raw = PIKARAOKE.send("/api/open_mic", json.dumps(body).encode(), "application/json", timeout=8)
                             om = json.loads(raw or b"{}")
                         except Exception as e:
-                            om = {"err": "The karaoke PC didn't answer (it needs version 114): " + str(e)[:60]}
+                            om = {"err": "The karaoke PC didn't answer (it needs version 114 or newer): " + str(e)[:60]}
                         v = KARAOKE.view(); v["om"] = om
                         return self.send(200, v)
                     if j.get("action") == "vol":                     # the one volume control on the Music tab
