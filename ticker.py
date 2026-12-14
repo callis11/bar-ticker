@@ -7310,10 +7310,22 @@ def prep_popular():
 
 
 def pc_singing():
-    """Is a song playing or waiting in line on the karaoke PC right now? (Can't tell: say yes, and leave it alone.)"""
+    """Is somebody's song playing or waiting in line on the karaoke PC right now? The open mic's own songs (nobody
+    picked them) don't count: Dec 13 it played all evening, so the 7 pm and 11 pm batches never started. (Can't
+    tell: say yes, and leave it alone.)"""
     try:
         st = json.loads(PIKARAOKE.call("/api/state", timeout=3) or b"{}")
-        return bool(st.get("now") or st.get("queue"))
+        now = st.get("now") or {}
+        return bool((now and not now.get("open_mic")) or st.get("queue"))
+    except Exception:
+        return True
+
+
+def pc_prep_running():
+    """Is the karaoke PC still working through the last batch? (Can't tell: say yes.) A batch sent while one is
+    running is thrown away by the PC, and its songs would count as sent."""
+    try:
+        return bool((json.loads(PIKARAOKE.call("/api/info", timeout=3) or b"{}").get("prep") or {}).get("running"))
     except Exception:
         return True
 
@@ -7323,19 +7335,33 @@ def prep_loop():
     between songs is what matters). At 4 am, and at 9 am, 2 pm, 7 pm and 11 pm whenever nobody is singing: send it the
     next batch to get ready (the bar's songs, the guests' page lists, favorites by style, this week's charts). It
     fetches them quietly, lines them up carefully, and gives way to anyone who picks a song. A batch still running
-    is left to finish."""
+    is left to finish.
+    A time that went by while people were singing (or the PC was off) is made up: once the singing stops and the
+    last batch is more than 5 hours old, the next one goes out, within 10 minutes. When the last batch went out is
+    kept in pikaraoke.json ("prep_at"), so a ticker restart neither repeats a batch nor forgets one is due."""
     last = {}
     while True:
         time.sleep(600)
-        now = datetime.now()
-        slot = 4 if now.hour == 4 else now.hour if now.hour in (9, 14, 19, 23) and not pc_singing() else None
-        if slot is not None and last.get(slot) != now.date():
+        try:
+            now = datetime.now()
+            since = time.time() - float(PIKARAOKE.cfg.get("prep_at") or 0)
+            if since < 3.5 * 3600:                       # the times are 4 hours apart at the closest: never sooner
+                continue                                 # (this also covers a ticker restart just after a batch)
+            if now.hour == 4:
+                slot = 4
+            elif pc_singing():
+                slot = None
+            else:
+                slot = now.hour if now.hour in (9, 14, 19, 23) else "made up" if since > 5 * 3600 else None
+            if slot is None or (slot != "made up" and last.get(slot) == now.date()) or pc_prep_running():
+                continue
+            n = prep_popular()
             last[slot] = now.date()
-            try:
-                n = prep_popular()
-                print("karaoke PC prep:", n, file=sys.stderr)
-            except Exception as e:
-                print("karaoke PC prep:", e, file=sys.stderr)
+            PIKARAOKE.cfg["prep_at"] = time.time()
+            PIKARAOKE.save()
+            print("karaoke PC prep (%s):" % slot, n, file=sys.stderr)
+        except Exception as e:
+            print("karaoke PC prep:", e, file=sys.stderr)
 
 
 def pikaraoke_loop():
