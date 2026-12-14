@@ -829,7 +829,7 @@
     <div id="omBox" style="margin:0 0 14px">
       <div class="switch"><span>🎲 Open mic <small class="dim">(nobody's in line: sing-alongs with words play, anyone can grab a mic)</small></span><input type="checkbox" id="omOn"></div>
       <div class="fillKinds" id="omKinds" style="grid-template-columns:repeat(3,1fr)">
-        <button data-k="">🎲 Random</button><button data-k="basement">🏠 <span class="placeName">Basement</span> hits</button><button data-k="newcountry">🆕 Today's country</button>
+        <button data-k="">🎲 Random</button><button data-k="basement">🏠 <span class="placeName">Basement</span> hits</button><button data-k="taylor">✨ Taylor Swift</button><button data-k="newcountry">🆕 Today's country</button>
         <button data-k="country">🤠 Country</button><button data-k="rock">🎸 Rock</button><button data-k="hiphop">🎧 Rap</button>
         <button data-k="pop">🎤 Pop</button><button data-k="rnb">💜 R&amp;B</button>
       </div>
@@ -1325,7 +1325,7 @@
         else if (body.action === "tv_test") K.tv_msg = "Demo: pretending to switch the TV";
         else if (body.action === "om") { K.om = K.om || {on: true, picked: [], looked_up: 1830, total: 2420};
           if ("on" in body) K.om.on = body.on; if (body.genres) K.om.picked = body.genres;
-          return json(Object.assign({}, kview(), {om: Object.assign({genres: [["basement", 34], ["newcountry", 210], ["country", 640], ["rock", 380], ["hiphop", 150], ["pop", 420], ["rnb", 60]].map(([k, n]) => ({k, songs: n}))}, K.om)})); }
+          return json(Object.assign({}, kview(), {om: Object.assign({genres: [["basement", 34], ["taylor", 41], ["newcountry", 210], ["country", 640], ["rock", 380], ["hiphop", 150], ["pop", 420], ["rnb", 60]].map(([k, n]) => ({k, songs: n}))}, K.om)})); }
         else if (body.action === "vol") { const w = body.what || "karaoke"; K.vols = K.vols || {karaoke: 80, spotify: 60};
           if (w !== "tv") { let l = K.vols[w]; if (body.level != null) l = +body.level; else if (body.step) l += Math.sign(body.step); K.vols[w] = Math.max(0, Math.min(100, l)); }
           return json(Object.assign({}, kview(), {vol: {what: w, level: w === "tv" ? null : K.vols[w], msg: w === "tv" && body.step ? "Demo: TV volume " + (body.step > 0 ? "up" : "down") : ""}})); }
