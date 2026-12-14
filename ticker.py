@@ -6816,6 +6816,18 @@ class PiKaraoke:
     def offset(self):
         return float(self.cfg.get("offset", 0.0))
 
+    PC_LEAD = 0.75                                    # seconds the LED words run ahead of the PC's reported position
+
+    def pc_offset(self):
+        """Hand timing for words the karaoke PC lined up itself. Those are spot on on the TV, but the ticker was about
+        half a second to a second behind (Andrew, Dec 14): the PC's position reaches the Pi a moment late, and the
+        LEDs take a moment to draw. So by default the ticker runs PC_LEAD ahead; Early / Late in the app moves this
+        one (0.5 s a tap) while such a song is on."""
+        return float(self.cfg.get("pc_offset", -self.PC_LEAD))
+
+    def pc_timed(self):
+        return self.source in ("pc-timed", "pc-screen")
+
     def save(self):
         try:
             with open(self.FILE, "w") as fh:
@@ -7040,7 +7052,7 @@ class PiKaraoke:
     def status(self):
         n = self.now or {}
         return {"on": self.active(), "url": self.named(), "addr": self.base(), "up": self.up, "err": self.err if self.active() else "",
-                "words": self.words_on(), "where": self.where(), "driving": self.driving, "note": self.note, "source": self.source, "offset": round(self.offset(), 2), "volume": round(float(self.cfg.get("vol", 0.8)) * 100),
+                "words": self.words_on(), "where": self.where(), "driving": self.driving, "note": self.note, "source": self.source, "offset": round(self.pc_offset() if self.pc_timed() else self.offset(), 2), "volume": round(float(self.cfg.get("vol", 0.8)) * 100),
                 "app": self.app,
                 "now": ({"title": n.get("now_playing"), "user": n.get("now_playing_user"), "pos": n.get("now_playing_position"),
                          "secs": n.get("now_playing_duration"), "paused": bool(n.get("is_paused")), "kind": n.get("kind") or "karaoke",
@@ -7098,7 +7110,10 @@ class PiKaraoke:
             self.cfg["show"] = w if w in ("tv", "both", "ticker") else "both"
             self.save()
         elif a == "pk_nudge":                                           # +0.5 = words sooner
-            self.cfg["offset"] = max(-5.0, min(5.0, self.offset() - float(j.get("by", 0))))
+            if self.pc_timed():                                         # the PC's own timing: only the ticker's lead moves
+                self.cfg["pc_offset"] = max(-5.0, min(5.0, self.pc_offset() - float(j.get("by", 0))))
+            else:
+                self.cfg["offset"] = max(-5.0, min(5.0, self.offset() - float(j.get("by", 0))))
             self.save()
         elif a == "pk_skip":
             self.call("/skip", post=True)
@@ -7676,9 +7691,9 @@ def pikaraoke_loop():
                     KARAOKE.sync(None, False)
                 else:
                     # PiKaraoke has its own timing offset: take Spotify's speaker-delay offset back out, put this one in
-                    # the PC lined the words up to this exact video: no hand timing on top (an old Early/Late from
-                    # PiKaraoke days put the ticker 4.5 s behind the TV). Hand timing only for the ticker's own lookup.
-                    off = 0.0 if PIKARAOKE.source in ("pc-timed", "pc-screen") else PIKARAOKE.offset()
+                    # the PC lined the words up to this exact video: only the ticker's own small lead on top (pc_offset;
+                    # the old Early/Late from PiKaraoke days, "offset", put the ticker 4.5 s behind: it stays out of it).
+                    off = PIKARAOKE.pc_offset() if PIKARAOKE.pc_timed() else PIKARAOKE.offset()   # (pc: a small lead, see pc_offset)
                     KARAOKE.sync(est - KARAOKE.offset - off, playing)
             time.sleep(0.5 if PIKARAOKE.driving else 1.5)
         except Exception as e:
