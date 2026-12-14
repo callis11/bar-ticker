@@ -799,6 +799,14 @@
   
 
   <div id="pkBox" hidden>
+    <div id="omBox" style="margin:0 0 14px">
+      <div class="switch"><span>🎲 Open mic <small class="dim">(nobody's in line: sing-alongs with words play, anyone can grab a mic)</small></span><input type="checkbox" id="omOn"></div>
+      <div class="fillKinds" id="omKinds" style="grid-template-columns:repeat(3,1fr)">
+        <button data-k="">🎲 Random</button><button data-k="newcountry">🆕 Today's country</button><button data-k="country">🤠 Country</button>
+        <button data-k="rock">🎸 Rock</button><button data-k="hiphop">🎧 Rap</button><button data-k="pop">🎤 Pop</button><button data-k="rnb">💜 R&amp;B</button>
+      </div>
+      <p class="hint" id="omMsg" style="margin:2px 0 0">Pick one or more. Random plays anything.</p>
+    </div>
     <div class="lbl noStandin" style="margin:0 0 6px">On the ticker while they sing</div>
     <div class="ptiles" id="pkTick" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
       <button data-t="words"><span class="ico">📝</span><b>Words</b><i>Sing along on the LEDs</i></button>
@@ -1287,6 +1295,9 @@
         else if (body.action === "juke_on") K.juke_on = body.where;
         else if (body.action === "tv_set") { if ("addr" in body) K.tv_addr = body.addr; if ("hdmi" in body) K.tv_hdmi = body.hdmi; }
         else if (body.action === "tv_test") K.tv_msg = "Demo: pretending to switch the TV";
+        else if (body.action === "om") { K.om = K.om || {on: true, picked: [], looked_up: 1830, total: 2420};
+          if ("on" in body) K.om.on = body.on; if (body.genres) K.om.picked = body.genres;
+          return json(Object.assign({}, kview(), {om: Object.assign({genres: [["newcountry", 210], ["country", 640], ["rock", 380], ["hiphop", 150], ["pop", 420], ["rnb", 60]].map(([k, n]) => ({k, songs: n}))}, K.om)})); }
         else if (body.action === "vol") { const w = body.what || "karaoke"; K.vols = K.vols || {karaoke: 80, spotify: 60};
           if (w !== "tv") { let l = K.vols[w]; if (body.level != null) l = +body.level; else if (body.step) l += Math.sign(body.step); K.vols[w] = Math.max(0, Math.min(100, l)); }
           return json(Object.assign({}, kview(), {vol: {what: w, level: w === "tv" ? null : K.vols[w], msg: w === "tv" && body.step ? "Demo: TV volume " + (body.step > 0 ? "up" : "down") : ""}})); }
@@ -4576,6 +4587,7 @@ $("#panelCheckBtn").onclick = async () => {
     const juke = sp.mode === "jukebox";
     const shown = ["pikaraoke", "bluetooth", "jukebox"].includes(sp.mode) ? sp.mode : "";
     if (window.volFollow) window.volFollow(shown);
+    if (shown === "pikaraoke" && window.omLoad && !window._omAt) { window._omAt = 1; window.omLoad(); setInterval(() => !document.hidden && window.omLoad(), 60000); }
     const PKON = sp.mode === "pikaraoke", BT = sp.mode === "bluetooth";
     $("#spBox").hidden = PKON || BT; $("#pkBox").hidden = !PKON;
     $("#songBox").hidden = PKON || !shown;
@@ -4821,6 +4833,31 @@ $("#panelCheckBtn").onclick = async () => {
     $("#volBox").hidden = mode === "bluetooth" && !volTV;
     const w = volTV ? "tv" : volMusic();
     if (w !== volW) { volW = w; volGo({step: 0}); } };
+  // 🎲 open mic: on/off and which genres (several, or Random for anything)
+  let omSt = null;
+  const omPaint = o => {
+    if (!o) return;
+    if (o.err) { $("#omMsg").textContent = o.err; return; }
+    omSt = o;
+    $("#omOn").checked = !!o.on;
+    const picked = o.picked || [], cnt = {}; (o.genres || []).forEach(g => cnt[g.k] = g.songs);
+    document.querySelectorAll("#omKinds button").forEach(b => {
+      const k = b.dataset.k; b.classList.toggle("on", k ? picked.includes(k) : !picked.length);
+      b.disabled = !o.on;
+      let sm = b.querySelector("small"); if (!sm) { sm = document.createElement("small"); b.append(sm); }
+      sm.textContent = k && cnt[k] != null ? " " + cnt[k] : "";
+    });
+    const learning = o.total && o.looked_up < o.total ? ` Still sorting songs into genres: ${o.looked_up} of ${o.total} so far.` : "";
+    $("#omMsg").textContent = (o.on ? (picked.length ? "Only those genres." : "Random: any song with checked words.") : "Off: the TV stays quiet when nobody's in line.") + learning;
+  };
+  const omGo = async body => { try { const j = await kcall(Object.assign({action: "om"}, body || {})); omPaint(j.om); } catch (e) {} };
+  $("#omOn").onchange = e => omGo({on: e.target.checked});
+  document.querySelectorAll("#omKinds button").forEach(b => b.onclick = () => {
+    const k = b.dataset.k, cur = new Set((omSt && omSt.picked) || []);
+    if (!k) cur.clear(); else if (cur.has(k)) cur.delete(k); else cur.add(k);
+    omGo({genres: [...cur]});
+  });
+  window.omLoad = () => omGo();
   $("#pkJump").onclick = () => {
     if (document.body.classList.contains("simple")) $("#viewBtn").click();
     const box = $("#pkBox");

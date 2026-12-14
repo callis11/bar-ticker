@@ -9059,6 +9059,16 @@ def make_handler(ctl, feed):
                         if "hdmi" in j: SPOTIFY.cfg["tv_hdmi"] = max(1, min(4, int(j["hdmi"])))
                         SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
+                    if j.get("action") == "om":                      # the karaoke PC's open mic: on/off and genres
+                        try:
+                            body = {k: j[k] for k in ("on", "genres") if k in j}
+                            raw = PIKARAOKE.send("/api/open_mic", json.dumps(body).encode(), "application/json", timeout=8) \
+                                if body else PIKARAOKE.call("/api/open_mic", timeout=5)
+                            om = json.loads(raw or b"{}")
+                        except Exception as e:
+                            om = {"err": "The karaoke PC didn't answer (it needs version 114): " + str(e)[:60]}
+                        v = KARAOKE.view(); v["om"] = om
+                        return self.send(200, v)
                     if j.get("action") == "vol":                     # the one volume control on the Music tab
                         w = j.get("what") or ("karaoke" if SPOTIFY.cfg.get("mode") == "pikaraoke" else "spotify")
                         try:
