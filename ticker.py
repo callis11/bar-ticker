@@ -21,6 +21,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageSequence
 import pictures
 
+if os.name == "nt":
+    # On the karaoke PC this file runs as the Spotify words engine and as the stand-in, both under pythonw, which has
+    # no window of its own. Any program it then starts (ffmpeg, git, pip, adb) got a black window of its own for a
+    # moment, in front of the TV page, and the Windows taskbar came up with it. The engine looks for its line-in box
+    # with ffmpeg every 10 seconds while none is plugged in: that was a flash on the TV every 10 seconds (Andrew,
+    # Dec 14). So every program started from here is started with no window at all.
+    _popen_init = subprocess.Popen.__init__
+
+    def _popen_no_window(self, *a, **kw):
+        kw["creationflags"] = kw.get("creationflags", 0) | 0x08000000      # CREATE_NO_WINDOW
+        _popen_init(self, *a, **kw)
+    subprocess.Popen.__init__ = _popen_no_window
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # ------------------------------------------------------------------ settings
