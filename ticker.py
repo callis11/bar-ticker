@@ -7330,6 +7330,21 @@ def pc_prep_running():
         return True
 
 
+PC_VERSION_URL = "https://raw.githubusercontent.com/callis11/barkaoke/main/karaoke-pc/pc-version.txt"
+
+
+def pc_update_due():
+    """Is a newer karaoke PC version out than the one it's running? It installs it within 15 minutes and restarts the
+    player, and a batch sent just before that is thrown away with its songs counted as sent. (Can't tell: say no.)"""
+    try:
+        have = str(json.loads(PIKARAOKE.call("/api/info", timeout=3) or b"{}").get("version") or "").strip()
+        with urllib.request.urlopen(PC_VERSION_URL + "?t=%d" % time.time(), timeout=8) as r:
+            latest = r.read().decode("utf-8", "replace").strip()
+        return have.isdigit() and latest.isdigit() and int(latest) > int(have)
+    except Exception:
+        return False
+
+
 def prep_loop():
     """Keep the karaoke PC stocked so few songs ever have to be worked out on the spot (Andrew, Dec 12: the wait
     between songs is what matters). At 4 am, and at 9 am, 2 pm, 7 pm and 11 pm whenever nobody is singing: send it the
@@ -7353,8 +7368,8 @@ def prep_loop():
                 slot = None
             else:
                 slot = now.hour if now.hour in (9, 14, 19, 23) else "made up" if since > 5 * 3600 else None
-            if slot is None or (slot != "made up" and last.get(slot) == now.date()) or pc_prep_running():
-                continue
+            if slot is None or (slot != "made up" and last.get(slot) == now.date()) or pc_prep_running() or pc_update_due():
+                continue                                 # (busy, or about to restart for an update: ask again in 10 minutes)
             n = prep_popular()
             last[slot] = now.date()
             PIKARAOKE.cfg["prep_at"] = time.time()
