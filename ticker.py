@@ -4953,9 +4953,15 @@ def karaoke_frame():
         p, lines = k.pos(), k.lines
         img = Image.new("RGB", (W, ROWS))
         d = ImageDraw.Draw(img)
-        head = f"{k.title.upper()}  ·  {k.artist.upper()}"
+        # Top line: how long is left of the song first (Andrew, Dec 14: "put the song count down on ticker so we know
+        # how much time's left"), then the song. Characters the LED font can't draw (emoji, symbols) came out as
+        # boxes ("□□ : TAYLOR ..."): they're dropped.
+        led = lambda t: re.sub(r"\s+", " ", re.sub(r"[^\x20-\x7E\u00A0-\u024F\u2018-\u201D\u00B7]", " ", t or "")).strip(" :-·|")
+        song = "  ·  ".join(x for x in (led(k.title).upper(), led(k.artist).upper()) if x)
         if SPOTIFY.follow and SPOTIFY.singer:
-            head = f"{SPOTIFY.singer.upper()} IS SINGING  ·  {k.title.upper()}  ·  {k.artist.upper()}"
+            song = f"{led(SPOTIFY.singer).upper()} IS SINGING  ·  {song}"
+        left = (k.secs - p) if (k.secs and p is not None) else None
+        head = (f"{int(left // 60)}:{int(left % 60):02d} LEFT  ·  " if left is not None and left >= 0 else "") + song
         note_text(d, head, font(fit_size(head, W - 30, 12, lo=9)), (150, 150, 150), W // 2, 7, (True, False))
         if not lines and k.title:
             f, ln = wrap_fit("No words found for this one", W - 16, 30, start=24)
