@@ -4822,7 +4822,7 @@ $("#panelCheckBtn").onclick = async () => {
   // 🔊 one volume control: it turns up whatever's playing (karaoke = the karaoke PC, jukebox = Spotify);
   // "TV sound instead" switches it to the Fire TV's own volume (the game) and back
   let volW = null, volTV = false, volMode = "";
-  const VOL_NAME = {karaoke: "🎤 Karaoke volume", spotify: "🎵 Spotify volume", tv: "📺 TV volume"};
+  const VOL_NAME = {karaoke: "🖥️ Karaoke PC volume", spotify: "🎵 Spotify volume", tv: "📺 TV volume"};
   const VOL_HINT = document.body.classList.contains("standin") ? "How loud the songs play. The PC's own volume and where its sound comes out are just below."
     : "Set the Pyle once to the loudest you'd ever want, then turn it up and down here.";
   const volPaint = r => {

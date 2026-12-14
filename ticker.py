@@ -8565,6 +8565,22 @@ def volume(what, step=0, level=None):
     PC or the TV) or "tv" (the Fire TV itself). step +1/-1 = 1 % (one press for the TV), 0 = just read; level = 0-100.
     Returns {"what", "level" (None if unknown), "msg"}."""
     if what == "karaoke":
+        # The karaoke PC's own (Windows) volume: it covers everything that PC plays (songs, open mic, its Spotify),
+        # one knob instead of two (Andrew, Dec 14). The player's volume is set to 100% once and left there. A PC
+        # without the sound controls (older version, plain PiKaraoke) falls back to the player's volume.
+        try:
+            body = {"volume": max(0, min(100, int(round(float(level)))))} if level is not None else ({"step": 1 if step > 0 else -1} if step else {})
+            raw = PIKARAOKE.send("/api/audio", json.dumps(body).encode(), "application/json", timeout=8) if body \
+                else PIKARAOKE.call("/api/audio", timeout=6)
+            au = json.loads(raw or b"{}")
+            if au.get("ok") and au.get("volume") is not None:
+                if not PIKARAOKE.cfg.get("player_full"):
+                    PIKARAOKE.act({"action": "pk_vol", "level": 100})
+                    PIKARAOKE.cfg["player_full"] = True
+                    PIKARAOKE.save()
+                return {"what": what, "level": int(au["volume"]), "msg": au.get("error") or "", "pc": True}
+        except Exception:
+            pass
         cur = round(float(PIKARAOKE.cfg.get("vol", 0.8)) * 100)
         if level is None and step:
             level = cur + (1 if step > 0 else -1)
