@@ -8237,6 +8237,77 @@ def tv_input(where):
     threading.Thread(target=go, daemon=True).start()
 
 
+def tv_volume(step):
+    """Fire TV's own volume (the game sound, and what goes out its headphone jack to the amp): a few presses of the
+    remote's volume key over Wi-Fi (ADB). Runs in the background; TVCTL["msg"] says how it went."""
+    addr = str(SPOTIFY.cfg.get("tv_addr", "")).strip()
+    if not addr:
+        TVCTL["msg"] = "Put the TV's address in first (Music tab, TV settings)"
+        return
+    if ":" not in addr:
+        addr += ":5555"
+    key = "24" if step > 0 else "25"                     # KEYCODE_VOLUME_UP / _DOWN
+    def go():
+        try:
+            r = subprocess.run(["adb", "connect", addr], capture_output=True, text=True, timeout=10)
+            if "connected" not in (r.stdout + r.stderr):
+                TVCTL["msg"] = "Couldn't reach the TV: " + (r.stdout + r.stderr).strip()[:80]
+                return
+            r = subprocess.run(["adb", "-s", addr, "shell", "input", "keyevent", key, key, key],
+                               capture_output=True, text=True, timeout=10)
+            err = (r.stdout + r.stderr).strip()
+            if "unauthorized" in err:
+                TVCTL["msg"] = "The TV is waiting for you to tap Always allow on its screen, then try again."
+            elif r.returncode:
+                TVCTL["msg"] = "The TV said no: " + err[:80]
+            else:
+                TVCTL["msg"] = "TV volume " + ("up" if step > 0 else "down")
+        except FileNotFoundError:
+            TVCTL["msg"] = "The ticker Pi doesn't have adb yet. It installs itself on the next update, give it a few minutes."
+        except Exception as e:
+            TVCTL["msg"] = "TV volume failed: " + str(e)[:80]
+    threading.Thread(target=go, daemon=True).start()
+
+
+def volume(what, step=0, level=None):
+    """One volume control for the phone: what = "karaoke" (the karaoke PC's player), "spotify" (the jukebox, on the
+    PC or the TV) or "tv" (the Fire TV itself). step +1/-1 = one notch, 0 = just read; level = 0-100.
+    Returns {"what", "level" (None if unknown), "msg"}."""
+    if what == "karaoke":
+        cur = round(float(PIKARAOKE.cfg.get("vol", 0.8)) * 100)
+        if level is None and step:
+            level = cur + 10 * (1 if step > 0 else -1)
+        if level is not None:
+            level = max(0, min(100, int(round(float(level) / 5.0) * 5)))
+            PIKARAOKE.act({"action": "pk_vol", "level": level})
+            cur = level
+        return {"what": what, "level": cur, "msg": ""}
+    if what == "spotify":
+        try:
+            dev = (SPOTIFY.api("GET", "/me/player") or {}).get("device") or {}
+        except ValueError as e:
+            return {"what": what, "level": None, "msg": str(e)}
+        if not dev.get("id"):
+            return {"what": what, "level": None, "msg": "Nothing's playing on Spotify right now"}
+        cur = dev.get("volume_percent")
+        if dev.get("supports_volume") is False or cur is None:
+            return {"what": what, "level": None, "msg": "Spotify can't change the volume on " + (dev.get("name") or "that player") +
+                    ". Use 📺 TV instead"}
+        if level is None and step:
+            level = int(cur) + 10 * (1 if step > 0 else -1)
+        if level is not None:
+            level = max(0, min(100, int(level)))
+            try:
+                SPOTIFY.api("PUT", "/me/player/volume", {"volume_percent": level, "device_id": dev["id"]})
+            except ValueError as e:
+                return {"what": what, "level": int(cur), "msg": str(e)}
+            cur = level
+        return {"what": what, "level": int(cur), "msg": ""}
+    if step:
+        tv_volume(step)
+    return {"what": "tv", "level": None, "msg": TVCTL.get("msg", "")}
+
+
 def to_karaoke_pc():
     """Switch the Music tab to Karaoke (PC): Spotify goes quiet, the player takes over."""
     SPOTIFY.cfg["mode"], SPOTIFY.cfg["music_on"] = "pikaraoke", True
@@ -8988,6 +9059,15 @@ def make_handler(ctl, feed):
                         if "hdmi" in j: SPOTIFY.cfg["tv_hdmi"] = max(1, min(4, int(j["hdmi"])))
                         SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
+                    if j.get("action") == "vol":                     # the one volume control on the Music tab
+                        w = j.get("what") or ("karaoke" if SPOTIFY.cfg.get("mode") == "pikaraoke" else "spotify")
+                        try:
+                            res = volume(w if w in ("karaoke", "spotify", "tv") else "karaoke", int(j.get("step") or 0),
+                                         j.get("level"))
+                        except Exception as e:
+                            res = {"what": w, "level": None, "msg": "Couldn't change it: " + str(e)[:80]}
+                        v = KARAOKE.view(); v["vol"] = res
+                        return self.send(200, v)
                     if j.get("action") == "tv_test":
                         tv_input("pc" if j.get("to") != "home" else "home")
                         return self.send(200, KARAOKE.view())

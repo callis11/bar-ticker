@@ -74,6 +74,16 @@
   body.standin #gameType { grid-template-columns:repeat(2,1fr) !important; }
   body.standin #gameType button[data-gt="tune"] { display:none; }     /* name that tune plays through Spotify on the ticker */
   .standinOnly { display:none; } body.standin .standinOnly { display:block; } body.standin span.standinOnly { display:inline !important; }
+  .volBox { background:#ffffff08; border:1px solid #ffffff1a; border-radius:16px; padding:10px 12px 12px; margin:0 0 14px; }
+  .volWhat { display:flex; gap:6px; margin:0 0 10px; }
+  .volWhat button { flex:1; padding:7px 4px; border-radius:999px; border:1px solid #ffffff22; background:none; color:inherit; font:inherit; font-size:14px; cursor:pointer; }
+  .volWhat button.on { background:#4a8af4; border-color:#4a8af4; color:#fff; font-weight:700; }
+  .volRow { display:flex; align-items:center; gap:12px; }
+  .volB { width:64px; height:64px; flex:0 0 64px; border-radius:50%; border:none; background:#4a8af4; color:#fff; font-size:38px; font-weight:700; line-height:1; cursor:pointer; }
+  .volB:active { transform:scale(.94); }
+  .volMid { flex:1; text-align:center; }
+  .volMid b { display:block; font-size:28px; margin-bottom:4px; }
+  .volMid input { width:100%; }
   .tvRow { display:flex; gap:8px; margin:0 0 12px; }
   .tvI { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 4px 10px; border-radius:16px;
          background:#ffffff0d; border:1px solid #ffffff1f; color:inherit; font:inherit; cursor:pointer; }
@@ -756,6 +766,13 @@
 
 <div class="card panel" data-panel="sing" id="karaCard">
   <h2>🎵 Music</h2>
+  <div id="volBox" class="volBox noStandin">
+    <div class="volWhat" id="volWhat"><button data-w="karaoke">🎤 Karaoke</button><button data-w="spotify">🎵 Spotify</button><button data-w="tv">📺 TV</button></div>
+    <div class="volRow"><button class="volB" id="volDn" aria-label="Quieter">−</button>
+      <div class="volMid"><b id="volN">🔊</b><input type="range" id="volSl" min="0" max="100" step="5"></div>
+      <button class="volB" id="volUp" aria-label="Louder">+</button></div>
+    <p class="hint" id="volMsg" style="margin:6px 0 0">Set the Pyle once to the loudest you'd ever want, then turn it up and down here.</p>
+  </div>
   <div class="lbl noStandin" style="margin:0 0 6px">What's playing tonight? <small class="dim">(pick one)</small></div>
   <div class="ptiles" id="spMode" style="margin-bottom:8px;grid-template-columns:repeat(3,1fr)">
     <button data-m="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>On the PC or the TV</i></button>
@@ -1270,6 +1287,9 @@
         else if (body.action === "juke_on") K.juke_on = body.where;
         else if (body.action === "tv_set") { if ("addr" in body) K.tv_addr = body.addr; if ("hdmi" in body) K.tv_hdmi = body.hdmi; }
         else if (body.action === "tv_test") K.tv_msg = "Demo: pretending to switch the TV";
+        else if (body.action === "vol") { const w = body.what || "karaoke"; K.vols = K.vols || {karaoke: 80, spotify: 60};
+          if (w !== "tv") { let l = K.vols[w]; if (body.level != null) l = +body.level; else if (body.step) l += 10 * Math.sign(body.step); K.vols[w] = Math.max(0, Math.min(100, l)); }
+          return json(Object.assign({}, kview(), {vol: {what: w, level: w === "tv" ? null : K.vols[w], msg: w === "tv" && body.step ? "Demo: TV volume " + (body.step > 0 ? "up" : "down") : ""}})); }
         else if (body.action === "sing_this") { return json(Object.assign({}, kview(), {warn: "Lining up karaoke. Spotify keeps playing until it's ready."})); }
         else if (body.action === "pk_vol" && "level" in body) PK.vol = +body.level;
         else if (body.action === "fill") { if ("on" in body) K.fill = body.on; if (body.kinds) K.kinds = body.kinds; }
@@ -4555,6 +4575,7 @@ $("#panelCheckBtn").onclick = async () => {
       : "Music is off: nothing starts by itself, not even requests (guests can still add songs to the line).";
     const juke = sp.mode === "jukebox";
     const shown = ["pikaraoke", "bluetooth", "jukebox"].includes(sp.mode) ? sp.mode : "";
+    if (window.volFollow) window.volFollow(shown);
     const PKON = sp.mode === "pikaraoke", BT = sp.mode === "bluetooth";
     $("#spBox").hidden = PKON || BT; $("#pkBox").hidden = !PKON;
     $("#songBox").hidden = PKON || !shown;
@@ -4756,6 +4777,32 @@ $("#panelCheckBtn").onclick = async () => {
   const tvTest = to => async () => { kv = await kcall({action: "tv_test", to}); kpaint(); setTimeout(async () => { kv = await kcall().catch(() => kv); kpaint(); }, 3000); };
   $("#tvTestPc").onclick = tvTest("pc"); $("#tvTestHome").onclick = tvTest("home");
   // 🎛️ straight to the karaoke buttons (skip, pause, wrong version, up next...), in the full view
+  // 🔊 one volume control: the karaoke player, Spotify (jukebox) or the TV itself
+  let volW = null, volPicked = false;
+  const volPaint = r => {
+    if (!r) return;
+    volW = r.what;
+    document.querySelectorAll("#volWhat button").forEach(b => b.classList.toggle("on", b.dataset.w === volW));
+    const known = r.level != null;
+    $("#volN").textContent = known ? r.level + "%" : (volW === "tv" ? "📺" : "🔊");
+    $("#volSl").hidden = !known;
+    if (known && document.activeElement !== $("#volSl")) $("#volSl").value = r.level;
+    $("#volMsg").textContent = r.msg || "Set the Pyle once to the loudest you'd ever want, then turn it up and down here.";
+  };
+  const volGo = async body => {
+    try { const j = await kcall(Object.assign({action: "vol", what: volW}, body)); kv = j; kpaint(); volPaint(j.vol);
+      if (volW === "tv" && body.step) setTimeout(async () => { try { const k = await kcall({action: "vol", what: "tv", step: 0}); volPaint(k.vol); } catch (e) {} }, 2500);
+    } catch (e) {}
+  };
+  $("#volUp").onclick = () => volGo({step: 1});
+  $("#volDn").onclick = () => volGo({step: -1});
+  $("#volSl").oninput = e => { $("#volN").textContent = e.target.value + "%"; };
+  $("#volSl").onchange = e => volGo({level: +e.target.value});
+  document.querySelectorAll("#volWhat button").forEach(b => b.onclick = () => { volPicked = true; volW = b.dataset.w; volGo({step: 0}); });
+  // first look (and whenever the music changes from karaoke to jukebox): follow what's playing unless one was picked
+  window.volFollow = mode => { const w = mode === "pikaraoke" ? "karaoke" : mode === "jukebox" ? "spotify" : "tv";
+    if (!volPicked && w !== volW) { volW = w; volGo({step: 0}); }
+    if (mode === "bluetooth") $("#volMsg").textContent = "Bluetooth: the phone that's playing turns it up and down with its own buttons."; };
   $("#pkJump").onclick = () => {
     if (document.body.classList.contains("simple")) $("#viewBtn").click();
     const box = $("#pkBox");
