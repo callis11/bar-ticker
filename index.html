@@ -395,6 +395,7 @@
   .fillKinds button small { font-weight:500; opacity:.8; }
   .fillKinds button { border-width:2px; background:#ffffff08; color:inherit; }
   .fillKinds button.on { border-color:#2ecc71; background:#2ecc7118; color:inherit; }
+  .fillKinds button:disabled { opacity:.4; }
   #spPlayer button[data-c="toggle"] { font-size:30px; }
   #spReq .rq { display:flex; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid var(--line, #2a2f3a); }
   #spReq .rq span { flex:1; min-width:0; }
@@ -4837,7 +4838,10 @@ $("#panelCheckBtn").onclick = async () => {
   let omSt = null;
   const omPaint = o => {
     if (!o) return;
-    if (o.err) { $("#omMsg").textContent = o.err; return; }
+    if (o.err) {                                          // the karaoke PC is too old for genres (or didn't answer)
+      document.querySelectorAll("#omKinds button").forEach(b => { b.disabled = true; b.classList.remove("on"); });
+      $("#omMsg").textContent = "⚠️ The karaoke PC needs its update first (press Update Karaoke on its desktop, or wait up to 15 minutes), then reload this page.";
+      return; }
     omSt = o;
     $("#omOn").checked = !!o.on;
     const picked = o.picked || [], cnt = {}; (o.genres || []).forEach(g => cnt[g.k] = g.songs);
