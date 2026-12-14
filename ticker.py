@@ -7358,6 +7358,7 @@ def prep_loop():
     while True:
         time.sleep(600)
         try:
+            PIKARAOKE.push_hits()                        # (the open mic's "Basement hits" list, whatever the music mode)
             now = datetime.now()
             since = time.time() - float(PIKARAOKE.cfg.get("prep_at") or 0)
             if since < 3.5 * 3600:                       # the times are 4 hours apart at the closest: never sooner
