@@ -82,6 +82,8 @@
   .chips::-webkit-scrollbar { display:none; }
   .chips button { flex:none; font:inherit; font-size:15px; font-weight:700; padding:9px 12px; border-radius:999px; border:1px solid var(--line); background:#0b0d12; color:var(--dim); }
   .chips button.on { background:var(--gold); color:#000; border-color:var(--gold); }
+  #sgTabs { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; overflow:visible; margin:0; padding:10px 0 8px; }   /* every list in sight, three across */
+  #sgTabs button { flex:initial; min-width:0; min-height:46px; padding:6px 4px; font-size:13.5px; line-height:1.15; border-radius:12px; text-align:center; overflow-wrap:anywhere; }
   .idea { display:flex; align-items:center; gap:10px; padding:9px 2px; border-bottom:1px solid var(--line); }
   .idea:last-child { border:0; }
   .idea .n { width:22px; color:var(--dim); font-weight:700; text-align:right; flex:none; }
@@ -592,6 +594,76 @@ const AWAY = PLACE !== "Basement";
 const IDEAS = {
   home: {label: `🏆 ${PLACE} Top 10`, note: AWAY ? `The 10 songs sung the most on ${PLACE} (only what's been played on this one)` : "The 10 songs played the most down here (kept on the ticker)"},
   top: {label: "🇺🇸 USA Top 100", note: "Most-sung karaoke songs in the US this year (Singa, 2026)", songs: [["Sweet Caroline", "Neil Diamond"], ["Lose Control", "Teddy Swims"], ["Tennessee Whiskey", "Chris Stapleton"], ["Creep", "Radiohead"], ["Take On Me", "a-ha"], ["Pink Pony Club", "Chappell Roan"], ["Before He Cheats", "Carrie Underwood"], ["Golden", "HUNTR/X"], ["Take Me Home, Country Roads", "John Denver"], ["I Want It That Way", "Backstreet Boys"], ["I Will Survive", "Gloria Gaynor"], ["Party in the U.S.A.", "Miley Cyrus"], ["In the End", "Linkin Park"], ["WAP", "Cardi B, Megan Thee Stallion"], ["Neon Moon", "Brooks & Dunn"], ["Dancing Queen", "ABBA"], ["Baby", "Justin Bieber"], ["Santeria", "Sublime"], ["Picture", "Kid Rock, Sheryl Crow"], ["What's Up?", "4 Non Blondes"], ["Valerie", "Mark Ronson, Amy Winehouse"], ["Friends in Low Places", "Garth Brooks"], ["Love", "Keyshia Cole"], ["Love Shack", "The B-52's"], ["Dreams", "Fleetwood Mac"], ["Can't Help Falling in Love", "Elvis Presley"], ["Zombie", "The Cranberries"], ["Last Christmas", "Wham!"], ["Piano Man", "Billy Joel"], ["You Oughta Know", "Alanis Morissette"], ["A Million Dreams", "The Greatest Showman Cast"], ["Mr. Brightside", "The Killers"], ["Let It Go", "Idina Menzel"], ["Fly Me to the Moon", "Frank Sinatra"], ["Teenage Dirtbag", "Wheatus"], ["Crazy", "Patsy Cline"], ["I Write Sins Not Tragedies", "Panic! At The Disco"], ["Bring Me to Life", "Evanescence"], ["No Scrubs", "TLC"], ["I Wanna Dance with Somebody (Who Loves Me)", "Whitney Houston"], ["Unwritten", "Natasha Bedingfield"], ["My Way", "Frank Sinatra"], ["(Sittin' On) The Dock of the Bay", "Otis Redding"], ["Rolling in the Deep", "Adele"], ["Wonderwall", "Oasis"], ["Ring of Fire", "Johnny Cash"], ["Something In The Orange", "Zach Bryan"], ["Choosin' Texas", "Treaty Oak Revival"], ["Wagon Wheel", "Darius Rucker"], ["Baby Got Back", "Sir Mix-a-Lot"], ["Jolene", "Dolly Parton"], ["Livin' on a Prayer", "Bon Jovi"], ["Misery Business", "Paramore"], ["Your Man", "Josh Turner"], ["Careless Whisper", "George Michael"], ["Landslide", "Fleetwood Mac"], ["Iris", "Goo Goo Dolls"], ["Man I Need", "Olivia Dean"], ["Strawberry Wine", "Deana Carter"], ["...Baby One More Time", "Britney Spears"], ["If I Ain't Got You", "Alicia Keys"], ["Stay", "Rihanna, Mikky Ekko"], ["Kryptonite", "3 Doors Down"], ["Bohemian Rhapsody", "Queen"], ["All of Me", "John Legend"], ["Shallow", "Lady Gaga, Bradley Cooper"], ["Don't Stop Believin'", "Journey"], ["Santa Baby", "Eartha Kitt"], ["Mama's Broken Heart", "Miranda Lambert"], ["Under the Bridge", "Red Hot Chili Peppers"], ["Since U Been Gone", "Kelly Clarkson"], ["White Christmas", "Bing Crosby"], ["Tequila", "The Champs"], ["Need You Now", "Lady A"], ["Have You Ever Seen the Rain?", "Creedence Clearwater Revival"], ["From The Start", "Laufey"], ["A Whole New World", "Lea Salonga, Brad Kane"], ["Hallelujah", "Jeff Buckley"], ["Goodbye Earl", "The Chicks"], ["New York, New York", "Frank Sinatra"], ["Back to Black", "Amy Winehouse"], ["When I Was Your Man", "Bruno Mars"], ["Feeling Good", "Michael Bublé"], ["Crazy Rap", "Afroman"], ["Ain't No Mountain High Enough", "Marvin Gaye, Tammi Terrell"], ["Bad Romance", "Lady Gaga"], ["Take It Easy", "Eagles"], ["When We Were Young", "Adele"], ["At Last", "Etta James"], ["My Own Worst Enemy", "Lit"], ["All the Small Things", "blink-182"], ["Ironic", "Alanis Morissette"], ["Como La Flor", "Selena"], ["Lips of an Angel", "Hinder"], ["The Climb", "Miley Cyrus"], ["Let Me Love You", "Mario"], ["Ain't It Fun", "Paramore"], ["Closing Time", "Semisonic"], ["A Thousand Miles", "Vanessa Carlton"], ["Still Into You", "Paramore"]]},
+  taylor: {label: "✨ Taylor Swift", note: "Every Taylor Swift song, the big ones first", songs: [
+    ["Love Story", "Taylor Swift"], ["You Belong with Me", "Taylor Swift"], ["Shake It Off", "Taylor Swift"], ["Blank Space", "Taylor Swift"],
+    ["We Are Never Ever Getting Back Together", "Taylor Swift"], ["I Knew You Were Trouble", "Taylor Swift"], ["22", "Taylor Swift"],
+    ["Cruel Summer", "Taylor Swift"], ["Anti-Hero", "Taylor Swift"], ["Style", "Taylor Swift"], ["Bad Blood", "Taylor Swift"],
+    ["Wildest Dreams", "Taylor Swift"], ["Our Song", "Taylor Swift"], ["Teardrops on My Guitar", "Taylor Swift"], ["Mean", "Taylor Swift"],
+    ["Picture to Burn", "Taylor Swift"], ["Look What You Made Me Do", "Taylor Swift"], ["Delicate", "Taylor Swift"], ["Lover", "Taylor Swift"],
+    ["You Need to Calm Down", "Taylor Swift"], ["ME!", "Taylor Swift"], ["cardigan", "Taylor Swift"], ["august", "Taylor Swift"],
+    ["betty", "Taylor Swift"], ["willow", "Taylor Swift"], ["All Too Well", "Taylor Swift"], ["Karma", "Taylor Swift"], ["Fortnight", "Taylor Swift"],
+    ["The Fate of Ophelia", "Taylor Swift"], ["Enchanted", "Taylor Swift"], ["Mine", "Taylor Swift"], ["Back to December", "Taylor Swift"],
+    ["Fearless", "Taylor Swift"], ["Fifteen", "Taylor Swift"], ["White Horse", "Taylor Swift"], ["Tim McGraw", "Taylor Swift"],
+    ["Should've Said No", "Taylor Swift"], ["Red", "Taylor Swift"], ["Begin Again", "Taylor Swift"], ["Everything Has Changed", "Taylor Swift"],
+    ["Getaway Car", "Taylor Swift"], ["...Ready for It?", "Taylor Swift"], ["End Game", "Taylor Swift"], ["Gorgeous", "Taylor Swift"],
+    ["The Man", "Taylor Swift"], ["Paper Rings", "Taylor Swift"], ["exile", "Taylor Swift"], ["champagne problems", "Taylor Swift"],
+    ["no body, no crime", "Taylor Swift"], ["Lavender Haze", "Taylor Swift"], ["Bejeweled", "Taylor Swift"], ["Is It Over Now?", "Taylor Swift"],
+    ["I Can Do It with a Broken Heart", "Taylor Swift"], ["Down Bad", "Taylor Swift"], ["Opalite", "Taylor Swift"],
+    ["A Place in This World", "Taylor Swift"], ["Cold as You", "Taylor Swift"], ["The Outside", "Taylor Swift"],
+    ["Tied Together with a Smile", "Taylor Swift"], ["Stay Beautiful", "Taylor Swift"], ["Mary's Song (Oh My My My)", "Taylor Swift"],
+    ["I'm Only Me When I'm with You", "Taylor Swift"], ["Invisible", "Taylor Swift"], ["A Perfectly Good Heart", "Taylor Swift"],
+    ["Hey Stephen", "Taylor Swift"], ["Breathe", "Taylor Swift"], ["Tell Me Why", "Taylor Swift"], ["You're Not Sorry", "Taylor Swift"],
+    ["The Way I Loved You", "Taylor Swift"], ["Forever & Always", "Taylor Swift"], ["The Best Day", "Taylor Swift"], ["Change", "Taylor Swift"],
+    ["Jump Then Fall", "Taylor Swift"], ["Untouchable", "Taylor Swift"], ["Come In with the Rain", "Taylor Swift"], ["Superstar", "Taylor Swift"],
+    ["The Other Side of the Door", "Taylor Swift"], ["Today Was a Fairytale", "Taylor Swift"], ["Mr. Perfectly Fine", "Taylor Swift"],
+    ["You All Over Me", "Taylor Swift"], ["That's When", "Taylor Swift"], ["Crazier", "Taylor Swift"], ["Sparks Fly", "Taylor Swift"],
+    ["Speak Now", "Taylor Swift"], ["Dear John", "Taylor Swift"], ["The Story of Us", "Taylor Swift"], ["Never Grow Up", "Taylor Swift"],
+    ["Better than Revenge", "Taylor Swift"], ["Innocent", "Taylor Swift"], ["Haunted", "Taylor Swift"], ["Last Kiss", "Taylor Swift"],
+    ["Long Live", "Taylor Swift"], ["Ours", "Taylor Swift"], ["If This Was a Movie", "Taylor Swift"], ["Superman", "Taylor Swift"],
+    ["I Can See You", "Taylor Swift"], ["Electric Touch", "Taylor Swift"], ["When Emma Falls in Love", "Taylor Swift"],
+    ["Castles Crumbling", "Taylor Swift"], ["Foolish One", "Taylor Swift"], ["Timeless", "Taylor Swift"], ["State of Grace", "Taylor Swift"],
+    ["Treacherous", "Taylor Swift"], ["I Almost Do", "Taylor Swift"], ["Stay Stay Stay", "Taylor Swift"], ["The Last Time", "Taylor Swift"],
+    ["Holy Ground", "Taylor Swift"], ["Sad Beautiful Tragic", "Taylor Swift"], ["The Lucky One", "Taylor Swift"], ["Starlight", "Taylor Swift"],
+    ["The Moment I Knew", "Taylor Swift"], ["Come Back... Be Here", "Taylor Swift"], ["Girl at Home", "Taylor Swift"], ["Ronan", "Taylor Swift"],
+    ["Better Man", "Taylor Swift"], ["Nothing New", "Taylor Swift"], ["Babe", "Taylor Swift"], ["Message in a Bottle", "Taylor Swift"],
+    ["I Bet You Think About Me", "Taylor Swift"], ["Forever Winter", "Taylor Swift"], ["Run", "Taylor Swift"],
+    ["The Very First Night", "Taylor Swift"], ["Safe & Sound", "Taylor Swift"], ["Eyes Open", "Taylor Swift"], ["Welcome to New York", "Taylor Swift"],
+    ["Out of the Woods", "Taylor Swift"], ["All You Had to Do Was Stay", "Taylor Swift"], ["I Wish You Would", "Taylor Swift"],
+    ["How You Get the Girl", "Taylor Swift"], ["This Love", "Taylor Swift"], ["I Know Places", "Taylor Swift"], ["Clean", "Taylor Swift"],
+    ["Wonderland", "Taylor Swift"], ["You Are in Love", "Taylor Swift"], ["New Romantics", "Taylor Swift"], ["Slut!", "Taylor Swift"],
+    ["Say Don't Go", "Taylor Swift"], ["Now That We Don't Talk", "Taylor Swift"], ["Suburban Legends", "Taylor Swift"],
+    ["Sweeter than Fiction", "Taylor Swift"], ["I Did Something Bad", "Taylor Swift"], ["Don't Blame Me", "Taylor Swift"],
+    ["So It Goes...", "Taylor Swift"], ["King of My Heart", "Taylor Swift"], ["Dancing with Our Hands Tied", "Taylor Swift"],
+    ["Dress", "Taylor Swift"], ["This Is Why We Can't Have Nice Things", "Taylor Swift"], ["Call It What You Want", "Taylor Swift"],
+    ["New Year's Day", "Taylor Swift"], ["I Don't Wanna Live Forever", "Taylor Swift"], ["I Forgot That You Existed", "Taylor Swift"],
+    ["The Archer", "Taylor Swift"], ["I Think He Knows", "Taylor Swift"], ["Miss Americana & the Heartbreak Prince", "Taylor Swift"],
+    ["Cornelia Street", "Taylor Swift"], ["Death by a Thousand Cuts", "Taylor Swift"], ["London Boy", "Taylor Swift"],
+    ["Soon You'll Get Better", "Taylor Swift"], ["False God", "Taylor Swift"], ["Afterglow", "Taylor Swift"],
+    ["It's Nice to Have a Friend", "Taylor Swift"], ["Daylight", "Taylor Swift"], ["Christmas Tree Farm", "Taylor Swift"],
+    ["Only the Young", "Taylor Swift"], ["Beautiful Ghosts", "Taylor Swift"], ["the 1", "Taylor Swift"],
+    ["the last great american dynasty", "Taylor Swift"], ["my tears ricochet", "Taylor Swift"], ["mirrorball", "Taylor Swift"],
+    ["seven", "Taylor Swift"], ["this is me trying", "Taylor Swift"], ["illicit affairs", "Taylor Swift"], ["invisible string", "Taylor Swift"],
+    ["mad woman", "Taylor Swift"], ["epiphany", "Taylor Swift"], ["peace", "Taylor Swift"], ["hoax", "Taylor Swift"], ["the lakes", "Taylor Swift"],
+    ["gold rush", "Taylor Swift"], ["'tis the damn season", "Taylor Swift"], ["tolerate it", "Taylor Swift"], ["happiness", "Taylor Swift"],
+    ["dorothea", "Taylor Swift"], ["coney island", "Taylor Swift"], ["ivy", "Taylor Swift"], ["cowboy like me", "Taylor Swift"],
+    ["long story short", "Taylor Swift"], ["marjorie", "Taylor Swift"], ["closure", "Taylor Swift"], ["evermore", "Taylor Swift"],
+    ["right where you left me", "Taylor Swift"], ["it's time to go", "Taylor Swift"], ["Maroon", "Taylor Swift"],
+    ["Snow on the Beach", "Taylor Swift"], ["You're on Your Own, Kid", "Taylor Swift"], ["Midnight Rain", "Taylor Swift"],
+    ["Question...?", "Taylor Swift"], ["Vigilante Shit", "Taylor Swift"], ["Labyrinth", "Taylor Swift"], ["Sweet Nothing", "Taylor Swift"],
+    ["Mastermind", "Taylor Swift"], ["The Great War", "Taylor Swift"], ["Bigger Than the Whole Sky", "Taylor Swift"], ["Paris", "Taylor Swift"],
+    ["High Infidelity", "Taylor Swift"], ["Glitch", "Taylor Swift"], ["Would've, Could've, Should've", "Taylor Swift"],
+    ["Dear Reader", "Taylor Swift"], ["Hits Different", "Taylor Swift"], ["You're Losing Me", "Taylor Swift"], ["Carolina", "Taylor Swift"],
+    ["The Tortured Poets Department", "Taylor Swift"], ["My Boy Only Breaks His Favorite Toys", "Taylor Swift"], ["So Long, London", "Taylor Swift"],
+    ["But Daddy I Love Him", "Taylor Swift"], ["Fresh Out the Slammer", "Taylor Swift"], ["Florida!!!", "Taylor Swift"],
+    ["Guilty as Sin?", "Taylor Swift"], ["Who's Afraid of Little Old Me?", "Taylor Swift"], ["I Can Fix Him (No Really I Can)", "Taylor Swift"],
+    ["loml", "Taylor Swift"], ["The Smallest Man Who Ever Lived", "Taylor Swift"], ["The Alchemy", "Taylor Swift"], ["Clara Bow", "Taylor Swift"],
+    ["The Black Dog", "Taylor Swift"], ["imgonnagetyouback", "Taylor Swift"], ["The Albatross", "Taylor Swift"],
+    ["Chloe or Sam or Sophia or Marcus", "Taylor Swift"], ["How Did It End?", "Taylor Swift"], ["So High School", "Taylor Swift"],
+    ["I Hate It Here", "Taylor Swift"], ["thanK you aIMee", "Taylor Swift"], ["I Look in People's Windows", "Taylor Swift"],
+    ["The Prophecy", "Taylor Swift"], ["Cassandra", "Taylor Swift"], ["Peter", "Taylor Swift"], ["The Bolter", "Taylor Swift"],
+    ["Robin", "Taylor Swift"], ["The Manuscript", "Taylor Swift"], ["Elizabeth Taylor", "Taylor Swift"], ["Father Figure", "Taylor Swift"],
+    ["Eldest Daughter", "Taylor Swift"], ["Ruin the Friendship", "Taylor Swift"], ["Actually Romantic", "Taylor Swift"], ["Wi$h Li$t", "Taylor Swift"],
+    ["Wood", "Taylor Swift"], ["CANCELLED!", "Taylor Swift"], ["Honey", "Taylor Swift"], ["The Life of a Showgirl", "Taylor Swift"]]},
   faves: {label: "🏠 More faves", note: `${PLACE} favorites, 11 to 25`},
   tonight: {label: "🌙 Sung tonight", note: "Already played tonight, newest first"},
   country: {label: "🤠 Country", note: "Country songs everyone knows", songs: [
@@ -644,8 +716,8 @@ const IDEAS = {
 };
 // which tabs show in each mode (Music tab on the owner's phone: Karaoke or Jukebox)
 const TABS = {
-  karaoke: ["home", "top", "faves", "tonight", "country", "duets", "room", "xmas", "decades", "easy", "random"],
-  jukebox: ["home", "asked", "tonight", "g_country", "g_newcountry", "g_rock", "g_classic", "g_pop", "g_hiphop", "g_party", "g_80s", "g_90s", "g_2000s", "xmas", "jrandom"],
+  karaoke: ["home", "top", "taylor", "faves", "tonight", "country", "duets", "room", "xmas", "decades", "easy", "random"],
+  jukebox: ["home", "asked", "taylor", "tonight", "g_country", "g_newcountry", "g_rock", "g_classic", "g_pop", "g_hiphop", "g_party", "g_80s", "g_90s", "g_2000s", "xmas", "jrandom"],
 };
 const GEN = {};          // style -> songs from Spotify (or "loading" / "err")
 function loadGenre(key) {

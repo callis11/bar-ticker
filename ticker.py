@@ -7413,9 +7413,26 @@ def chart_batch(n):
     return out                                            # (all of them: every one was just marked as sent)
 
 
+def page_list(key, page=None):
+    """One song list from the guests' page (play.html), as [{"track", "artist"}]: there is one copy of each list,
+    and it lives in that page."""
+    if page is None:
+        try:
+            with open(os.path.join(HERE, "play.html"), encoding="utf-8") as f:
+                page = f.read()
+        except OSError:
+            return []
+    m = re.search(r'\n\s*%s: \{label: "[^"]+".*?songs: \[(.*?)\]\]\}' % key, page, re.S)
+    out = []
+    for t, a in re.findall(r'\["((?:[^"\\]|\\.)+)",\s*"((?:[^"\\]|\\.)+)"\]', (m.group(1) + "]") if m else ""):
+        out.append({"track": t.replace('\\"', '"').replace("\\'", "'"), "artist": a.replace('\\"', '"').replace("\\'", "'")})
+    return out
+
+
 def guest_lists():
     """The song lists on the guests' page (USA Top 100, Country, Duets, Everyone sings, Christmas, 90s & 2000s, Easy
-    first song), read from play.html itself so there is one copy of them. These are what guests tap most."""
+    first song), read from play.html itself so there is one copy of them. These are what guests tap most.
+    (The Taylor Swift list is not in here: it is every song she has, about 250, and goes out through taylor_batch.)"""
     try:
         with open(os.path.join(HERE, "play.html"), encoding="utf-8") as f:
             page = f.read()
@@ -7423,12 +7440,28 @@ def guest_lists():
         return []
     out, seen = [], set()
     for key in ("top", "room", "easy", "country", "duets", "decades", "xmas"):
-        m = re.search(r'\n\s*%s: \{label: "[^"]+".*?songs: \[(.*?)\]\]\}' % key, page, re.S)
-        for t, a in re.findall(r'\["((?:[^"\\]|\\.)+)",\s*"((?:[^"\\]|\\.)+)"\]', (m.group(1) + "]") if m else ""):
-            t, a = t.replace('\\"', '"').replace("\\'", "'"), a.replace('\\"', '"').replace("\\'", "'")
-            if (t.lower(), a.lower()) not in seen:
-                seen.add((t.lower(), a.lower()))
-                out.append({"track": t, "artist": a})
+        for x in page_list(key, page):
+            k = (x["track"].lower(), x["artist"].lower())
+            if k not in seen:
+                seen.add(k)
+                out.append(x)
+    return out
+
+
+def taylor_batch(n):
+    """Andrew, Dec 14: "I need a Taylor Swift genre ... and then start going through all Taylor Swift songs." The
+    guests' page lists every one (about 250, the big ones first). This hands the karaoke PC the next ones each
+    batch: up to 200 at a time until it has been through the whole list once, then 20 a batch, round and round, so
+    a song that couldn't be found one day gets another go (the ones the PC already has cost it nothing)."""
+    songs = page_list("taylor")
+    if not songs or n <= 0:
+        return []
+    given = int(PIKARAOKE.cfg.get("taylor_given", 0))
+    n = min(n, 200, len(songs) - given) if given < len(songs) else min(n, 20)   # first time through / topping up
+    at = given % len(songs)
+    out = (songs + songs)[at:at + n]
+    PIKARAOKE.cfg["taylor_given"] = given + len(out)
+    PIKARAOKE.save()
     return out
 
 
@@ -7460,6 +7493,8 @@ def prep_popular():
     try:
         fresh = lambda got: [x for x in got if (x["track"].lower(), x["artist"].lower()) not in have]
         room = lambda: max(0, PREP_MOST - len(songs))         # each well gives only what still fits: what it hands over it marks as sent
+        songs += fresh(taylor_batch(room()))                  # every Taylor Swift song, until they're all through
+        have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
         mine = fresh(spotify_batch(min(120, room())))         # the owner's own music first
         songs += mine
         have |= {(x["track"].lower(), x["artist"].lower()) for x in songs}
