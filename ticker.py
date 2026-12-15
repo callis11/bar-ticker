@@ -222,7 +222,7 @@ CFB_TOP25_ONLY = True      # college slates are huge; scroll only ranked teams +
 WHITE, GOLD, GREEN, RED, GRAY = (255,255,255), (255,190,0), (0,230,80), (255,40,40), (130,130,130)
 ODDS_COLOR, DOT = (0, 200, 200), ("  •  ", (60, 60, 60))
 
-EXTRAS = ["trivia", "lastnight", "standings", "countdown", "leaders", "pickem"]   # what the Extras screens can show
+EXTRAS = ["trivia", "lastnight", "myweek", "standings", "countdown", "leaders", "pickem"]   # what the Extras screens can show
 TRIVIA_CATS = ["LIONS", "NFL", "PISTONS", "NBA", "MSU", "COLLEGE", "RED WINGS", "NHL", "TIGERS", "MLB", "GOLF", "SOCCER", "OLYMPICS", "SPORTS TRIVIA"]
 
 # ------------------------------------------------------------------ control state (set from the phone)
@@ -249,7 +249,7 @@ class Control:
                        "steps": [{"kind": "words", "text": "GO LIONS!", "fx": "steady", "bg": "color", "secs": 5}]}],
             "show_id": "", "show_every": -1, "logos": True,
             # Extras: trivia, last night's finals, standings, countdown to my teams' games, stat leaders (held screens)
-            "extra_on": True, "extras": list(EXTRAS), "extra_style": "fade", "extra_every": 5, "extra_times": {}, "trivia_secs": 12, "trivia_cats": [],
+            "extra_on": True, "extras": list(EXTRAS), "myweek_added": False, "extra_style": "fade", "extra_every": 5, "extra_times": {}, "trivia_secs": 12, "trivia_cats": [],
             "line_alerts": True, "wp_bar": False, "play_on": True,
             "slowdown": GPIO_SLOWDOWN,      # signal timing to the panels (Setup tab); takes effect on restart
             "smooth": "normal",             # scrolling smoothness vs color depth (Setup tab); takes effect on restart
@@ -394,6 +394,9 @@ class Control:
         self.slowdown = max(1, min(10, int(self.slowdown)))
         self.smooth = self.smooth if self.smooth in SMOOTH else "normal"
         self.scan = self.scan if self.scan in ("progressive", "interlaced") else "progressive"
+        if "myweek" not in (self.extras or []) and not getattr(self, "myweek_added", False):   # new Dec 15: on once, Andrew asked for it
+            self.extras = list(self.extras or []) + ["myweek"]
+        self.myweek_added = True
         self.extras = [x for x in EXTRAS if x in (self.extras or [])]
         self.extra_style = self.extra_style if self.extra_style in MOTIONS and self.extra_style != "scroll" else "fade"
         self.extra_every = int(self.extra_every) if int(self.extra_every) in SCREEN_EVERY else 5
@@ -3247,6 +3250,7 @@ class Feed:
                     self._st_at = time.time(); self.update_standings()
                 if ctl.sports_on and now - getattr(self, "_ln_at", 0) >= LASTNIGHT_SEC:
                     self._ln_at = time.time(); self.last_night = fetch_last_night()
+                    self.my_week = fetch_my_week()
                 if ctl.wx_alerts and now - last_a >= WXA_REFRESH:
                     self.update_wx_alerts(); last_a = time.time()
             time.sleep(1)
@@ -3420,7 +3424,7 @@ class Feed:
             finally:
                 ctl.stocks_on = saved
         if src == "standings" or (mix and ctl.extra_on):
-            out += [("extra", x) for x in self.extra_items() if x[0] in ("standings", "lastnight", "countdown", "leaders", "cd", "pickem")]
+            out += [("extra", x) for x in self.extra_items() if x[0] in ("standings", "lastnight", "myweek", "countdown", "leaders", "cd", "pickem")]
         if mix and ctl.extra_on:
             out += [("extra", x) for x in self.extra_items() if x[0] == "trivia"][:1]
         if not PL_HIDDEN and (src == "parlay" or (mix and ctl.pl_on)):
@@ -3459,6 +3463,11 @@ class Feed:
                 if gs and shown < 3:
                     out.append(("lastnight", (f"LAST NIGHT  ·  {lg}", gs[:per])))
                     shown += 1
+        if "myweek" in ctl.extras and getattr(self, "my_week", None):   # my teams' latest result this past week
+            per = max(2, min(5, W // 105))
+            gs = self.my_week
+            for k in range(0, min(len(gs), per * 2), per):
+                out.append(("lastnight", ("MY TEAMS  ·  LAST GAME", gs[k:k + per])))
         if "standings" in ctl.extras or quiet:
             per = max(2, W // 100)
             for title, rows in self.standings:
@@ -8874,6 +8883,39 @@ def sched_segments(ctl):
     return out
 
 WP_BAR = {"on": False}       # the phone's "Win probability bar" switch
+
+def fetch_my_week():
+    """Andrew, Dec 14: next to "Last night", my teams' most recent final from the past 7 days (the Lions' Sunday score
+    all week, the Pistons' last game...). One scoreboard call per league that has one of my teams, over a date range;
+    newest first, one game per team."""
+    now = datetime.now()
+    rng = f"{(now - timedelta(days=7)).strftime('%Y%m%d')}-{now.strftime('%Y%m%d')}"
+    lo = time.time() - 7 * 86400
+    best = {}
+    for label, path, _ in LEAGUES:
+        if not any(lg == label for lg, _ in MY_TEAMS):
+            continue
+        try:
+            data = get_json(f"{ESPN}/{path}/scoreboard?dates={rng}" + ("&groups=50&limit=1000" if label == "CBB" else "&groups=80&limit=500" if label == "CFB" else "&limit=500"))
+            for ev in data.get("events", []):
+                try:
+                    g = parse_game(label, ev)
+                except (KeyError, IndexError, ValueError):
+                    continue
+                abbr, _ = mine(g)
+                if g["state"] != "post" or not abbr or (g.get("start") or 0) < lo:
+                    continue
+                if (label, abbr) not in best or g["start"] > best[(label, abbr)]["start"]:
+                    best[(label, abbr)] = g
+        except Exception as e:
+            print("my week", label, e)
+    seen, out = set(), []
+    for g in sorted(best.values(), key=lambda g: -g["start"]):
+        if g["id"] not in seen:                        # (two of my teams in one game: once)
+            seen.add(g["id"])
+            out.append(g)
+    return out
+
 
 def fetch_last_night():
     """Yesterday's finals in every league (the whole slate), newest league order."""
