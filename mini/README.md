@@ -4,7 +4,7 @@ A small sports / weather / trivia ticker to give to a friend. No music, no games
 One Pimoroni **Interstate 75 W (RP2350)** board drives **two 64x64 P2 panels side by side** (128 x 64 dots,
 about 10" x 5"). Everything is set from a phone; nothing to type on the ticker itself.
 
-It is a separate program from the bar ticker. Nothing in this folder runs on the bar's Pi.
+It is a separate program from the bar ticker. Nothing here runs on the bar's Pi.
 
 ## What it shows
 
@@ -46,13 +46,13 @@ In the Shell at the bottom type `import interstate75` and press Enter.
 
 ## 3. Copy the program on
 
-On GitHub: green **Code** button, **Download ZIP**, unzip. In Thonny: **View > Files**, open the `mini` folder,
-select these 11 files, right-click, **Upload to /**:
+On GitHub: green **Code** button, **Download ZIP**, unzip. In Thonny: **View > Files**, open the `board` folder
+(it is inside `mini`), select everything in it, right-click, **Upload to /**.
+
+The `board` folder holds exactly the 11 files the ticker needs and nothing else:
 
 `main.py` `tk_data.py` `tk_gfx.py` `tk_json.py` `tk_net.py` `tk_screens.py` `tk_web.py`
 `panel_test.py` `page.html` `setup.html` `trivia.txt`
-
-(Not the `test` folder and not the .md files.)
 
 ## 4. Panel test (5 minutes)
 

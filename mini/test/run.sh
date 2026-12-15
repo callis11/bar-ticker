@@ -5,7 +5,7 @@
 # then:  MP=/path/to/micropython/ports/unix/build-standard/micropython sh run.sh
 # Pictures of every screen land in out/ (sheet_*.png).  Python 3 with Pillow is needed for those.
 set -e
-RIG=$(cd "$(dirname "$0")" && pwd); MINI=$(dirname "$RIG"); export RIG MINI
+RIG=$(cd "$(dirname "$0")" && pwd); MINI=$(dirname "$RIG")/board; export RIG MINI   # MINI = the files that go on the board
 : "${MP:?set MP to the micropython unix program}"
 mkdir -p "$RIG/fixtures" "$RIG/out/screens" "$RIG/out/run" "$RIG/out/work/logos"
 rm -f "$RIG"/out/screens/*.raw "$RIG"/out/run/*.raw
