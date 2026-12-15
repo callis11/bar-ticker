@@ -3559,8 +3559,8 @@ class Feed:
         out = []
         for label, path, _ in LEAGUES:
             want = {ab for (lg, ab) in MY_TEAMS if lg == label}
-            if not want:
-                continue
+            if not want or not standings_in_season(label):
+                continue                                 # no team of mine, or that league's season is over
             try:
                 out += fetch_standings(label, path, want)
             except Exception as e:
@@ -8799,14 +8799,27 @@ SPORT_NAME = {"NFL": "NFL", "NBA": "NBA", "NHL": "NHL", "MLB": "MLB", "WNBA": "W
               "CFB": "COLLEGE FOOTBALL", "CBB": "COLLEGE BASKETBALL", "WCBB": "WOMEN'S COLLEGE BASKETBALL"}
 
 
+# When each league's standings are worth showing (month, day) to (month, day); outside it the season is over
+# and last season's table just sits there (college football in December, say). Wraps past New Year's.
+STANDINGS_SEASON = {"NFL": ((9, 10), (1, 20)), "CFB": ((9, 1), (12, 10)), "NBA": ((10, 25), (4, 20)),
+                    "CBB": ((11, 10), (3, 20)), "NHL": ((10, 10), (4, 20)), "MLB": ((3, 28), (10, 1))}
+
+def standings_in_season(league, now=None):
+    span = STANDINGS_SEASON.get(league)
+    if not span:
+        return True
+    md = ((now or datetime.now()).month, (now or datetime.now()).day)
+    a, b = span
+    return a <= md <= b if a <= b else (md >= a or md <= b)
+
 def fetch_standings(league, path, want):
     """The division (pro) or conference (college) of each team in `want` (abbrs): [(title, rows)]."""
     url = {"NFL": "level=3", "NBA": "level=3", "NHL": "level=3", "MLB": "level=3"}.get(league)
     base = f"https://site.api.espn.com/apis/v2/sports/{path}/standings"
     if url:
-        data = get_json(f"{base}?{url}")
+        data = get_json(f"{base}?{url}&seasontype=2")      # regular season (not bowls / playoffs)
     else:                                               # college: every conference (FBS / Division I)
-        data = get_json(f"{base}?group={'80' if league == 'CFB' else '50'}")
+        data = get_json(f"{base}?group={'80' if league == 'CFB' else '50'}&seasontype=2")
     out, seen = [], set()
     def walk(node):
         entries = (node.get("standings") or {}).get("entries") or []
@@ -8815,9 +8828,16 @@ def fetch_standings(league, path, want):
             seen.add(node.get("name"))
             rows = []
             for e in entries:
-                tm, st = e.get("team") or {}, {s.get("name"): s for s in e.get("stats") or []}
+                tm, st = e.get("team") or {}, {}
+                for s_ in e.get("stats") or []:           # the season totals, not the in-conference ones (2-0)
+                    if s_.get("name") not in st or (s_.get("type") or "total") in ("total", "overall"):
+                        st[s_.get("name")] = s_
                 num = lambda k: float((st.get(k) or {}).get("value") or 0)
                 w_, l_, t_ = int(num("wins")), int(num("losses")), int(num("ties"))
+                m_ = re.match(r"(\d+)-(\d+)(?:-(\d+))?$", str((st.get("overall") or {}).get("displayValue")
+                                                             or (st.get("overall") or {}).get("summary") or ""))
+                if m_ and int(m_.group(1)) + int(m_.group(2)) >= w_ + l_:
+                    w_, l_, t_ = int(m_.group(1)), int(m_.group(2)), int(m_.group(3) or 0)
                 logos = tm.get("logos") or []
                 rows.append({"abbr": tm.get("abbreviation", "?"), "id": str(tm.get("id") or ""), "league": league,
                              "rec": f"{w_}-{l_}" + (f"-{t_}" if t_ else ""), "pct": num("winPercent"), "wins": w_,
