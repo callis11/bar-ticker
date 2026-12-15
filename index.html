@@ -117,6 +117,7 @@
   .tvI i { font-style:normal; font-size:30px; line-height:1; }
   .tvI b { font-size:13px; font-weight:700; text-align:center; line-height:1.2; }
   body.simple #homeScreen, body.simple #pkCards, body.simple #favEdit, body.simple #pkSet, body.simple #msgHow button[data-how="sched"], body.simple #gameOpts { display:none !important; }
+  body.standin #gameOpts { display:block !important; }      /* Karaoke Go has no Simple/Everything switch: its trivia keeps topics, teams and difficulty */
   body.simple #msgHow { grid-template-columns:repeat(2,1fr) !important; }
   .incLbl { font-size:13px; color:var(--dim); margin:12px 0 6px; }
   .revBox { background:#ffffff08; border-radius:12px; padding:10px 12px; margin:8px 0; }
@@ -1768,6 +1769,7 @@ $("#showList").onchange = e => {
 };
 $("#showList").oninput = picSliderInput;
 
+if (document.body.classList.contains("standin")) { const o = $("#gameOpts"); if (o) o.open = true; }   // trivia options laid out
 if (document.body.classList.contains("standin"))          // straight to Music, and stay there
   [0, 400, 1500].forEach(ms => setTimeout(() => { const m = document.querySelector('#tabs button[data-mode="sing"]'); if (m && !m.classList.contains("picked")) m.click(); }, ms));
 $("#tabs").onclick = e => {
