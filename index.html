@@ -4905,9 +4905,15 @@ $("#panelCheckBtn").onclick = async () => {
     b.oncontextmenu = e => e.preventDefault(); });
   $("#volSl").oninput = e => { $("#volN").textContent = e.target.value + "%"; };
   $("#volSl").onchange = e => volGo({level: +e.target.value});
-  $("#volSw").onclick = () => { volTV = volW !== "tv"; volW = volTV ? "tv" : volMusic(); volGo({step: 0}); };
+  $("#volSw").onclick = () => { volTV = volW !== "tv"; volW = volTV ? "tv" : volMusic(); volGo({step: 0}); if (window.volShow) window.volShow(); };
+  // Karaoke with the PC's sound going out HDMI: the TV's own volume does it, so no PC volume box here (Andrew, Dec 14:
+  // "If karaoke and 3.5 give pc volume on music tab otherwise I think tv will take care of it"). A PC on its own keeps it.
+  window.volShow = () => {
+    const viaTv = volMode === "pikaraoke" && !volTV && window.pcOut === "hdmi" && !document.body.classList.contains("standin");
+    $("#volBox").hidden = (volMode === "" && !volTV) || viaTv;
+  };
   window.volFollow = mode => { volMode = mode === "bluetooth" ? "" : mode;
-    $("#volBox").hidden = mode === "bluetooth" && !volTV;
+    window.volShow();
     const w = volTV ? "tv" : volMusic();
     if (w !== volW) { volW = w; volGo({step: 0}); } };
   // ---- where this app is running: the basement, or a travelling player with its own name ("Karaoke Go") ----
@@ -4997,6 +5003,8 @@ $("#panelCheckBtn").onclick = async () => {
   const outPaint = a => {
     if (!a) return;
     const devs = a.devices || [], cur = devs.find(d => d.on);
+    window.pcOut = cur ? cur.kind : "";                   // (the volume box: the PC's volume only matters out the 3.5 mm jack)
+    if (window.volShow) window.volShow();
     $("#outList").innerHTML = devs.map(d => `<button data-id="${esc(d.id)}" class="${d.on ? "on" : ""}">${d.on ? "✅ " : ""}${OUT_ICON[d.kind] || "🔊 Sound output"}<small>${esc(d.name)}</small></button>`).join("");
     const hdmi = devs.some(d => d.kind === "hdmi");
     $("#outMsg").textContent = !a.ok ? "⚠️ " + (a.error || "The karaoke PC didn't answer.")
