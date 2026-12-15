@@ -222,7 +222,7 @@ CFB_TOP25_ONLY = True      # college slates are huge; scroll only ranked teams +
 WHITE, GOLD, GREEN, RED, GRAY = (255,255,255), (255,190,0), (0,230,80), (255,40,40), (130,130,130)
 ODDS_COLOR, DOT = (0, 200, 200), ("  •  ", (60, 60, 60))
 
-EXTRAS = ["trivia", "lastnight", "myweek", "standings", "countdown", "leaders", "pickem"]   # what the Extras screens can show
+EXTRAS = ["trivia", "lastnight", "myweek", "fbweek", "standings", "countdown", "leaders", "pickem"]   # what the Extras screens can show
 TRIVIA_CATS = ["LIONS", "NFL", "PISTONS", "NBA", "MSU", "COLLEGE", "RED WINGS", "NHL", "TIGERS", "MLB", "GOLF", "SOCCER", "OLYMPICS", "SPORTS TRIVIA"]
 
 # ------------------------------------------------------------------ control state (set from the phone)
@@ -249,7 +249,7 @@ class Control:
                        "steps": [{"kind": "words", "text": "GO LIONS!", "fx": "steady", "bg": "color", "secs": 5}]}],
             "show_id": "", "show_every": -1, "logos": True,
             # Extras: trivia, last night's finals, standings, countdown to my teams' games, stat leaders (held screens)
-            "extra_on": True, "extras": list(EXTRAS), "myweek_added": False, "extra_style": "fade", "extra_every": 5, "extra_times": {}, "trivia_secs": 12, "trivia_cats": [],
+            "extra_on": True, "extras": list(EXTRAS), "myweek_added": False, "fbweek_added": False, "extra_style": "fade", "extra_every": 5, "extra_times": {}, "trivia_secs": 12, "trivia_cats": [],
             "line_alerts": True, "wp_bar": False, "play_on": True,
             "slowdown": GPIO_SLOWDOWN,      # signal timing to the panels (Setup tab); takes effect on restart
             "smooth": "normal",             # scrolling smoothness vs color depth (Setup tab); takes effect on restart
@@ -397,6 +397,9 @@ class Control:
         if "myweek" not in (self.extras or []) and not getattr(self, "myweek_added", False):   # new Dec 15: on once, Andrew asked for it
             self.extras = list(self.extras or []) + ["myweek"]
         self.myweek_added = True
+        if "fbweek" not in (self.extras or []) and not getattr(self, "fbweek_added", False):   # new Dec 15: on once, Andrew asked for it
+            self.extras = list(self.extras or []) + ["fbweek"]
+        self.fbweek_added = True
         self.extras = [x for x in EXTRAS if x in (self.extras or [])]
         self.extra_style = self.extra_style if self.extra_style in MOTIONS and self.extra_style != "scroll" else "fade"
         self.extra_every = int(self.extra_every) if int(self.extra_every) in SCREEN_EVERY else 5
@@ -3251,6 +3254,7 @@ class Feed:
                 if ctl.sports_on and now - getattr(self, "_ln_at", 0) >= LASTNIGHT_SEC:
                     self._ln_at = time.time(); self.last_night = fetch_last_night()
                     self.my_week = fetch_my_week()
+                    self.fb_week = fetch_football_week()
                 if ctl.wx_alerts and now - last_a >= WXA_REFRESH:
                     self.update_wx_alerts(); last_a = time.time()
             time.sleep(1)
@@ -3424,7 +3428,7 @@ class Feed:
             finally:
                 ctl.stocks_on = saved
         if src == "standings" or (mix and ctl.extra_on):
-            out += [("extra", x) for x in self.extra_items() if x[0] in ("standings", "lastnight", "myweek", "countdown", "leaders", "cd", "pickem")]
+            out += [("extra", x) for x in self.extra_items() if x[0] in ("standings", "lastnight", "myweek", "fbweek", "countdown", "leaders", "cd", "pickem")]
         if mix and ctl.extra_on:
             out += [("extra", x) for x in self.extra_items() if x[0] == "trivia"][:1]
         if not PL_HIDDEN and (src == "parlay" or (mix and ctl.pl_on)):
@@ -3468,6 +3472,14 @@ class Feed:
             gs = self.my_week
             for k in range(0, min(len(gs), per * 2), per):
                 out.append(("lastnight", ("MY TEAMS  ·  LAST GAME", gs[k:k + per])))
+        if "fbweek" in ctl.extras and getattr(self, "fb_week", None):   # this week's football finals, NFL then college
+            per = max(2, min(5, W // 105))
+            for lg in ("NFL", "CFB"):
+                gs = [g for g in self.fb_week if g["league"] == lg and want(g)]
+                pages = [gs[i:i + per] for i in range(0, min(len(gs), per * (6 if lg == "NFL" else 3)), per)]
+                for k, chunk in enumerate(pages):          # the NFL's whole week: about 4 screens
+                    name = "NFL" if lg == "NFL" else "COLLEGE"
+                    out.append(("lastnight", (f"THIS WEEK  ·  {name}" + (f"  ({k + 1}/{len(pages)})" if len(pages) > 1 else ""), chunk)))
         if "standings" in ctl.extras or quiet:
             per = max(2, W // 100)
             for title, rows in self.standings:
@@ -8940,6 +8952,34 @@ def fetch_last_night():
         except Exception as e:
             print("last night", label, e)
     return games
+
+def fetch_football_week():
+    """Andrew, Dec 15: this week's football scores (every NFL final of the week, college: ranked, bowls and my teams).
+    ESPN's football scoreboard answers a date with that whole week, so ask for today and 3 days ago (Tuesday still
+    gets Thursday to Monday; once ESPN moves to next week, the week just played still comes back). My teams first,
+    then newest first; only finals from the past 7 days."""
+    now, lo = datetime.now(), time.time() - 7 * 86400
+    found = {}
+    for label, path, _ in LEAGUES:
+        if label not in ("NFL", "CFB"):
+            continue
+        for d in (now, now - timedelta(days=3)):
+            try:
+                data = get_json(f"{ESPN}/{path}/scoreboard?dates={d.strftime('%Y%m%d')}" + ("&groups=80&limit=500" if label == "CFB" else "&limit=500"))
+            except Exception as e:
+                print("football week", label, e)
+                continue
+            for ev in data.get("events", []):
+                try:
+                    g = parse_game(label, ev)
+                except (KeyError, IndexError, ValueError):
+                    continue
+                if g["state"] != "post" or (g.get("start") or 0) < lo:
+                    continue
+                if label == "CFB" and not (g.get("ranked") or mine(g)[0] or g.get("bowl") or g.get("tourney")):
+                    continue                             # college: the games worth a look, not all 60
+                found[g["id"]] = g
+    return sorted(found.values(), key=lambda g: (not mine(g)[0], -(g.get("start") or 0)))
 
 # ------------------------------------------------------------------ control page / API
 STATIC_FILES = {"fonts/BarlowCondensed-Bold.ttf": "font/ttf", "fonts/Oswald-SemiBold.ttf": "font/ttf", "icon-32.png": "image/png", "icon-180.png": "image/png", "icon-192.png": "image/png",
