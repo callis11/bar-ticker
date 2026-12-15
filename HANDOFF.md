@@ -1058,3 +1058,4 @@ normal fast voice timing for every sing-along; that needs its own test against t
 
 ## Game in the corner (Dec 15, needs barkaoke 126)
 - New action `pc_corner` in ticker.py → the PC's `/api/corner`. index.html: `#cornBox` card on the Music tab (shown in karaoke / jukebox modes, hidden on Karaoke Go), `cornFollow()` called next to `tuneFollow()`. Service buttons, paste-a-link, corner, size, mute / game sound, "Make it big to pick the game".
+- Dec 15 later: the card now shows on the Music tab in every mode (not only karaoke / music videos), since Andrew couldn't find it. Still hidden on Karaoke Go.

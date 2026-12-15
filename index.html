@@ -5103,7 +5103,7 @@ $("#panelCheckBtn").onclick = async () => {
     const name = c.url ? "your link" : ((c.sites || []).find(x => x.id === c.site) || {}).name || "";
     $("#cornSum").textContent = c.on ? "On · " + name : "Off";
     $("#cornMsg").textContent = c.msg ? "⚠️ " + c.msg : !c.on
-      ? "Shows a game in a corner of the karaoke PC's screen, on top of the karaoke or the music videos. The TV has to be on the karaoke PC's input."
+      ? "Shows a game in a corner of the karaoke PC's screen, on top of the karaoke or the music videos. The TV has to be on the karaoke PC's input (the Karaoke on the TV tile)."
       : c.big ? "It's big in the middle of the TV now. Use the PC's mouse and keyboard to sign in (only the first time) and pick the game, then tap Back to the corner."
       : "The first time on each service: tap Make it big and sign in on the PC with its keyboard. It stays signed in after that." + (c.sound ? " The game's sound plays along with the music." : " The game is muted so the songs keep the speakers.");
   };
@@ -5123,7 +5123,7 @@ $("#panelCheckBtn").onclick = async () => {
   $("#cornSound").onclick = e => { const b = e.target.closest("button"); if (b) cornGo({sound: b.dataset.v === "1"}); };
   $("#cornBig").onclick = () => cornGo({big: !(cornSt && cornSt.big)});
   window.cornFollow = mode => {
-    const on = (mode === "pikaraoke" || mode === "jukebox") && !document.body.classList.contains("standin");
+    const on = !document.body.classList.contains("standin");   // always on the Music tab (Andrew, Dec 15: he couldn't find it in the other modes)
     $("#cornBox").hidden = !on;
     if (on && !document.hidden && Date.now() - cornAt > 30000) cornGo();
   };
