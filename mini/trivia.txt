@@ -1,0 +1,355 @@
+NFL|Which team won the very first Super Bowl?|Green Bay Packers (Super Bowl I, 1967)
+NFL|Who holds the NFL record for career passing touchdowns?|Tom Brady (649)
+LIONS|How many rushing yards did Barry Sanders have in his 1997 season?|2,053 yards
+LIONS|Calvin Johnson set the single-season receiving yards record in 2012. How many yards?|1,964 yards
+LIONS|In what year did the Lions go 0-16?|2008
+LIONS|What year did the Lions win their last NFL Championship?|1957
+NFL|Which team had the only perfect season, Super Bowl included?|1972 Miami Dolphins (17-0)
+NFL|Who is the NFL's all-time leading rusher?|Emmitt Smith (18,355 yards)
+NFL|Who has the most receiving yards in NFL history?|Jerry Rice (22,895)
+LIONS|Justin Tucker kicked the NFL-record 66-yard field goal in 2021. Against which team?|The Detroit Lions
+LIONS|The Lions have hosted a Thanksgiving game since what year?|1934
+LIONS|Who did the Lions take 12th overall in the 2023 draft?|Jahmyr Gibbs
+NFL|Which quarterback has won the most Super Bowls?|Tom Brady (7)
+NFL|Which team made the 'Immaculate Reception' in 1972?|Pittsburgh Steelers (Franco Harris)
+LIONS|Which pass rusher did the Lions draft 2nd overall in 2022?|Aidan Hutchinson
+NFL|Who holds the NFL single-season rushing record?|Eric Dickerson (2,105 yards, 1984)
+NFL|What is the NFL single-season sack record?|22.5 (Michael Strahan and T.J. Watt)
+NFL|How many touchdown passes did Peyton Manning throw in his record 2013 season?|55
+LIONS|How many seasons did Barry Sanders play before he retired?|10 (1989-1998)
+LIONS|Before 2023, when did the Lions last win a division title?|1993
+NFL|Which team won the first Super Bowl decided in overtime?|New England Patriots (Super Bowl LI)
+LIONS|What was the Lions' original name before moving to Detroit in 1934?|Portsmouth Spartans
+NFL|Name the four NFL teams that have never played in a Super Bowl.|Lions, Browns, Texans and Jaguars
+NFL|Who has won the most NFL MVP awards?|Peyton Manning (5)
+NFL|Who is the NFL's all-time leading scorer?|Adam Vinatieri (2,673 points)
+NFL|What is the longest play possible in the NFL?|109 yards
+NFL|Which franchise has the most wins in NFL history?|Green Bay Packers
+NFL|Who was the first pick of the 2024 NFL Draft?|Caleb Williams (Bears)
+NFL|Which team won Super Bowl LIX in February 2025?|Philadelphia Eagles (40-22 over the Chiefs)
+NFL|Which franchise has the most Super Bowl appearances?|New England Patriots (11)
+NFL|Which team drafted Peyton Manning first overall in 1998?|Indianapolis Colts
+LIONS|What is the name of the Lions' home stadium?|Ford Field
+LIONS|Which quarterback led the Lions to the 2023 NFC Championship Game?|Jared Goff
+PISTONS|The 'Bad Boys' Pistons won back-to-back titles in which years?|1989 and 1990
+PISTONS|Who did the Pistons beat in the 2004 NBA Finals?|Los Angeles Lakers
+PISTONS|Who was the 2004 NBA Finals MVP?|Chauncey Billups
+PISTONS|Which Pistons guard was nicknamed 'The Microwave'?|Vinnie Johnson
+PISTONS|Who is the Pistons' all-time leading scorer?|Isiah Thomas
+PISTONS|In 2023-24 the Pistons set an NBA record losing streak. How many in a row?|28 games
+PISTONS|Which 4-time Defensive Player of the Year went undrafted?|Ben Wallace
+PISTONS|What college did Cade Cunningham play for?|Oklahoma State
+PISTONS|Where did the Pistons play before Little Caesars Arena?|The Palace of Auburn Hills
+PISTONS|What year was the 'Malice at the Palace' brawl?|2004
+NBA|Who scored 100 points in a single NBA game?|Wilt Chamberlain (1962)
+NBA|Who is the NBA's all-time leading scorer?|LeBron James
+NBA|Which franchise has won the most NBA championships?|Boston Celtics (18)
+NBA|Who won the 2025 NBA championship?|Oklahoma City Thunder
+NBA|How many championships did Michael Jordan win?|6
+NBA|Who has the most assists in NBA history?|John Stockton
+NBA|Who holds the record for most 3-pointers in one NBA game?|Klay Thompson (14)
+NBA|Kobe Bryant scored 81 points in 2006 against which team?|Toronto Raptors
+NBA|What is the longest NBA championship streak?|8 straight, Celtics (1959-1966)
+MSU|In which two years did Michigan State win the men's basketball national title?|1979 and 2000
+MSU|Who led MSU to the 1979 title over Larry Bird's Indiana State?|Magic Johnson
+MSU|What year did Tom Izzo become MSU's head coach?|1995
+MSU|How many Final Fours has Tom Izzo taken Michigan State to?|8
+MSU|What trophy goes to the winner of Michigan State vs Michigan football?|The Paul Bunyan Trophy
+MSU|What is the name of Michigan State's mascot?|Sparty
+MSU|MSU won the Rose Bowl on Jan. 1, 2014. Who did they beat?|Stanford (24-20)
+MSU|Who coached MSU to that 2014 Rose Bowl win?|Mark Dantonio
+MSU|Who scooped up the botched punt to beat Michigan in 2015?|Jalen Watts-Jackson
+MSU|Who was Most Outstanding Player of MSU's 2000 title run?|Mateen Cleaves
+MSU|Which NBA star played college ball at MSU: Draymond Green or Klay Thompson?|Draymond Green
+MSU|Which NFL quarterback played at MSU: Kirk Cousins or Matthew Stafford?|Kirk Cousins
+COLLEGE|Who won the Heisman Trophy in 2024?|Travis Hunter (Colorado)
+COLLEGE|Who is the only player to win the Heisman Trophy twice?|Archie Griffin (Ohio State)
+COLLEGE|Which school was the first 16 seed to beat a 1 seed in the men's tournament?|UMBC (over Virginia, 2018)
+COLLEGE|Which school has the most men's basketball national titles?|UCLA (11)
+COLLEGE|Who won the 2025 men's basketball national title?|Florida
+COLLEGE|Which school won back-to-back men's titles in 2023 and 2024?|UConn
+RED WINGS|How many Stanley Cups have the Red Wings won?|11
+RED WINGS|Which Red Wings legend was known as 'Mr. Hockey'?|Gordie Howe
+RED WINGS|What do Red Wings fans throw on the ice during the playoffs?|Octopuses
+RED WINGS|The 'Russian Five' era Red Wings won Cups in which years?|1997 and 1998
+RED WINGS|Who captained the Red Wings for 20 seasons?|Steve Yzerman
+NHL|Who passed Wayne Gretzky in 2025 for the most goals in NHL history?|Alex Ovechkin
+NHL|Which franchise has won the most Stanley Cups?|Montreal Canadiens (24)
+NHL|Which team won the Stanley Cup in both 2024 and 2025?|Florida Panthers
+NHL|What jersey number did Wayne Gretzky wear?|99
+TIGERS|When did the Tigers last win the World Series?|1984
+TIGERS|Which Tigers pitcher lost a perfect game to a blown call in 2010?|Armando Galarraga
+TIGERS|In what year did Miguel Cabrera win the Triple Crown?|2012
+TIGERS|Which Tiger won both the Cy Young and AL MVP in 2011?|Justin Verlander
+TIGERS|What is the name of the Tigers' ballpark?|Comerica Park
+MLB|Who holds MLB's career home run record?|Barry Bonds (762)
+MLB|How many hits did Ichiro get in his record 2004 season?|262
+MLB|How many consecutive games did Cal Ripken Jr. play?|2,632
+MLB|How long was Joe DiMaggio's record hitting streak?|56 games
+MLB|Who won the 2024 World Series?|Los Angeles Dodgers
+GOLF|Who has won the most men's major championships?|Jack Nicklaus (18)
+GOLF|How many times has Tiger Woods won the Masters?|5
+GOLF|What do you call 3 under par on a single hole?|An albatross (double eagle)
+GOLF|Which golfer is nicknamed 'The Golden Bear'?|Jack Nicklaus
+GOLF|Which course hosts the Masters every year?|Augusta National
+GOLF|What team event pits the USA against Europe?|The Ryder Cup
+GOLF|Who won the 2024 Masters?|Scottie Scheffler
+GOLF|Tiger Woods won his 15th major at which 2019 tournament?|The Masters
+SOCCER|Which country has won the most World Cups?|Brazil (5)
+SOCCER|Who won the 2022 World Cup?|Argentina
+SOCCER|Which three countries host the 2026 World Cup?|USA, Canada and Mexico
+SOCCER|Who has won the most Ballon d'Or awards?|Lionel Messi (8)
+SOCCER|Which club has won the most Champions League titles?|Real Madrid
+SOCCER|How many players does each team have on the field?|11
+OLYMPICS|Who has won the most Olympic gold medals ever?|Michael Phelps (23)
+OLYMPICS|Which city hosted the 2024 Summer Olympics?|Paris
+OLYMPICS|Which city hosts the 2028 Summer Olympics?|Los Angeles
+OLYMPICS|The 'Miracle on Ice' USA hockey team beat which country in 1980?|The Soviet Union
+OLYMPICS|What is Usain Bolt's 100m world record time?|9.58 seconds
+OLYMPICS|How many rings are on the Olympic flag?|5
+US HISTORY|In what year was the Declaration of Independence signed?|1776
+US HISTORY|Who was the first President of the United States?|George Washington
+US HISTORY|Who was President during the Civil War?|Abraham Lincoln
+US HISTORY|Which state did the U.S. buy from Russia in 1867?|Alaska
+US HISTORY|Who wrote most of the Declaration of Independence?|Thomas Jefferson
+US HISTORY|In what year did the Civil War end?|1865
+US HISTORY|Which President made the Louisiana Purchase?|Thomas Jefferson
+US HISTORY|Who was the only President elected to four terms?|Franklin D. Roosevelt
+US HISTORY|What year did the Japanese attack Pearl Harbor?|1941
+US HISTORY|Who gave the 'I Have a Dream' speech in 1963?|Martin Luther King Jr.
+US HISTORY|What year did Neil Armstrong walk on the moon?|1969
+US HISTORY|Which President resigned after the Watergate scandal?|Richard Nixon
+US HISTORY|Which amendment gave women the right to vote?|19th
+US HISTORY|Henry Ford's Model T was first built in which city?|Detroit
+US HISTORY|What was the first permanent English settlement in America?|Jamestown
+US HISTORY|Who was the first President to live in the White House?|John Adams
+US HISTORY|How many original colonies were there?|13
+US HISTORY|Which President is on the $5 bill?|Abraham Lincoln
+US HISTORY|Who is on the $100 bill?|Benjamin Franklin
+US HISTORY|What year did the stock market crash that started the Great Depression?|1929
+US HISTORY|Which state was the last to join the Union?|Hawaii
+US HISTORY|Who became President after JFK was assassinated?|Lyndon B. Johnson
+US HISTORY|What was the name of the 1773 protest where colonists dumped tea?|Boston Tea Party
+US HISTORY|Michigan became a state in which year?|1837
+US HISTORY|Who was the youngest person elected President?|John F. Kennedy
+US HISTORY|Which battle is considered the turning point of the Civil War?|Gettysburg
+US HISTORY|Lewis and Clark set out in 1804 to explore what?|The Louisiana Purchase
+US HISTORY|Which President appears on Mount Rushmore with Washington, Jefferson and Lincoln?|Theodore Roosevelt
+WORLD HISTORY|In what year did World War II end?|1945
+WORLD HISTORY|Who was the first Emperor of Rome?|Augustus
+WORLD HISTORY|The Berlin Wall fell in which year?|1989
+WORLD HISTORY|Who was the first person to fly solo nonstop across the Atlantic?|Charles Lindbergh
+WORLD HISTORY|In what year did the Titanic sink?|1912
+WORLD HISTORY|Which ancient wonder still stands today?|Great Pyramid of Giza
+WORLD HISTORY|Who painted the Mona Lisa?|Leonardo da Vinci
+WORLD HISTORY|Which country gave the Statue of Liberty to the U.S.?|France
+WORLD HISTORY|What year did World War I begin?|1914
+WORLD HISTORY|Who was the British Prime Minister for most of World War II?|Winston Churchill
+WORLD HISTORY|Napoleon was finally defeated at which battle?|Waterloo
+WORLD HISTORY|Which civilization built Machu Picchu?|Inca
+WORLD HISTORY|Who was the first person in space?|Yuri Gagarin
+WORLD HISTORY|The Magna Carta was signed in which country?|England
+WORLD HISTORY|Christopher Columbus first sailed to the Americas in which year?|1492
+WORLD HISTORY|Which wall was built to protect China from invaders?|Great Wall
+WORLD HISTORY|Who was the longest-reigning British monarch?|Queen Elizabeth II
+WORLD HISTORY|The Soviet Union broke up in which year?|1991
+WORLD HISTORY|Who led India's movement for independence using nonviolence?|Mahatma Gandhi
+WORLD HISTORY|Which ship carried the Pilgrims to America in 1620?|Mayflower
+WORLD HISTORY|Who became South Africa's first Black president in 1994?|Nelson Mandela
+WORLD HISTORY|Which empire was ruled by Genghis Khan?|Mongol Empire
+WORLD HISTORY|The ancient Olympic Games began in which country?|Greece
+WORLD HISTORY|Which explorer's crew was first to sail around the world?|Ferdinand Magellan
+WORLD HISTORY|D-Day landings took place on the beaches of which country?|France
+WORLD HISTORY|Who invented the printing press around 1440?|Johannes Gutenberg
+POP CULTURE|What is the name of Taylor Swift's record-breaking 2023-24 concert tour?|The Eras Tour
+POP CULTURE|Which social media app is known for short videos and a 'For You' page?|TikTok
+POP CULTURE|What is Barbie's boyfriend's name?|Ken
+POP CULTURE|Which company makes the iPhone?|Apple
+POP CULTURE|Which video game features a plumber named Mario?|Super Mario Bros.
+POP CULTURE|What color is the Starbucks logo?|Green
+POP CULTURE|Which reality show has contestants 'vote each other off the island'?|Survivor
+POP CULTURE|Who is known as the 'King of Pop'?|Michael Jackson
+POP CULTURE|Who is known as the 'King of Rock and Roll'?|Elvis Presley
+POP CULTURE|What toy is a colorful cube you twist to solve?|Rubik's Cube
+POP CULTURE|What is the best-selling video game of all time?|Minecraft
+POP CULTURE|Which fast-food chain's mascot is Ronald?|McDonald's
+POP CULTURE|Which company's logo is a bitten apple?|Apple
+POP CULTURE|Kim Kardashian's family starred in which reality show?|Keeping Up with the Kardashians
+POP CULTURE|Which streaming service made 'Stranger Things'?|Netflix
+POP CULTURE|Which website's mascot is a little blue bird (before it became X)?|Twitter
+POP CULTURE|Which rapper from Detroit starred in the movie '8 Mile'?|Eminem
+POP CULTURE|What do you call a fan of Taylor Swift?|Swiftie
+POP CULTURE|Which Pokemon is yellow with red cheeks?|Pikachu
+POP CULTURE|What does 'LOL' stand for?|Laughing out loud
+MOVIES|Which movie features the line 'May the Force be with you'?|Star Wars
+MOVIES|Who played Jack in 'Titanic'?|Leonardo DiCaprio
+MOVIES|Which movie won Best Picture for 2024 (the 2025 Oscars)?|Anora
+MOVIES|Which 1997 movie won 11 Oscars?|Titanic
+MOVIES|In 'The Wizard of Oz', what color are Dorothy's slippers?|Ruby red
+MOVIES|Which actor played Iron Man in the Marvel movies?|Robert Downey Jr.
+MOVIES|Which Pixar movie features a cowboy named Woody?|Toy Story
+MOVIES|Who directed 'Jaws' and 'Jurassic Park'?|Steven Spielberg
+MOVIES|What is the name of the hobbit who carries the One Ring?|Frodo
+MOVIES|Which movie has the quote 'I'll be back'?|The Terminator
+MOVIES|What kind of animal is Simba in 'The Lion King'?|Lion
+MOVIES|Which 'Rocky' boxer did Sylvester Stallone play?|Rocky Balboa
+MOVIES|In 'Home Alone', what city does Kevin's family fly to?|Paris
+MOVIES|Which actor played Forrest Gump?|Tom Hanks
+MOVIES|Which movie is about a shark terrorizing Amity Island?|Jaws
+MOVIES|Which wizard school does Harry Potter attend?|Hogwarts
+MOVIES|What is the name of the toy dinosaur in 'Toy Story'?|Rex
+MOVIES|Which 1993 movie was set at a dinosaur theme park?|Jurassic Park
+MOVIES|In 'Back to the Future', what car is the time machine?|DeLorean
+MOVIES|Which superhero is Bruce Wayne?|Batman
+MUSIC|Which band was known as the 'Fab Four'?|The Beatles
+MUSIC|Which Detroit record label was founded by Berry Gordy?|Motown
+MUSIC|Who is known as the 'Queen of Soul'?|Aretha Franklin
+MUSIC|Which instrument has 88 keys?|Piano
+MUSIC|Freddie Mercury was the lead singer of which band?|Queen
+MUSIC|Which country singer is known as 'The Man in Black'?|Johnny Cash
+MUSIC|Bob Seger's band was called the...|Silver Bullet Band
+MUSIC|How many strings does a standard guitar have?|6
+MUSIC|Which singer put out the albums '19', '21' and '25'?|Adele
+MUSIC|The Supremes were led by which singer?|Diana Ross
+MUSIC|Which band was led by Jack White and Meg White from Detroit?|The White Stripes
+MUSIC|Which rapper's real name is Marshall Mathers?|Eminem
+MUSIC|Which music festival happened in 1969 on a farm in New York?|Woodstock
+MUSIC|Which singer is known for the 'moonwalk' dance?|Michael Jackson
+MUSIC|What city is known as 'Music City'?|Nashville
+MUSIC|Which band sang 'Don't Stop Believin''?|Journey
+MUSIC|Who was the lead singer of Nirvana?|Kurt Cobain
+MUSIC|Which Michigan rocker is called the 'Godfather of Punk'?|Iggy Pop
+MUSIC|Which singer had the 2021 hit album '30'?|Adele
+MUSIC|Who sang 'Friends in Low Places'?|Garth Brooks
+TV|What is the name of the coffee shop in 'Friends'?|Central Perk
+TV|Which paper company is 'The Office' set at?|Dunder Mifflin
+TV|What is the name of the bar in 'Cheers'?|Cheers
+TV|What town do the Simpsons live in?|Springfield
+TV|Which show features the Dragon Queen Daenerys?|Game of Thrones
+TV|In 'Breaking Bad', what does Walter White teach?|Chemistry
+TV|Which family lives at 742 Evergreen Terrace?|The Simpsons
+TV|What is the name of the diner in 'Seinfeld'?|Monk's Cafe
+TV|Which TV show is about the Dutton family ranch?|Yellowstone
+TV|Who hosts 'Wheel of Fortune' after Pat Sajak?|Ryan Seacrest
+TV|Which game show has contestants answer in the form of a question?|Jeopardy!
+TV|What is SpongeBob's job?|Fry cook
+TV|What's the name of Eddie Murphy's Detroit cop in 'Beverly Hills Cop'?|Axel Foley
+TV|Which show is set in Hawkins, Indiana?|Stranger Things
+TV|Which network airs 'Saturday Night Live'?|NBC
+GEOGRAPHY|What is the capital of Canada?|Ottawa
+GEOGRAPHY|Which is the largest ocean?|Pacific
+GEOGRAPHY|What is the longest river in the world?|Nile
+GEOGRAPHY|Which is the largest Great Lake?|Superior
+GEOGRAPHY|What is the tallest mountain in the world?|Mount Everest
+GEOGRAPHY|Which country has the most people?|India
+GEOGRAPHY|What is the capital of Australia?|Canberra
+GEOGRAPHY|Which is the largest state in the U.S. by area?|Alaska
+GEOGRAPHY|Which is the smallest U.S. state?|Rhode Island
+GEOGRAPHY|Which desert is the largest hot desert?|Sahara
+GEOGRAPHY|How many continents are there?|7
+GEOGRAPHY|Which country is shaped like a boot?|Italy
+GEOGRAPHY|What is the capital of Japan?|Tokyo
+GEOGRAPHY|Which river runs through Detroit?|Detroit River
+GEOGRAPHY|Which country borders the U.S. to the south?|Mexico
+GEOGRAPHY|What is the largest country by area?|Russia
+GEOGRAPHY|Which U.S. state has the most people?|California
+GEOGRAPHY|What is the capital of Spain?|Madrid
+GEOGRAPHY|Which is the only Great Lake entirely in the U.S.?|Lake Michigan
+GEOGRAPHY|Mount Rushmore is in which state?|South Dakota
+SCIENCE|What planet is known as the Red Planet?|Mars
+SCIENCE|What is the chemical symbol for gold?|Au
+SCIENCE|What gas do plants take in from the air?|Carbon dioxide
+SCIENCE|How many bones are in the adult human body?|206
+SCIENCE|What is the largest planet in our solar system?|Jupiter
+SCIENCE|At what temperature does water boil at sea level (Fahrenheit)?|212 degrees F
+SCIENCE|What is H2O better known as?|Water
+SCIENCE|What is the closest star to Earth?|The Sun
+SCIENCE|What part of the body pumps blood?|Heart
+SCIENCE|Which animal is the largest mammal?|Blue whale
+SCIENCE|How many legs does a spider have?|8
+SCIENCE|Who came up with the theory of relativity?|Albert Einstein
+SCIENCE|What is the hardest natural substance?|Diamond
+SCIENCE|Which planet has the most famous rings?|Saturn
+SCIENCE|What do bees make?|Honey
+SCIENCE|What is the fastest land animal?|Cheetah
+SCIENCE|What force keeps us on the ground?|Gravity
+SCIENCE|What is the freezing point of water in Celsius?|0 degrees C
+SCIENCE|Which organ do humans use to breathe?|Lungs
+SCIENCE|How many planets are in our solar system?|8
+MICHIGAN|What is the capital of Michigan?|Lansing
+MICHIGAN|What bridge connects Michigan's two peninsulas?|Mackinac Bridge
+MICHIGAN|What is Michigan's state bird?|American robin
+MICHIGAN|Which island in Michigan bans cars?|Mackinac Island
+MICHIGAN|Which of these is Michigan's nickname?|The Great Lakes State
+MICHIGAN|Which city is called the 'Motor City'?|Detroit
+MICHIGAN|How many Great Lakes touch Michigan?|4
+MICHIGAN|What is the name of the giant tire along I-94 near Detroit?|Uniroyal Giant Tire
+MICHIGAN|Which cereal company is based in Battle Creek?|Kellogg's
+MICHIGAN|Which sports arena is home to the Pistons and Red Wings?|Little Caesars Arena
+MICHIGAN|What is Michigan's state stone?|Petoskey stone
+MICHIGAN|Which pizza chain started in Garden City, Michigan?|Little Caesars
+MICHIGAN|Which pizza chain started in Ypsilanti, Michigan?|Domino's
+MICHIGAN|What do people from the Upper Peninsula call themselves?|Yoopers
+MICHIGAN|What do Yoopers call people from the Lower Peninsula?|Trolls
+MICHIGAN|Which national lakeshore has giant sand dunes near Traverse City?|Sleeping Bear Dunes
+MICHIGAN|Traverse City is famous for which fruit?|Cherries
+MICHIGAN|What famous fudge destination is in northern Michigan?|Mackinac Island
+MICHIGAN|Which Michigan town is known for its chicken dinners and Bavarian style?|Frankenmuth
+MICHIGAN|What is the largest city in Michigan?|Detroit
+FOOD & DRINK|What is the main ingredient in guacamole?|Avocado
+FOOD & DRINK|Which country is sushi from?|Japan
+FOOD & DRINK|What kind of pizza is Detroit famous for?|Square, deep-dish
+FOOD & DRINK|What is a Coney dog topped with?|Chili, mustard and onions
+FOOD & DRINK|Which beer is nicknamed the 'Silver Bullet'?|Coors Light
+FOOD & DRINK|Bourbon has to be made mostly from which grain?|Corn
+FOOD & DRINK|What is the main ingredient in hummus?|Chickpeas
+FOOD & DRINK|Which drink is made from tequila, lime and triple sec?|Margarita
+FOOD & DRINK|Which Detroit soda brand made Rock & Rye and Red Pop?|Faygo
+FOOD & DRINK|Vernors is what kind of soda?|Ginger ale
+FOOD & DRINK|Croissants are most linked with which country?|France
+FOOD & DRINK|What spirit is used in a Moscow Mule?|Vodka
+FOOD & DRINK|What is the most popular pizza topping in the U.S.?|Pepperoni
+FOOD & DRINK|Which nut is used to make marzipan?|Almond
+FOOD & DRINK|Which Detroit chip brand is famous for its potato chips?|Better Made
+KIDS|How many legs does an insect have?|6
+KIDS|What do caterpillars turn into?|Butterflies
+KIDS|What is a baby dog called?|Puppy
+KIDS|What is a baby cat called?|Kitten
+KIDS|What color do you get when you mix blue and yellow?|Green
+KIDS|What color do you get when you mix red and white?|Pink
+KIDS|Which animal is known as the 'King of the Jungle'?|Lion
+KIDS|What do pandas mostly eat?|Bamboo
+KIDS|How many days are in a week?|7
+KIDS|How many sides does a triangle have?|3
+KIDS|What is the biggest animal on land?|Elephant
+KIDS|Which animal has a very long neck?|Giraffe
+KIDS|What do you call a frozen drop of rain?|Hail
+KIDS|What is the color of a ripe banana?|Yellow
+KIDS|Which bird can't fly but swims really well?|Penguin
+KIDS|What is SpongeBob's best friend's name?|Patrick
+KIDS|What kind of animal is Nemo?|Clownfish
+KIDS|What do cows drink when they are babies?|Milk
+KIDS|Which season comes after winter?|Spring
+KIDS|How many months are in a year?|12
+KIDS|What is the opposite of hot?|Cold
+KIDS|Which planet do we live on?|Earth
+KIDS|What shines in the sky at night and changes shape?|The Moon
+KIDS|Which animal says 'moo'?|Cow
+KIDS|What is a group of fish swimming together called?|A school
+KIDS|How many wheels does a bicycle have?|2
+KIDS|What do bees live in?|A hive
+KIDS|Which fruit keeps the doctor away, the saying goes?|Apple
+KIDS|What do you call a house made of ice?|Igloo
+KIDS|Which shape has 4 equal sides?|Square
+KIDS|Which animal is known for being very slow?|Sloth
+KIDS|What is the tallest type of grass, used by pandas?|Bamboo
+KIDS|Which animal has black and white stripes?|Zebra
+KIDS|Who lives in a pineapple under the sea?|SpongeBob
+KIDS|What do plants need from the sky to grow?|Sunlight
+KIDS|How many colors are in a rainbow?|7
+KIDS|What sound does a duck make?|Quack
+KIDS|Which animal carries its baby in a pouch?|Kangaroo
+KIDS|What do you call a baby frog?|Tadpole
+KIDS|Which is the coldest place on Earth?|Antarctica
+KIDS|How many minutes are in an hour?|60
+KIDS|What is the largest ocean animal?|Blue whale
