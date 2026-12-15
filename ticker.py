@@ -6822,8 +6822,9 @@ class PiKaraoke:
     def offset(self):
         return float(self.cfg.get("offset", 0.0))
 
-    PC_LEAD = 0.4                                     # seconds the LED words run ahead of the PC's reported position
-                                                      # (0.75 on Dec 14 noon: "now ahead" by evening)
+    PC_LEAD = 0.0                                     # seconds the LED words run ahead of the PC's reported position.
+                                                      # Dec 14: 0 was "spot on" (Love Story); the "behind" was another
+                                                      # song getting the old +1.5 s by mistake (fixed); 0.75 then ran ahead.
 
     def pc_offset(self):
         """Hand timing for words the karaoke PC lined up itself. Those are spot on on the TV, but the ticker was about
