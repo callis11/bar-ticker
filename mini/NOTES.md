@@ -62,6 +62,6 @@ the logo combiner address, ESPN over plain http.
 Updates over Wi-Fi for gift units (now: plug into a computer and copy files); opponent colour on team-page
 games (shown grey); MLB/NBA alert wording; a second pair of panels for 256x64.
 
-## Side effect to know
-The bar's Pi restarts its ticker after any pull that changes files outside `alerts/` (`pi/update.sh`), so every
-push to this folder restarts the bar ticker once for a few seconds.
+## Pushing changes here does not restart the bar ticker
+Since Dec 15 the bar Pi's updater (`pi/update.sh`) skips the restart when a pull only touched `mini/`, `alerts/`
+or the top-level `HANDOFF.md`. A push that also changes anything else (for example `ticker.py`) still restarts it.

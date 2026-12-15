@@ -10,11 +10,14 @@ after=$(git rev-parse HEAD)
 command -v ffmpeg >/dev/null || apt-get install -y -q ffmpeg
 command -v adb >/dev/null || apt-get install -y -q adb      # switches the Fire TV's HDMI input
 if [ "$before" != "$after" ]; then
-    # alerts you send from the laptop page (alerts/) load by themselves; no restart for those
-    if git diff --name-only "$before" "$after" | grep -qv '^alerts/'; then
+    # No restart when the only things that changed are ones this ticker does not run:
+    #   alerts/     alerts you send from the laptop page; the ticker loads them by itself
+    #   mini/       the Ticker Mini gift tickers' own program (runs on their own boards, never on this Pi)
+    #   HANDOFF.md  notes for the next chat
+    if git diff --name-only "$before" "$after" | grep -qvE '^(alerts/|mini/|HANDOFF\.md$)'; then
         echo "updated $before -> $after, restarting ticker"
         systemctl restart ticker
     else
-        echo "new alerts from GitHub $before -> $after (the ticker loads them by itself)"
+        echo "new from GitHub $before -> $after, nothing this ticker runs (alerts, Ticker Mini or notes): no restart"
     fi
 fi
