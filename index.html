@@ -830,6 +830,11 @@
     <div class="paOut" id="paOut"></div>
     <p class="hint" id="paMsg" style="margin:6px 0 0">HDMI sends the sound to the TV. The 3.5 mm jack sends it to a speaker or sound system plugged into the PC.</p>
   </div>
+  <div id="outBox" class="volBox" hidden>
+    <div class="volHead"><b>🔀 Karaoke PC sound comes out of</b></div>
+    <div class="paOut" id="outList"></div>
+    <p class="hint" id="outMsg" style="margin:6px 0 0"></p>
+  </div>
   <details id="tuneBox" class="volBox" hidden>
     <summary><span>🎚️ Sound tune</span><small id="tuneSum"></small></summary>
     <div class="tuneSw" id="tuneSw"><button data-on="1">🎚️ On</button><button data-on="0">Off (plain)</button></div>
@@ -4981,9 +4986,27 @@ $("#panelCheckBtn").onclick = async () => {
                  : "Your own settings. ↩️ puts the worked-out ones back.")
         + " Only the songs the karaoke PC plays: not the TV's own sound, not the mics." + (q.trim ? ` It plays ${q.trim} dB quieter at the same volume number, to leave room.` : "");
   };
+  // ---- 🔀 where the karaoke PC's sound comes out (HDMI = through the TV, 3.5 mm = straight to the amp). The same
+  // switch a PC on its own has in "This PC's own volume"; here for the basement (Andrew, Dec 14: "Build an 3.5 and
+  // hdmi sounds changer on music tab"). Painted from the same answer the sound tune reads. ----
+  const OUT_ICON = {hdmi: "📺 HDMI (through the TV)", jack: "🎧 3.5 mm jack (straight to the amp)", bt: "🔵 Bluetooth", usb: "🔌 USB sound"};
+  const outPaint = a => {
+    if (!a) return;
+    const devs = a.devices || [], cur = devs.find(d => d.on);
+    $("#outList").innerHTML = devs.map(d => `<button data-id="${esc(d.id)}" class="${d.on ? "on" : ""}">${d.on ? "✅ " : ""}${OUT_ICON[d.kind] || "🔊 Sound output"}<small>${esc(d.name)}</small></button>`).join("");
+    const hdmi = devs.some(d => d.kind === "hdmi");
+    $("#outMsg").textContent = !a.ok ? "⚠️ " + (a.error || "The karaoke PC didn't answer.")
+      : !devs.length ? "Windows shows no sound output right now."
+      : !hdmi ? "No HDMI sound in the list: it is switched off in Windows on this PC (Sound settings > More sound settings > Playback > right-click the HDMI / TV output > Enable), or the TV is off."
+      : cur && cur.kind === "hdmi" ? "HDMI: the TV has to be on the karaoke PC's input, and the sound follows the TV's own path to the amp."
+      : "3.5 mm: plays whatever the TV is showing, so music can run over the game.";
+  };
+  $("#outList").onclick = async e => { const b = e.target.closest("button[data-id]"); if (!b || b.classList.contains("on")) return;
+    toast("Switching the sound…");
+    try { const j = await kcall({action: "pc_audio", device: b.dataset.id}); outPaint(j.audio); tunePaint(j.audio && j.audio.eq); } catch (x) {} };
   const tuneGo = async eq => {
     tuneAt = Date.now();
-    try { const j = await kcall(Object.assign({action: "pc_audio"}, eq ? {eq} : {})); tunePaint(j.audio && j.audio.eq); }
+    try { const j = await kcall(Object.assign({action: "pc_audio"}, eq ? {eq} : {})); tunePaint(j.audio && j.audio.eq); outPaint(j.audio); }
     catch (e) { tunePaint(null); }
   };
   $("#tuneSw").onclick = e => { const b = e.target.closest("button"); if (b) tuneGo({on: b.dataset.on === "1"}); };
@@ -5000,6 +5023,8 @@ $("#panelCheckBtn").onclick = async () => {
   window.tuneFollow = mode => {
     const on = mode === "pikaraoke" || document.body.classList.contains("standin");
     $("#tuneBox").hidden = !on;
+    $("#outBox").hidden = !(mode === "pikaraoke" || mode === "jukebox") || document.body.classList.contains("standin");   // (a PC on its own has this in its volume card)
+    if (!on && !$("#outBox").hidden && !tuneT && !document.hidden && Date.now() - tuneAt > 30000) tuneGo();
     if (on && !tuneT && !document.hidden && Date.now() - tuneAt > 30000) tuneGo();
   };
   // 🎲 open mic: on/off and which genres (several, or Random for anything)
