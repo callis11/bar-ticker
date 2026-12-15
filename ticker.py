@@ -8673,7 +8673,7 @@ def sing_this(track, artist):
                     break
                 time.sleep(3)
             to_karaoke_pc()
-            PIKARAOKE.note = f"Karaoke is up: {track}. Set the amp switch to MIC."
+            PIKARAOKE.note = f"Karaoke is up: {track}."
         except Exception as ex:
             PIKARAOKE.note = "Couldn't line up the karaoke version: " + str(ex)[:80]
     threading.Thread(target=go, daemon=True).start()

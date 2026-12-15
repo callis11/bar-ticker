@@ -4670,9 +4670,9 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spModeNote").textContent = {jukebox: "Jukebox: Spotify plays what guests add at ticker.local/play, what you pick here, or random songs. No words. On the PC, the TV stays free for the game.",
       bluetooth: "Bluetooth: play Spotify (or anything) from a phone paired to the amp. The ticker just shows the song.",
       pikaraoke: "Karaoke: the karaoke PC plays karaoke (the music, the singer leads) or sing along (the real song with the words on screen). The video always goes out the PC's HDMI to the TV."}[shown] || "Pick one above.";
-    const amp = PKON ? ["MIC", "Karaoke plays from the PC through the mic receiver."]
-      : BT ? ["BLUETOOTH", "Pair the phone to the amp."]
-      : shown === "jukebox" ? (sp.juke_on === "pc" ? ["MIC", "Jukebox is playing on the karaoke PC, so its sound comes in through the mic receiver."] : ["INPUT", "Jukebox is playing on the TV, so its sound comes in through the TV cable (3.5 mm)."]) : null;
+    // Dec 14: everything (TV, karaoke PC, mics) now comes into the amp's STEREO input; the switch stays there.
+    // Only Bluetooth needs it moved.
+    const amp = BT ? ["BT", "Pair the phone to the amp. Put it back on STEREO afterwards."] : null;
     if (document.activeElement !== $("#tvAddr")) $("#tvAddr").value = sp.tv_addr || "";
     document.querySelectorAll("#tvHdmi button").forEach(b => b.classList.toggle("on", +b.dataset.p === (sp.tv_hdmi || 1)));
     $("#tvBtns").style.display = sp.tv_addr && shown !== "bluetooth" ? "flex" : "none"; $("#tvBtns").hidden = false;
@@ -4859,7 +4859,7 @@ $("#panelCheckBtn").onclick = async () => {
     toast("Karaoke PC in Spotify: “" + ($("#spDevName").value.trim() || "karaoke") + "”"); };
   $("#spMode").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     kv = await kcall({action: "mode", mode: b.dataset.m}); kpaint();
-    toast({off: "🔇 Music off: nothing starts by itself", jukebox: "🎵 Spotify Jukebox: guests' songs just play", karaoke: "🎤 Spotify Karaoke: words on the ticker", pikaraoke: "🎤 Karaoke: set the amp switch to MIC", bluetooth: "📱 Bluetooth: set the amp switch to BLUETOOTH"}[b.dataset.m]); };
+    toast({off: "🔇 Music off: nothing starts by itself", jukebox: "🎵 Spotify Jukebox: guests' songs just play", karaoke: "🎤 Spotify Karaoke: words on the ticker", pikaraoke: "🎤 Karaoke on the karaoke PC", bluetooth: "📱 Bluetooth: set the amp switch to BT"}[b.dataset.m]); };
   $("#tvSave").onclick = async () => { kv = await kcall({action: "tv_set", addr: $("#tvAddr").value.trim()}); kpaint(); toast("TV address saved"); };
   $("#tvHdmi").onclick = async e => { const b = e.target.closest("button"); if (!b) return; kv = await kcall({action: "tv_set", hdmi: +b.dataset.p}); kpaint(); };
   const tvTest = to => async () => { kv = await kcall({action: "tv_test", to}); kpaint(); setTimeout(async () => { kv = await kcall().catch(() => kv); kpaint(); }, 3000); };
@@ -5433,7 +5433,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
         if (KV) KV.pikaraoke = {...(KV.pikaraoke || {}), where: kar ? "ticker" : "both"};
       }
       if (KV) { KV.spotify = {...(KV.spotify || {}), mode: sc === "jukepc" ? "jukebox" : sc, music_on: true, ...(sc === "jukepc" ? {juke_on: "pc"} : sc === "jukebox" ? {juke_on: "tv"} : {})}; paint(); }
-      toast(warn ? "⚠️ " + warn : kar ? "🎙️ Karaoke on the ticker: set the amp switch to MIC. Words on the LEDs, the TV stays on the game" : sc === "jukepc" ? "💻 Jukebox on the PC: set the amp switch to MIC. The TV is free for the game" : sc === "jukebox" ? "📺 Jukebox on the TV: set the amp switch to INPUT" : sc === "bluetooth" ? "📱 Bluetooth: set the amp switch to BLUETOOTH" : sc === "pikaraoke" ? "🎤 Karaoke on: set the amp switch to MIC. Guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
+      toast(warn ? "⚠️ " + warn : kar ? "🎙️ Karaoke on the ticker: words on the LEDs, the TV stays on the game" : sc === "jukepc" ? "💻 Jukebox on the PC: the TV is free for the game" : sc === "jukebox" ? "📺 Jukebox on the TV" : sc === "bluetooth" ? "📱 Bluetooth: set the amp switch to BT (back to STEREO after)" : sc === "pikaraoke" ? "🎤 Karaoke on the TV: guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
     } else if (sc === "nomusic") {                 // the music half off; the ticker stays as it is
       try { await post("/api/karaoke", {action: "mode", mode: "off"}); } catch (x) {}
       if (KV) { KV.spotify = {...(KV.spotify || {}), music_on: false}; KV.pikaraoke = {...(KV.pikaraoke || {}), on: false}; paint(); }
