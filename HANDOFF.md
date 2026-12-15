@@ -1040,3 +1040,8 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - Live checks via the built-in browser on Andrew's laptop (karaoke.local:5555 / :5556, 192.168.5.0); karaoke.local asks approval each time.
 - No force-push (blocked). Andrew types passwords himself. Never forward router ports.
 - The claude.ai project is full: put new notes here in the repo.
+
+## Fire TV address (Dec 15)
+- The Fire TV moved from 192.168.4.29 to 192.168.4.33 (router gave it a new address). Saved live with `tv_set` (it's in the Pi's settings, not in the code).
+- The test then said "Connection refused": the TV answers, but ADB debugging is off on it. Andrew needs to turn on Settings → My Fire TV → Developer options → ADB debugging, then tap "Always allow" on the first try.
+- Suggested he reserve .33 for the Fire TV in the router so it doesn't move again.
