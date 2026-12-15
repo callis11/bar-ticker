@@ -822,11 +822,10 @@
     <p class="hint" id="volMsg" style="margin:6px 0 0"></p>
   </div>
   <div id="pcAudio" class="volBox standinOnly">
-    <div class="volHead"><b>🖥️ This PC's own volume</b></div>
-    <div class="volRow"><button class="volB" id="paDn" aria-label="PC quieter">−</button>
+    <div class="volRow" style="display:none"><button class="volB" id="paDn" aria-label="PC quieter">−</button>
       <div class="volMid"><b id="paN">🔊</b><input type="range" id="paSl" min="0" max="100" step="1"></div>
       <button class="volB" id="paUp" aria-label="PC louder">+</button></div>
-    <div class="lbl" style="margin:12px 0 0">Sound comes out of</div>
+    <div class="volHead"><b>🔈 Sound comes out of</b></div>
     <div class="paOut" id="paOut"></div>
     <p class="hint" id="paMsg" style="margin:6px 0 0">HDMI sends the sound to the TV. The 3.5 mm jack sends it to a speaker or sound system plugged into the PC.</p>
   </div>
@@ -4869,7 +4868,7 @@ $("#panelCheckBtn").onclick = async () => {
   // "TV sound instead" switches it to the Fire TV's own volume (the game) and back
   let volW = null, volTV = false, volMode = "";
   const VOL_NAME = {karaoke: "🖥️ Karaoke PC volume", spotify: "🎵 Spotify volume", tv: "📺 TV volume"};
-  const VOL_HINT = document.body.classList.contains("standin") ? "How loud the songs play. The PC's own volume and where its sound comes out are just below."
+  const VOL_HINT = document.body.classList.contains("standin") ? "This PC's own volume: everything it plays. Where the sound comes out is just below."
     : "Set the Pyle once to the loudest you'd ever want, then turn it up and down here.";
   const volPaint = r => {
     if (!r) return;
@@ -4939,9 +4938,13 @@ $("#panelCheckBtn").onclick = async () => {
       $("#paN").textContent = known ? (a.muted ? "🔇 " : "") + a.volume + "%" : "🔊";
       $("#paSl").hidden = !known;
       if (known && document.activeElement !== $("#paSl")) $("#paSl").value = a.volume;
-      $("#paOut").innerHTML = (a.devices || []).map(d => `<button data-id="${esc(d.id)}" class="${d.on ? "on" : ""}">${d.on ? "✅ " : ""}${PA_ICON[d.kind] || "🔊 Sound output"}<small>${esc(d.name)}</small></button>`).join("")
+      $("#paOut").innerHTML = (a.devices || []).map(d => d.plugged === false
+          ? `<button disabled style="opacity:.45">${PA_ICON[d.kind] || "🔊 Sound output"}<small>${esc(d.name)} · Windows sees nothing plugged in here</small></button>`
+          : `<button data-id="${esc(d.id)}" class="${d.on ? "on" : ""}">${d.on ? "✅ " : ""}${PA_ICON[d.kind] || "🔊 Sound output"}<small>${esc(d.name)}</small></button>`).join("")
         || (a.ok ? '<p class="hint" style="margin:0">Windows shows no sound output plugged in right now.</p>' : "");
-      $("#paMsg").textContent = a.error || "HDMI sends the sound to the TV. The 3.5 mm jack sends it to a speaker or sound system plugged into the PC.";
+      const one = (a.devices || []).filter(d => d.plugged !== false).length === 1;
+      $("#paMsg").textContent = a.error || (one ? "Windows only offers this one output right now, so there's nothing to switch: the sound goes wherever it's plugged in (on small PCs the TV's HDMI sound comes out of this same one)."
+        : "HDMI sends the sound to the TV. The 3.5 mm jack sends it to a speaker or sound system plugged into the PC.");
     };
     const paGo = async body => { try { const j = await kcall(Object.assign({action: "pc_audio"}, body || {})); paPaint(j.audio); } catch (e) {} };
     const paTap = d => {
