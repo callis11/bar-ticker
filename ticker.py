@@ -6822,7 +6822,8 @@ class PiKaraoke:
     def offset(self):
         return float(self.cfg.get("offset", 0.0))
 
-    PC_LEAD = 0.75                                    # seconds the LED words run ahead of the PC's reported position
+    PC_LEAD = 0.4                                     # seconds the LED words run ahead of the PC's reported position
+                                                      # (0.75 on Dec 14 noon: "now ahead" by evening)
 
     def pc_offset(self):
         """Hand timing for words the karaoke PC lined up itself. Those are spot on on the TV, but the ticker was about
@@ -7123,6 +7124,10 @@ class PiKaraoke:
                 self.cfg["pc_offset"] = max(-5.0, min(5.0, self.pc_offset() - float(j.get("by", 0))))
             else:
                 self.cfg["offset"] = max(-5.0, min(5.0, self.offset() - float(j.get("by", 0))))
+            self.save()
+        elif a == "pk_offset":                                          # the app's slider: {"sooner": -3..3 s}, absolute
+            v = max(-3.0, min(3.0, float(j.get("sooner", 0))))
+            self.cfg["pc_offset" if self.pc_timed() else "offset"] = round(-v, 2)
             self.save()
         elif a == "pk_skip":
             self.call("/skip", post=True)
