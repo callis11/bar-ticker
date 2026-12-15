@@ -8523,6 +8523,19 @@ def nowplaying_banner_frame(b):
 TVCTL = {"msg": ""}
 
 
+def tv_no_reach(out):
+    """Plain words for why the Fire TV didn't take the connection (adb's own wording means little to Andrew)."""
+    o = (out or "").strip()
+    low = o.lower()
+    if "authenticate" in low or "unauthorized" in low:      # reachable, ADB on, but this Pi isn't allowed yet
+        return "The TV is asking \"Allow USB debugging?\" on its screen. Tick Always allow, press OK, then try again."
+    if "refused" in low:
+        return "The TV answered but won't take control: turn on ADB debugging (Settings, My Fire TV, Developer options)."
+    if "no route" in low or "timed out" in low or "unreachable" in low:
+        return "Nothing answered at the TV's address. It may be off, or it got a new address (Music tab, TV settings)."
+    return "Couldn't reach the TV: " + o[:80]
+
+
 def tv_input(where):
     """Fire TV over Wi-Fi (ADB): 'pc' = the karaoke PC's HDMI port, 'home' = back to the Fire TV screen. Runs in the background."""
     addr = str(SPOTIFY.cfg.get("tv_addr", "")).strip()
@@ -8538,7 +8551,7 @@ def tv_input(where):
             TVCTL["msg"] = "Talking to the TV…"
             r = subprocess.run(["adb", "connect", addr], capture_output=True, text=True, timeout=10)
             if "connected" not in (r.stdout + r.stderr):
-                TVCTL["msg"] = "Couldn't reach the TV: " + (r.stdout + r.stderr).strip()[:80]
+                TVCTL["msg"] = tv_no_reach(r.stdout + r.stderr)
                 return
             r = subprocess.run(["adb", "-s", addr, "shell", "input", "keyevent", str(key)], capture_output=True, text=True, timeout=10)
             err = (r.stdout + r.stderr).strip()
@@ -8569,7 +8582,7 @@ def tv_volume(step):
         try:
             r = subprocess.run(["adb", "connect", addr], capture_output=True, text=True, timeout=10)
             if "connected" not in (r.stdout + r.stderr):
-                TVCTL["msg"] = "Couldn't reach the TV: " + (r.stdout + r.stderr).strip()[:80]
+                TVCTL["msg"] = tv_no_reach(r.stdout + r.stderr)
                 return
             r = subprocess.run(["adb", "-s", addr, "shell", "input", "keyevent", key],
                                capture_output=True, text=True, timeout=10)
