@@ -5104,7 +5104,7 @@ $("#panelCheckBtn").onclick = async () => {
     if (!c || !c.ok) {
       box.classList.add("cornOff");
       $("#cornSum").textContent = "needs the PC's update";
-      $("#cornMsg").textContent = "⚠️ " + ((c && c.error) || "The karaoke PC gets this with its next update (version 127). It updates by itself within 15 minutes when nobody is singing, or press Update Karaoke on its desktop.");
+      $("#cornMsg").textContent = "⚠️ " + ((c && c.error) || "The karaoke PC gets this with its next update (version 129). It updates by itself within 15 minutes when nobody is singing, or press Update Karaoke on its desktop.");
       return; }
     cornSt = c;
     box.classList.toggle("cornOff", !c.on);
@@ -5125,7 +5125,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#cornMsg").textContent = c.msg ? "⚠️ " + c.msg
       : behind ? "⚠️ The PC says the game window is still behind the karaoke page. Tell Claude: it can read why from here."
       : !c.on ? "Shows a game in a corner of the karaoke PC's screen, on top of the karaoke or the music videos. The TV has to be on the karaoke PC's input (the Karaoke on the TV tile)."
-      : c.v !== 2 ? "The karaoke PC needs its next update (version 127) before the game stays in front, and for saved buttons and using this phone as the mouse. Press Update Karaoke on its desktop."
+      : c.v !== 2 ? "The karaoke PC needs its next update (version 129) before the game stays in front, and for saved buttons and using this phone as the mouse. Press Update Karaoke on its desktop."
       : c.big ? showing + "It's big in the middle of the TV. Slide your finger on the pad to move the PC's mouse and tap to click the game you want. Signing in (first time only) is done with the PC's own keyboard. Then tap Back to the corner."
       : showing + "To change the game: tap a saved button, paste a link (in the YouTube TV app on your phone: Share, then Copy link), or tap Make it big and use this phone as the mouse." + (c.sound ? " The game's sound plays along with the music." : " The game is muted so the songs keep the speakers.");
     cornScale = c.screen && c.screen[0] ? Math.max(1.5, c.screen[0] / 700) : 2.6;

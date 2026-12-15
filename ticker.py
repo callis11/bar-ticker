@@ -9576,7 +9576,7 @@ def make_handler(ctl, feed):
                                 except Exception:
                                     pass
                             elif "404" in msg:
-                                msg = "The karaoke PC needs its update for this (version 127)"
+                                msg = "The karaoke PC needs its update for this (version 129)"
                             co = {"ok": False, "error": msg[:120]}
                             try:                                     # (keep the card painted: what it's set to now)
                                 cur = json.loads(PIKARAOKE.call("/api/corner", timeout=6) or b"{}")
