@@ -803,10 +803,13 @@
 <div class="card panel" data-panel="sing" id="karaCard">
   <h2>🎵 Music</h2>
   <div class="lbl noStandin" style="margin:0 0 6px">What's playing tonight? <small class="dim">(pick one)</small></div>
-  <div class="ptiles" id="spMode" style="margin-bottom:8px;grid-template-columns:repeat(3,1fr)">
-    <button data-m="jukebox"><span class="ico">🎵</span><b>Jukebox</b><i>On the PC or the TV</i></button>
-    <button data-m="pikaraoke"><span class="ico">🎤</span><b>Karaoke</b><i>On the karaoke PC</i></button>
-    <button data-m="bluetooth"><span class="ico">📱</span><b>Bluetooth</b><i>Music from a phone</i></button>
+  <div class="ptiles" id="spMode" style="margin-bottom:8px;grid-template-columns:repeat(2,1fr)">
+    <button data-sc="pikaraoke"><span class="ico">🎤</span><b>Karaoke on the TV</b><i>Video and words on the TV</i></button>
+    <button data-sc="karatick"><span class="ico">🎙️</span><b>Karaoke on the ticker</b><i>Words on the LEDs, game on the TV</i></button>
+    <button data-sc="jukepc"><span class="ico">💻</span><b>Jukebox on the PC</b><i>Game stays on the TV</i></button>
+    <button data-sc="jukebox"><span class="ico">📺</span><b>Jukebox on the TV</b><i>Spotify on the Fire TV</i></button>
+    <button data-sc="bluetooth"><span class="ico">📱</span><b>Bluetooth</b><i>Music from a phone</i></button>
+    <button data-sc="nomusic"><span class="ico">🔇</span><b>No music</b><i>TV sound only</i></button>
   </div>
   <p class="hint" id="spModeNote" style="margin:0 0 8px"></p>
   <div id="ampNote" hidden style="margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#ffbe0018;border:1px solid #ffbe0055;font-size:15px"></div>
@@ -4676,15 +4679,17 @@ $("#panelCheckBtn").onclick = async () => {
     const amp = BT ? ["BT", "Pair the phone to the amp. Put it back on STEREO afterwards."] : null;
     if (document.activeElement !== $("#tvAddr")) $("#tvAddr").value = sp.tv_addr || "";
     document.querySelectorAll("#tvHdmi button").forEach(b => b.classList.toggle("on", +b.dataset.p === (sp.tv_hdmi || 1)));
-    $("#tvBtns").style.display = sp.tv_addr && shown !== "bluetooth" ? "flex" : "none"; $("#tvBtns").hidden = false;
+    $("#tvBtns").style.display = "none"; $("#tvBtns").hidden = true;   // (the tiles above switch the TV now)
     $("#tvMsg").textContent = sp.tv_msg || ""; $("#tvMsg").hidden = !sp.tv_msg;
     $("#ampNote").hidden = !amp;
     if (amp) $("#ampNote").innerHTML = `🔈 <b>Set the amp switch to ${amp[0]}.</b> <span class="dim">${amp[1]}</span>`;
     $("#spSing").hidden = shown !== "jukebox" || !(sp.now && sp.now.track);
     if (PKON) pkPaint();
-    $("#jukeOn").hidden = shown !== "jukebox"; $("#fillBox").hidden = shown !== "jukebox";
+    $("#jukeOn").hidden = true; $("#fillBox").hidden = shown !== "jukebox";   // (TV / PC is in the tiles now)
     document.querySelectorAll("#jukeOn button").forEach(b => b.classList.toggle("on", b.dataset.on === (sp.juke_on || "tv")));
-    document.querySelectorAll("#spMode button").forEach(b => b.classList.toggle("on", b.dataset.m === shown));
+    const lit = !sp.music_on && shown !== "pikaraoke" ? "nomusic" : shown === "pikaraoke" ? ((kv.pikaraoke || {}).where === "ticker" ? "karatick" : "pikaraoke")
+      : shown === "jukebox" ? (sp.juke_on === "pc" ? "jukepc" : "jukebox") : shown;
+    document.querySelectorAll("#spMode button").forEach(b => b.classList.toggle("on", b.dataset.sc === lit));
     document.body.classList.toggle("juke", juke);
     $("#spFill").checked = sp.fill !== false;
     $("#spFillKinds").hidden = sp.fill === false;
@@ -4858,8 +4863,13 @@ $("#panelCheckBtn").onclick = async () => {
     toast(kv.warn || (b.dataset.on === "pc" ? "💻 Jukebox plays on the karaoke PC" : "📺 Jukebox plays on the TV")); };
   $("#spDevSave").onclick = async () => { kv = await kcall({action: "spotify_device", name: $("#spDevName").value.trim()}); kpaint();
     toast("Karaoke PC in Spotify: “" + ($("#spDevName").value.trim() || "karaoke") + "”"); };
+  // the same six as the Home tab's "Music tonight": one tap does it all (mode, where it plays, the TV's input, which
+  // way the karaoke PC's sound goes out). Andrew, Dec 14: "Can this be simplified now with new mixer that matches home tab"
   $("#spMode").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
-    kv = await kcall({action: "mode", mode: b.dataset.m}); kpaint();
+    b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
+    const home = document.querySelector(`#scenes button[data-sc="${b.dataset.sc}"]`);
+    if (home) { home.click(); setTimeout(async () => { try { kv = await kcall(); kpaint(); } catch (x) {} }, 1800); return; }
+    kv = await kcall({action: "mode", mode: b.dataset.sc}); kpaint();
     toast({off: "🔇 Music off: nothing starts by itself", jukebox: "🎵 Spotify Jukebox: guests' songs just play", karaoke: "🎤 Spotify Karaoke: words on the ticker", pikaraoke: "🎤 Karaoke on the karaoke PC", bluetooth: "📱 Bluetooth: set the amp switch to BT"}[b.dataset.m]); };
   $("#tvSave").onclick = async () => { kv = await kcall({action: "tv_set", addr: $("#tvAddr").value.trim()}); kpaint(); toast("TV address saved"); };
   $("#tvHdmi").onclick = async e => { const b = e.target.closest("button"); if (!b) return; kv = await kcall({action: "tv_set", hdmi: +b.dataset.p}); kpaint(); };
@@ -5424,6 +5434,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
       if (kar) sc = "pikaraoke";
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"}).catch(() => {});
       let warn = "";
+      if (sc === "jukepc") await post("/api/karaoke", {action: "pc_out", kind: "jack"}).catch(() => {});   // the TV shows the game, so out the jack
       try { await post("/api/karaoke", {action: "mode", mode: sc === "jukepc" ? "jukebox" : sc});
         if (sc === "jukebox" || sc === "jukepc") warn = (await post("/api/karaoke", {action: "juke_on", where: sc === "jukepc" ? "pc" : "tv"})).warn || ""; } catch (x) {}
       if (sc === "pikaraoke") {
@@ -5431,6 +5442,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
         // Karaoke on the ticker: the PC's sound through the amp, words only on the LEDs, the TV stays on the game.
         await post("/api/karaoke", {action: "pk_where", where: kar ? "ticker" : "both"}).catch(() => {});
         await post("/api/karaoke", {action: "tv_test", to: kar ? "home" : "pc"}).catch(() => {});
+        await post("/api/karaoke", {action: "pc_out", kind: kar ? "jack" : "hdmi"}).catch(() => {});   // TV on the game: the PC's sound has to go out the jack
         if (KV) KV.pikaraoke = {...(KV.pikaraoke || {}), where: kar ? "ticker" : "both"};
       }
       if (KV) { KV.spotify = {...(KV.spotify || {}), mode: sc === "jukepc" ? "jukebox" : sc, music_on: true, ...(sc === "jukepc" ? {juke_on: "pc"} : sc === "jukebox" ? {juke_on: "tv"} : {})}; paint(); }

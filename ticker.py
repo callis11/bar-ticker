@@ -9482,6 +9482,16 @@ def make_handler(ctl, feed):
                         if "hdmi" in j: SPOTIFY.cfg["tv_hdmi"] = max(1, min(4, int(j["hdmi"])))
                         SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
+                    if j.get("action") == "pc_out":                  # {"kind": "hdmi" | "jack"}: send the PC's sound that way
+                        try:                                         # (the music tiles: TV on the game = out the jack)
+                            au = json.loads(PIKARAOKE.call("/api/audio", timeout=8) or b"{}")
+                            dev = next((d for d in au.get("devices") or [] if d.get("kind") == j.get("kind") and d.get("plugged", True)), None)
+                            if dev and not dev.get("on"):
+                                au = json.loads(PIKARAOKE.send("/api/audio", json.dumps({"device": dev["id"]}).encode(), "application/json", timeout=10) or b"{}")
+                        except Exception as e:
+                            au = {"ok": False, "error": str(e)[:80]}
+                        v = KARAOKE.view(); v["audio"] = au
+                        return self.send(200, v)
                     if j.get("action") == "pc_audio":                # the karaoke PC's own sound: which output, how loud, its sound tune
                         try:
                             body2 = {k: j[k] for k in ("device", "volume", "step", "mute", "eq") if k in j}   # eq: the sound tune (PC 124+)
