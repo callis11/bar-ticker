@@ -9858,7 +9858,7 @@ def run_display(ctl, feed, matrix):
 
     def row_plan():
         """None: the older screens. Else the rows to draw: [(which, src)] (two = split screen, one = that row full height)."""
-        if mode_now() != "scroll":
+        if mode_now() != "scroll" or ctl.chill:          # Chill is full screen: no split, whatever the rows were set to
             return None
         tA, bA = row_active("top"), row_active("bot")
         ts, bs = ctl.top_src, row_src("bot")

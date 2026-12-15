@@ -5309,7 +5309,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     gameday: {mode: "scroll", chill: false, pin: "mine", pin_last: "mine", top_src: "games", bottom_on: true, bot_src: "games", bot_pin: "all", take_on: true, sports_on: true},
     live:    {mode: "scroll", chill: false, pin: "live", pin_last: "live", top_src: "games", bottom_on: true, bot_src: "mix", take_on: true},
     close:   {mode: "scroll", chill: false, pin: "close", pin_last: "close", bottom_on: true, sports_on: true},
-    chill:   {mode: "scroll", chill: true, pin: "off", bottom_on: true, sports_on: true, wx_on: true, extra_on: true},
+    chill:   {mode: "scroll", chill: true, pin: "off", top_src: "games", bot_src: "mix", bottom_on: true, sports_on: true, wx_on: true, extra_on: true},
   };
   const NAMES = {gameday: "Game day", live: "Live games", close: "Close games", chill: "Chill"};
   function musicScene() {           // the music half: Karaoke night / Jukebox / Karaoke PC night (lit as soon as it's picked)
