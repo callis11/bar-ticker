@@ -242,7 +242,7 @@
   .nowchips span { background:#ffffff0d; border:1px solid var(--line, #2a2f3a); border-radius:16px; padding:5px 11px; font-size:14px; }
   .nowchips span.hot { border-color:#ff4b4b; color:#ffb0b0; }
   .ptiles.scenes { grid-template-columns:repeat(2,1fr); }
-  #scenes button[data-sc="closing"], #scenes button[data-sc="nomusic"] { grid-column:1 / -1; }
+  #scenes button[data-sc="closing"] { grid-column:1 / -1; }
   .scLbl { grid-column:1 / -1; font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:6px 0 -2px; }
   .scLbl:not(:first-child) { margin-top:14px; }
   .scLbl small { text-transform:none; letter-spacing:0; font-weight:500; opacity:.7; margin-left:6px; }
@@ -499,7 +499,8 @@
     <div class="scLbl">🎵 Music tonight <small>pick one</small></div>
     <button data-sc="jukepc"><span class="ico">💻</span><b>Jukebox on the PC</b><i>Music from the PC, game on the TV</i></button>
     <button data-sc="jukebox"><span class="ico">📺</span><b>Jukebox on the TV</b><i>Spotify on the Fire TV</i></button>
-    <button data-sc="pikaraoke"><span class="ico">🎤</span><b>Karaoke</b><i>On the PC: karaoke or sing along</i></button>
+    <button data-sc="pikaraoke"><span class="ico">🎤</span><b>Karaoke on the TV</b><i>Video and words on the TV</i></button>
+    <button data-sc="karatick"><span class="ico">🎙️</span><b>Karaoke on the ticker</b><i>PC sound, words on the LEDs, game on the TV</i></button>
     <button data-sc="bluetooth"><span class="ico">📱</span><b>Bluetooth</b><i>Music from a phone</i></button>
     <button data-sc="nomusic"><span class="ico">🔇</span><b>No music</b><i>TV sound only</i></button>
   </div>
@@ -5314,7 +5315,8 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   const NAMES = {gameday: "Game day", live: "Live games", close: "Close games", chill: "Chill"};
   function musicScene() {           // the music half: Karaoke night / Jukebox / Karaoke PC night (lit as soon as it's picked)
     const sp = (KV && KV.spotify) || {};
-    if ((KV && KV.pikaraoke && KV.pikaraoke.on) || sp.mode === "pikaraoke") return "pikaraoke";   // the PC plays; Spotify stays off
+    if ((KV && KV.pikaraoke && KV.pikaraoke.on) || sp.mode === "pikaraoke")       // the PC plays; Spotify stays off
+      return (KV && KV.pikaraoke && KV.pikaraoke.where) === "ticker" ? "karatick" : "pikaraoke";
     if (sp.music_on === false || !sp.mode) return null;
     if (sp.mode === "jukebox") return sp.juke_on === "pc" ? "jukepc" : "jukebox";   // same jukebox, two places it can play
     return {pikaraoke: "pikaraoke", bluetooth: "bluetooth"}[sp.mode] || "other";   // same three as the Music tab
@@ -5392,14 +5394,14 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
   }
   $("#scenes").onclick = async e => {
     const b = e.target.closest("button"); if (!b) return;
-    const sc = b.dataset.sc;
+    let sc = b.dataset.sc;
     b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
     // Closing time dims to 20%: any other button brings the lights back up (else it stays dim and still reads "Closing time")
     const wake = sc !== "closing" && (S.brightness || 0) <= 20 ? {brightness: 60} : {};
     if (!SCENES[sc] && wake.brightness) await save(wake);
     if (SCENES[sc]) {
       // the karaoke PC keeps playing on the TV; the LEDs go back to sports (words off the ticker until Karaoke PC is tapped again)
-      if (musicScene() === "pikaraoke") await post("/api/karaoke", {action: "pk_where", where: "tv"}).catch(() => {});
+      if (["pikaraoke", "karatick"].includes(musicScene())) await post("/api/karaoke", {action: "pk_where", where: "tv"}).catch(() => {});
       if (KV && KV.on) await post("/api/karaoke", {action: "stop"});
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"});
       // Chill always includes trivia and standings
@@ -5408,14 +5410,22 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     } else if (sc === "trivia") {
       if (KV && KV.on) await post("/api/karaoke", {action: "stop"}).catch(() => {});
       await post("/api/game", {action: "open"}); toast("Join screen is up: tap Start when everyone has joined (ticker.local/play)");
-    } else if (sc === "bluetooth" || sc === "jukebox" || sc === "jukepc" || sc === "pikaraoke") {
+    } else if (sc === "bluetooth" || sc === "jukebox" || sc === "jukepc" || sc === "pikaraoke" || sc === "karatick") {
+      const kar = sc === "karatick";
+      if (kar) sc = "pikaraoke";
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"}).catch(() => {});
       let warn = "";
       try { await post("/api/karaoke", {action: "mode", mode: sc === "jukepc" ? "jukebox" : sc});
         if (sc === "jukebox" || sc === "jukepc") warn = (await post("/api/karaoke", {action: "juke_on", where: sc === "jukepc" ? "pc" : "tv"})).warn || ""; } catch (x) {}
-      if (sc === "pikaraoke") await post("/api/karaoke", {action: "pk_where", where: "both"}).catch(() => {});   // words back on the LEDs
+      if (sc === "pikaraoke") {
+        // Karaoke on the TV: video + words on the TV (and the LEDs), TV switched to the PC.
+        // Karaoke on the ticker: the PC's sound through the amp, words only on the LEDs, the TV stays on the game.
+        await post("/api/karaoke", {action: "pk_where", where: kar ? "ticker" : "both"}).catch(() => {});
+        await post("/api/karaoke", {action: "tv_test", to: kar ? "home" : "pc"}).catch(() => {});
+        if (KV) KV.pikaraoke = {...(KV.pikaraoke || {}), where: kar ? "ticker" : "both"};
+      }
       if (KV) { KV.spotify = {...(KV.spotify || {}), mode: sc === "jukepc" ? "jukebox" : sc, music_on: true, ...(sc === "jukepc" ? {juke_on: "pc"} : sc === "jukebox" ? {juke_on: "tv"} : {})}; paint(); }
-      toast(warn ? "⚠️ " + warn : sc === "jukepc" ? "💻 Jukebox on the PC: set the amp switch to MIC. The TV is free for the game" : sc === "jukebox" ? "📺 Jukebox on the TV: set the amp switch to INPUT" : sc === "bluetooth" ? "📱 Bluetooth: set the amp switch to BLUETOOTH" : sc === "pikaraoke" ? "🎤 Karaoke on: set the amp switch to MIC. Guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
+      toast(warn ? "⚠️ " + warn : kar ? "🎙️ Karaoke on the ticker: set the amp switch to MIC. Words on the LEDs, the TV stays on the game" : sc === "jukepc" ? "💻 Jukebox on the PC: set the amp switch to MIC. The TV is free for the game" : sc === "jukebox" ? "📺 Jukebox on the TV: set the amp switch to INPUT" : sc === "bluetooth" ? "📱 Bluetooth: set the amp switch to BLUETOOTH" : sc === "pikaraoke" ? "🎤 Karaoke on: set the amp switch to MIC. Guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
     } else if (sc === "nomusic") {                 // the music half off; the ticker stays as it is
       try { await post("/api/karaoke", {action: "mode", mode: "off"}); } catch (x) {}
       if (KV) { KV.spotify = {...(KV.spotify || {}), music_on: false}; KV.pikaraoke = {...(KV.pikaraoke || {}), on: false}; paint(); }
