@@ -2,6 +2,13 @@
 
 Not built yet. Parked on purpose; come back to these when ready.
 
+## From Dec 15 review (to implement as part of "do all")
+- **Bar night scene templates**: one-tap locks a layout + music mode + brightness (e.g. "Friday night football + karaoke on ticker").
+- **Weather / stock takeovers**: severe warning or big stock move flashes like close-game alerts.
+- **Modularity**: extract sports fetching/parsing, drawing/looks, alert watcher, and web handler from ticker.py into separate modules (keep behavior identical).
+- **New-user polish**: first-time banner on Home tab, collapse advanced options behind "More", simple status line (ESPN ok / last update / panels).
+- **Logging & health**: structured logging + /api/health JSON endpoint.
+
 ## Pick'em tab
 Today: guests already pick tonight's winners at ticker.local/play (Pick'em), and the leaderboard can show on the ticker (Ticker tab, Extras, Pick'em).
 
