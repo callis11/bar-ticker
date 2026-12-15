@@ -8877,15 +8877,21 @@ WP_BAR = {"on": False}       # the phone's "Win probability bar" switch
 
 def fetch_last_night():
     """Yesterday's finals in every league (the whole slate), newest league order."""
-    day = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
+    yday = datetime.now() - timedelta(days=1)
+    day = yday.strftime("%Y%m%d")
     games = []
+    # ESPN's football scoreboard answers a date with that whole WEEK (Thursday to Monday), so "last night" was showing
+    # the Lions and every game of the past week (Andrew, Dec 14). Only games that started yesterday (from 6 am
+    # yesterday to 6 am today, local: late West Coast finals count) are last night's.
+    lo = yday.replace(hour=6, minute=0, second=0, microsecond=0).timestamp()
+    hi = lo + 86400
     for label, path, _ in LEAGUES:
         try:
             data = get_json(f"{ESPN}/{path}/scoreboard?dates={day}" + ("&groups=50&limit=300" if label == "CBB" else "&groups=80" if label == "CFB" else ""))
             for ev in data.get("events", []):
                 try:
                     g = parse_game(label, ev)
-                    if g["state"] == "post":
+                    if g["state"] == "post" and (not g.get("start") or lo <= g["start"] < hi):
                         games.append(g)
                 except (KeyError, IndexError, ValueError):
                     pass
