@@ -9414,9 +9414,9 @@ def make_handler(ctl, feed):
                         if "hdmi" in j: SPOTIFY.cfg["tv_hdmi"] = max(1, min(4, int(j["hdmi"])))
                         SPOTIFY.save()
                         return self.send(200, KARAOKE.view())
-                    if j.get("action") == "pc_audio":                # the karaoke PC's own sound: which output, how loud
+                    if j.get("action") == "pc_audio":                # the karaoke PC's own sound: which output, how loud, its sound tune
                         try:
-                            body2 = {k: j[k] for k in ("device", "volume", "step", "mute") if k in j}
+                            body2 = {k: j[k] for k in ("device", "volume", "step", "mute", "eq") if k in j}   # eq: the sound tune (PC 124+)
                             raw = PIKARAOKE.send("/api/audio", json.dumps(body2).encode(), "application/json", timeout=10) \
                                 if body2 else PIKARAOKE.call("/api/audio", timeout=8)
                             au = json.loads(raw or b"{}")

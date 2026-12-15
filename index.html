@@ -96,6 +96,20 @@
   .volMid { flex:1; text-align:center; }
   .volMid b { display:block; font-size:28px; margin-bottom:4px; }
   .volMid input { width:100%; }
+  #tuneBox > summary { cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:700; }
+  #tuneBox > summary::-webkit-details-marker { display:none; }
+  #tuneBox > summary small { font-weight:400; opacity:.75; font-size:13px; }
+  #tuneBox[open] > summary { margin:0 0 10px; }
+  .tuneSw { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .tuneSw button, .tuneCut button { font:inherit; font-weight:600; padding:13px 6px; border-radius:12px; border:2px solid #ffffff1f; background:#ffffff08; color:inherit; cursor:pointer; }
+  .tuneSw button.on, .tuneCut button.on { border-color:#2ecc71; background:#2ecc7118; }
+  .tuneRow { display:flex; align-items:center; gap:10px; margin:10px 0 0; }
+  .tuneRow span { flex:1; font-weight:600; } .tuneRow span small { display:block; font-weight:400; opacity:.7; font-size:12px; }
+  .tuneRow b { width:70px; text-align:center; font-size:18px; }
+  .tuneB { width:50px; height:50px; flex:0 0 50px; border-radius:50%; border:none; background:#4a8af4; color:#fff; font-size:30px; font-weight:700; line-height:1; cursor:pointer; touch-action:manipulation; }
+  .tuneB:active { transform:scale(.94); }
+  .tuneCut { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:6px 0 0; }
+  #tuneBox.tuneOff #tuneKnobs, #tuneBox.tuneOld #tuneKnobs, #tuneBox.tuneOld .tuneSw { opacity:.4; pointer-events:none; }
   .tvRow { display:flex; gap:8px; margin:0 0 12px; }
   .tvI { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 4px 10px; border-radius:16px;
          background:#ffffff0d; border:1px solid #ffffff1f; color:inherit; font:inherit; cursor:pointer; }
@@ -816,6 +830,19 @@
     <div class="paOut" id="paOut"></div>
     <p class="hint" id="paMsg" style="margin:6px 0 0">HDMI sends the sound to the TV. The 3.5 mm jack sends it to a speaker or sound system plugged into the PC.</p>
   </div>
+  <details id="tuneBox" class="volBox" hidden>
+    <summary><span>🎚️ Sound tune</span><small id="tuneSum"></small></summary>
+    <div class="tuneSw" id="tuneSw"><button data-on="1">🎚️ On</button><button data-on="0">Off (plain)</button></div>
+    <div id="tuneKnobs">
+      <div class="tuneRow" data-k="bass"><span>Bass<small>the boom</small></span><button class="tuneB" data-d="-1" aria-label="Less bass">−</button><b id="tuneBass"></b><button class="tuneB" data-d="1" aria-label="More bass">+</button></div>
+      <div class="tuneRow" data-k="voice"><span>Voice<small>how clear the words are</small></span><button class="tuneB" data-d="-1" aria-label="Less voice">−</button><b id="tuneVoice"></b><button class="tuneB" data-d="1" aria-label="More voice">+</button></div>
+      <div class="tuneRow" data-k="treble"><span>Treble<small>the sparkle and hiss</small></span><button class="tuneB" data-d="-1" aria-label="Less treble">−</button><b id="tuneTreble"></b><button class="tuneB" data-d="1" aria-label="More treble">+</button></div>
+      <div class="lbl" style="margin:14px 0 0">Take out the deep rumble below <small class="dim">(higher = cleaner when loud, thinner sound)</small></div>
+      <div class="tuneCut" id="tuneCut"><button data-c="0">Off</button><button data-c="60">60</button><button data-c="80">80</button><button data-c="100">100</button><button data-c="120">120</button></div>
+      <button class="btn ghost" id="tuneReset" style="margin:12px 0 0" hidden>↩️ Back to the settings worked out for the bar</button>
+    </div>
+    <p class="hint" id="tuneMsg" style="margin:10px 0 0"></p>
+  </details>
   <div id="tvBtns" hidden class="tvRow"><button class="tvI on" id="tvTestPc"><i>📺</i><b>Karaoke on TV</b></button><button class="tvI" id="tvTestHome"><i>🏈</i><b>Game on TV</b></button><button class="tvI" id="pkJump"><i>🎛️</i><b>Karaoke controls</b></button></div>
   <p class="hint" id="tvMsg" style="margin:-6px 0 12px" hidden></p>
   <div id="songBox" hidden style="margin:0 0 12px">
@@ -4630,6 +4657,7 @@ $("#panelCheckBtn").onclick = async () => {
     const juke = sp.mode === "jukebox";
     const shown = ["pikaraoke", "bluetooth", "jukebox"].includes(sp.mode) ? sp.mode : "";
     if (window.volFollow) window.volFollow(shown);
+    if (window.tuneFollow) window.tuneFollow(shown);
     if (shown === "pikaraoke" && window.omLoad && !window._omAt) { window._omAt = 1; window.omLoad(); setInterval(() => !document.hidden && window.omLoad(), 60000); }
     const PKON = sp.mode === "pikaraoke", BT = sp.mode === "bluetooth";
     $("#spBox").hidden = PKON || BT; $("#pkBox").hidden = !PKON;
@@ -4927,6 +4955,53 @@ $("#panelCheckBtn").onclick = async () => {
     $("#paOut").onclick = e => { const b = e.target.closest("button[data-id]"); if (b && !b.classList.contains("on")) { toast("Switching the sound…"); paGo({device: b.dataset.id}); } };
     paGo(); setInterval(() => { if (!document.hidden && !paT) paGo(); }, 20000);   // (an HDMI output shows up when the TV is plugged in)
   }
+  // ---- 🎚️ sound tune: the karaoke PC's equalizer (barkaoke 124+). It works on the songs the PC's player plays
+  // (karaoke, sing-alongs, the open mic): not the TV's own sound, not the mics. The settings were worked out for
+  // the basement's small amp and speakers (Dec 14, 2026); this card switches it off or nudges it. ----
+  let tuneSt = null, tuneT = null, tuneAt = 0;
+  const tuneDb = x => (x > 0 ? "+" : "") + (+x || 0) + " dB";
+  const tunePaint = q => {
+    const box = $("#tuneBox");
+    box.classList.toggle("tuneOld", !q);
+    if (!q) {                                             // a karaoke PC older than 124 (or it didn't answer)
+      $("#tuneSum").textContent = "needs the PC's update";
+      $("#tuneMsg").textContent = "⚠️ The karaoke PC gets this with its next update (version 124). It updates by itself within 15 minutes when nobody is singing, or press Update Karaoke on its desktop.";
+      return; }
+    tuneSt = q;
+    box.classList.toggle("tuneOff", !q.on);
+    document.querySelectorAll("#tuneSw button").forEach(b => b.classList.toggle("on", (b.dataset.on === "1") === !!q.on));
+    $("#tuneBass").textContent = tuneDb(q.bass); $("#tuneVoice").textContent = tuneDb(q.voice); $("#tuneTreble").textContent = tuneDb(q.treble);
+    document.querySelectorAll("#tuneCut button").forEach(b => b.classList.toggle("on", +b.dataset.c === +q.cut));
+    $("#tuneReset").hidden = !!q.tuned;
+    $("#tuneSum").textContent = !q.on ? "Off" : q.tuned ? "On · set for the bar" : "On · your settings";
+    const tv = q.tv || "", late = q.on && (tv === "wait" || tv === "none" || /^err/.test(tv));
+    $("#tuneMsg").textContent = !q.on ? "Off: the karaoke PC's songs play just as they are."
+      : late ? "⏳ The TV screen's browser hasn't switched it on yet. It tries again by itself; if this stays, tell Claude (it says: " + tv + ")."
+      : (q.tuned ? "Set for the bar: the deep rumble the small amp can't play is taken out and the boom is turned down a little, so it stays clean when it's loud."
+                 : "Your own settings. ↩️ puts the worked-out ones back.")
+        + " Only the songs the karaoke PC plays: not the TV's own sound, not the mics." + (q.trim ? ` It plays ${q.trim} dB quieter at the same volume number, to leave room.` : "");
+  };
+  const tuneGo = async eq => {
+    tuneAt = Date.now();
+    try { const j = await kcall(Object.assign({action: "pc_audio"}, eq ? {eq} : {})); tunePaint(j.audio && j.audio.eq); }
+    catch (e) { tunePaint(null); }
+  };
+  $("#tuneSw").onclick = e => { const b = e.target.closest("button"); if (b) tuneGo({on: b.dataset.on === "1"}); };
+  $("#tuneCut").onclick = e => { const b = e.target.closest("button"); if (b) tuneGo({cut: +b.dataset.c}); };
+  $("#tuneReset").onclick = () => tuneGo({reset: true});
+  document.querySelectorAll("#tuneKnobs .tuneRow").forEach(row => row.onclick = e => {
+    const b = e.target.closest(".tuneB"); if (!b || !tuneSt) return;
+    const k = row.dataset.k, r = (tuneSt.range && tuneSt.range[k]) || [-12, 6];
+    tuneSt[k] = Math.max(r[0], Math.min(r[1], (+tuneSt[k] || 0) + (+b.dataset.d)));
+    row.querySelector("b").textContent = tuneDb(tuneSt[k]);     // the number moves at once; it goes out when the tapping stops
+    clearTimeout(tuneT); tuneT = setTimeout(() => { tuneT = null; tuneGo({[k]: tuneSt[k]}); }, 350);
+  });
+  // shown with the karaoke PC's controls (and always on a PC running on its own); read when it shows, then now and then
+  window.tuneFollow = mode => {
+    const on = mode === "pikaraoke" || document.body.classList.contains("standin");
+    $("#tuneBox").hidden = !on;
+    if (on && !tuneT && !document.hidden && Date.now() - tuneAt > 30000) tuneGo();
+  };
   // 🎲 open mic: on/off and which genres (several, or Random for anything)
   let omSt = null;
   const omPaint = o => {
