@@ -9555,14 +9555,35 @@ def make_handler(ctl, feed):
                             au = {"ok": False, "error": "This PC's player is too old for this (it needs version 120): " + str(e)[:60], "devices": []}
                         v = KARAOKE.view(); v["audio"] = au
                         return self.send(200, v)
+                    if j.get("action") == "pc_mouse":                # the phone as the karaoke PC's mouse, while the game window is big (PC 127+)
+                        try:
+                            body2 = {k: j[k] for k in ("dx", "dy", "click", "scroll", "key") if k in j}
+                            raw = PIKARAOKE.send("/api/corner/input", json.dumps(body2).encode(), "application/json", timeout=4)
+                            return self.send(200, json.loads(raw or b"{}"))
+                        except Exception as e:
+                            return self.send(200, {"ok": False, "error": str(e)[:80]})
                     if j.get("action") == "pc_corner":               # the game in a corner of the karaoke PC's screen (PC 126+)
                         try:
-                            body2 = {k: j[k] for k in ("on", "site", "url", "spot", "size", "sound", "big") if k in j}
+                            body2 = {k: j[k] for k in ("on", "site", "url", "spot", "size", "sound", "big", "fav_add", "fav_del") if k in j}
                             raw = PIKARAOKE.send("/api/corner", json.dumps(body2).encode(), "application/json", timeout=30) \
                                 if body2 else PIKARAOKE.call("/api/corner", timeout=8)
                             co = json.loads(raw or b"{}")
                         except Exception as e:
-                            co = {"ok": False, "error": "The karaoke PC needs its update for this (version 126): " + str(e)[:60]}
+                            msg = str(e)
+                            if isinstance(e, urllib.error.HTTPError) and e.code == 400:   # the PC said no to a link or a name: its own words
+                                try:
+                                    msg = json.loads(e.read() or b"{}").get("error") or msg
+                                except Exception:
+                                    pass
+                            elif "404" in msg:
+                                msg = "The karaoke PC needs its update for this (version 127)"
+                            co = {"ok": False, "error": msg[:120]}
+                            try:                                     # (keep the card painted: what it's set to now)
+                                cur = json.loads(PIKARAOKE.call("/api/corner", timeout=6) or b"{}")
+                                if cur.get("ok"):
+                                    co = dict(cur, msg=msg[:120])
+                            except Exception:
+                                pass
                         v = KARAOKE.view(); v["corner"] = co
                         return self.send(200, v)
                     if j.get("action") == "om":                      # the karaoke PC's open mic: on/off and genres

@@ -118,6 +118,12 @@
   .cornGrid button { font:inherit; font-weight:600; padding:12px 4px; border-radius:12px; border:2px solid #ffffff1f; background:#ffffff08; color:inherit; cursor:pointer; }
   .cornGrid button.on { border-color:#2ecc71; background:#2ecc7118; }
   #cornBox.cornOff .cornMore { opacity:.4; pointer-events:none; }
+  #cornFavs button { position:relative; padding-right:30px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #cornFavs button i { position:absolute; right:0; top:0; bottom:0; width:30px; display:flex; align-items:center; justify-content:center; font-style:normal; opacity:.55; }
+  #cornPad { height:230px; border-radius:14px; border:2px dashed #ffffff3a; background:#ffffff08; touch-action:none; user-select:none; -webkit-user-select:none;
+    display:flex; align-items:center; justify-content:center; text-align:center; padding:12px; margin:0 0 8px; opacity:.9; }
+  #cornPad.down { border-color:#2ecc71; background:#2ecc7112; }
+  #cornBox.cornOld .cornNew { display:none; }
   .cornLink { display:flex; gap:8px; margin:0 0 10px; }
   .cornLink input { flex:1; min-width:0; font:inherit; padding:11px; border-radius:12px; border:2px solid #ffffff1f; background:#ffffff08; color:inherit; }
   #tuneBox.tuneOff #tuneKnobs, #tuneBox.tuneOld #tuneKnobs, #tuneBox.tuneOld .tuneSw { opacity:.4; pointer-events:none; }
@@ -872,12 +878,21 @@
       <div class="lbl" style="margin:0 0 6px">Watch on</div>
       <div class="cornGrid" id="cornSite"></div>
       <div class="cornLink"><input id="cornUrl" type="url" placeholder="Or paste a link to the exact game"><button class="btn" id="cornGo" style="width:auto;margin:0">Open</button></div>
+      <div class="cornNew">
+        <div class="cornLink"><input id="cornName" type="text" maxlength="24" placeholder="Name it (ESPN, Lions game…)"><button class="btn ghost" id="cornSave" style="width:auto;margin:0">⭐ Save</button></div>
+        <div class="cornGrid two" id="cornFavs"></div>
+      </div>
       <div class="lbl" style="margin:0 0 6px">Corner</div>
       <div class="cornGrid two" id="cornSpot"><button data-s="tl">↖️ Top left</button><button data-s="tr">↗️ Top right</button><button data-s="bl">↙️ Bottom left</button><button data-s="br">↘️ Bottom right</button></div>
       <div class="lbl" style="margin:0 0 6px">Size</div>
       <div class="cornGrid" id="cornSize"><button data-z="s">Small</button><button data-z="m">Medium</button><button data-z="l">Large</button></div>
       <div class="cornGrid two" id="cornSound"><button data-v="0">🔇 Game muted</button><button data-v="1">🔊 Game sound</button></div>
       <button class="btn ghost" id="cornBig" style="margin:0">🖱️ Make it big to pick the game</button>
+      <div class="cornNew" id="cornPadBox" hidden style="margin:10px 0 0">
+        <div id="cornPad">Slide your finger here to move the PC's mouse.<br>Tap to click.</div>
+        <div class="cornGrid" id="cornKeys"><button data-c="left">🖱️ Click</button><button data-w="1">▲ Scroll</button><button data-w="-1">▼ Scroll</button>
+          <button data-k="esc">Esc</button><button data-k="enter">↵ Enter</button><button data-k="space">⏯ Space</button></div>
+      </div>
     </div>
     <p class="hint" id="cornMsg" style="margin:10px 0 0"></p>
   </details>
@@ -5083,16 +5098,19 @@ $("#panelCheckBtn").onclick = async () => {
   };
   // ---- 📺 the game in the corner (barkaoke 126+): a small window of YouTube TV / ESPN / Prime / Netflix kept on top of
   // the karaoke PC's screen, so the game shows in a corner over the karaoke or the music videos (Andrew, Dec 15). ----
-  let cornSt = null, cornAt = 0;
+  let cornSt = null, cornAt = 0, cornScale = 2.6;
   const cornPaint = c => {
     const box = $("#cornBox");
     if (!c || !c.ok) {
       box.classList.add("cornOff");
       $("#cornSum").textContent = "needs the PC's update";
-      $("#cornMsg").textContent = "⚠️ " + ((c && c.error) || "The karaoke PC gets this with its next update (version 126). It updates by itself within 15 minutes when nobody is singing, or press Update Karaoke on its desktop.");
+      $("#cornMsg").textContent = "⚠️ " + ((c && c.error) || "The karaoke PC gets this with its next update (version 127). It updates by itself within 15 minutes when nobody is singing, or press Update Karaoke on its desktop.");
       return; }
     cornSt = c;
     box.classList.toggle("cornOff", !c.on);
+    box.classList.toggle("cornOld", c.v !== 2);           // a PC still on 126: no saved buttons, no phone mouse yet
+    $("#cornFavs").innerHTML = (c.favs || []).map(f => `<button data-u="${esc(f.url)}" class="${c.url === f.url ? "on" : ""}">${esc(f.name)}<i data-x="${esc(f.url)}" aria-label="Remove">✕</i></button>`).join("");
+    $("#cornPadBox").hidden = !(c.on && c.big);
     document.querySelectorAll("#cornSw button").forEach(b => b.classList.toggle("on", (b.dataset.on === "1") === !!c.on));
     $("#cornSite").innerHTML = (c.sites || []).map(x => `<button data-id="${esc(x.id)}" class="${!c.url && x.id === c.site ? "on" : ""}">${esc(x.name)}</button>`).join("");
     document.querySelectorAll("#cornSpot button").forEach(b => b.classList.toggle("on", b.dataset.s === c.spot));
@@ -5102,10 +5120,15 @@ $("#panelCheckBtn").onclick = async () => {
     $("#cornBig").textContent = c.big ? "↘️ Back to the corner" : "🖱️ Make it big to pick the game";
     const name = c.url ? "your link" : ((c.sites || []).find(x => x.id === c.site) || {}).name || "";
     $("#cornSum").textContent = c.on ? "On · " + name : "Off";
-    $("#cornMsg").textContent = c.msg ? "⚠️ " + c.msg : !c.on
-      ? "Shows a game in a corner of the karaoke PC's screen, on top of the karaoke or the music videos. The TV has to be on the karaoke PC's input (the Karaoke on the TV tile)."
-      : c.big ? "It's big in the middle of the TV now. Use the PC's mouse and keyboard to sign in (only the first time) and pick the game, then tap Back to the corner."
-      : "The first time on each service: tap Make it big and sign in on the PC with its keyboard. It stays signed in after that." + (c.sound ? " The game's sound plays along with the music." : " The game is muted so the songs keep the speakers.");
+    const w = c.win || {}, behind = c.on && w.found && w.above === false;
+    const showing = c.on && c.title ? "Showing: " + c.title + ". " : "";
+    $("#cornMsg").textContent = c.msg ? "⚠️ " + c.msg
+      : behind ? "⚠️ The PC says the game window is still behind the karaoke page. Tell Claude: it can read why from here."
+      : !c.on ? "Shows a game in a corner of the karaoke PC's screen, on top of the karaoke or the music videos. The TV has to be on the karaoke PC's input (the Karaoke on the TV tile)."
+      : c.v !== 2 ? "The karaoke PC needs its next update (version 127) before the game stays in front, and for saved buttons and using this phone as the mouse. Press Update Karaoke on its desktop."
+      : c.big ? showing + "It's big in the middle of the TV. Slide your finger on the pad to move the PC's mouse and tap to click the game you want. Signing in (first time only) is done with the PC's own keyboard. Then tap Back to the corner."
+      : showing + "To change the game: tap a saved button, paste a link (in the YouTube TV app on your phone: Share, then Copy link), or tap Make it big and use this phone as the mouse." + (c.sound ? " The game's sound plays along with the music." : " The game is muted so the songs keep the speakers.");
+    cornScale = c.screen && c.screen[0] ? Math.max(1.5, c.screen[0] / 700) : 2.6;
   };
   const cornGo = async body => {
     cornAt = Date.now();
@@ -5122,6 +5145,36 @@ $("#panelCheckBtn").onclick = async () => {
   $("#cornSize").onclick = e => { const b = e.target.closest("button"); if (b) cornGo({size: b.dataset.z, big: false}); };
   $("#cornSound").onclick = e => { const b = e.target.closest("button"); if (b) cornGo({sound: b.dataset.v === "1"}); };
   $("#cornBig").onclick = () => cornGo({big: !(cornSt && cornSt.big)});
+  $("#cornSave").onclick = () => { const name = $("#cornName").value.trim(), u = $("#cornUrl").value.trim();
+    if (!name) return toast("Type a name for the button first");
+    if (u && !/^https:\/\//.test(u)) return toast("The link has to start with https://");
+    cornGo({fav_add: u ? {name, url: u} : {name}}).then(() => { $("#cornName").value = ""; }); };
+  $("#cornFavs").onclick = e => { const x = e.target.closest("i[data-x]"); if (x) return cornGo({fav_del: x.dataset.x});
+    const b = e.target.closest("button[data-u]"); if (b) cornGo({url: b.dataset.u, on: true}); };
+  // the phone as the PC's mouse (only while the game window is big): moves are added up and sent a few times a second
+  let padAcc = [0, 0], padBusy = false, padDown = null;
+  const padSend = async extra => {
+    const body = Object.assign({action: "pc_mouse"}, extra || {});
+    if (padAcc[0] || padAcc[1]) { body.dx = Math.round(padAcc[0]); body.dy = Math.round(padAcc[1]); padAcc = [0, 0]; }
+    if (Object.keys(body).length < 2) return;
+    padBusy = true;
+    try { const j = await (await fetch("/api/karaoke", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)})).json();
+      if (j && j.ok === false && j.error && extra) toast(j.error); } catch (e) {}
+    padBusy = false;
+    if (padAcc[0] || padAcc[1]) padSend();
+  };
+  const pad = $("#cornPad");
+  pad.onpointerdown = e => { e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (x) {}
+    padDown = {t: Date.now(), moved: 0, x: e.clientX, y: e.clientY}; pad.classList.add("down"); };
+  pad.onpointermove = e => { if (!padDown) return;
+    const dx = e.clientX - padDown.x, dy = e.clientY - padDown.y; padDown.x = e.clientX; padDown.y = e.clientY;
+    padDown.moved += Math.abs(dx) + Math.abs(dy); padAcc[0] += dx * cornScale; padAcc[1] += dy * cornScale;
+    if (!padBusy) padSend(); };
+  const padUp = () => { const d = padDown; padDown = null; pad.classList.remove("down");
+    if (d && d.moved < 8 && Date.now() - d.t < 350) padSend({click: "left"}); };
+  pad.onpointerup = padUp; pad.onpointercancel = () => { padDown = null; pad.classList.remove("down"); };
+  $("#cornKeys").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+    padSend(b.dataset.c ? {click: b.dataset.c} : b.dataset.w ? {scroll: +b.dataset.w * 2} : {key: b.dataset.k}); };
   window.cornFollow = mode => {
     const on = !document.body.classList.contains("standin");   // always on the Music tab (Andrew, Dec 15: he couldn't find it in the other modes)
     $("#cornBox").hidden = !on;
