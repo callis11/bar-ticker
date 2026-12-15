@@ -1055,3 +1055,6 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - The Fire TV moved from 192.168.4.29 to 192.168.4.33 (router gave it a new address). Saved live with `tv_set` (it's in the Pi's settings, not in the code).
 - The test then said "Connection refused": the TV answers, but ADB debugging is off on it. Andrew needs to turn on Settings → My Fire TV → Developer options → ADB debugging, then tap "Always allow" on the first try.
 - Suggested he reserve .33 for the Fire TV in the router so it doesn't move again.
+
+## Game in the corner (Dec 15, needs barkaoke 126)
+- New action `pc_corner` in ticker.py → the PC's `/api/corner`. index.html: `#cornBox` card on the Music tab (shown in karaoke / jukebox modes, hidden on Karaoke Go), `cornFollow()` called next to `tuneFollow()`. Service buttons, paste-a-link, corner, size, mute / game sound, "Make it big to pick the game".

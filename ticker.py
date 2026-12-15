@@ -9542,6 +9542,16 @@ def make_handler(ctl, feed):
                             au = {"ok": False, "error": "This PC's player is too old for this (it needs version 120): " + str(e)[:60], "devices": []}
                         v = KARAOKE.view(); v["audio"] = au
                         return self.send(200, v)
+                    if j.get("action") == "pc_corner":               # the game in a corner of the karaoke PC's screen (PC 126+)
+                        try:
+                            body2 = {k: j[k] for k in ("on", "site", "url", "spot", "size", "sound", "big") if k in j}
+                            raw = PIKARAOKE.send("/api/corner", json.dumps(body2).encode(), "application/json", timeout=30) \
+                                if body2 else PIKARAOKE.call("/api/corner", timeout=8)
+                            co = json.loads(raw or b"{}")
+                        except Exception as e:
+                            co = {"ok": False, "error": "The karaoke PC needs its update for this (version 126): " + str(e)[:60]}
+                        v = KARAOKE.view(); v["corner"] = co
+                        return self.send(200, v)
                     if j.get("action") == "om":                      # the karaoke PC's open mic: on/off and genres
                         try:
                             body = {k: j[k] for k in ("on", "genres") if k in j}
