@@ -113,6 +113,12 @@
   .tuneB { width:50px; height:50px; flex:0 0 50px; border-radius:50%; border:none; background:#4a8af4; color:#fff; font-size:30px; font-weight:700; line-height:1; cursor:pointer; touch-action:manipulation; }
   .tuneB:active { transform:scale(.94); }
   .tuneCut { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:6px 0 0; }
+  #wifiBox > summary { cursor:pointer; list-style:none; display:block; font-weight:700; overflow:hidden; }
+  #wifiBox > summary::-webkit-details-marker { display:none; }
+  #wifiBox > summary > small { float:right; margin-top:2px; font-weight:400; opacity:.75; font-size:13px; }
+  #wifiList button { display:block; width:100%; text-align:left; margin:0 0 6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #wifiList button.on { border-color:#2ecc71; }
+  #wifiList button small { float:right; opacity:.7; font-weight:400; }
   #cornBox > summary { cursor:pointer; list-style:none; display:block; font-weight:700; overflow:hidden; }   /* (not flex: old iPads' Safari won't open a card whose title is flex) */
   #cornBox > summary > small { float:right; margin-top:2px; }
   #cornBox > summary::-webkit-details-marker { display:none; }
@@ -863,6 +869,19 @@
     <div class="paOut" id="outList"></div>
     <p class="hint" id="outMsg" style="margin:6px 0 0"></p>
   </div>
+  <details id="wifiBox" class="volBox awayOnly">
+    <summary><span>📶 Wi-Fi</span><small id="wifiSum"></small></summary>
+    <p class="hint" id="wifiNow" style="margin:10px 0 8px"></p>
+    <div id="wifiList"></div>
+    <div id="wifiPick" hidden style="margin:6px 0">
+      <div class="lbl" style="margin:0 0 6px" id="wifiPickName"></div>
+      <input id="wifiPw" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="This Wi-Fi's password" style="width:100%;box-sizing:border-box">
+      <label class="hint" style="display:block;margin:6px 0"><input type="checkbox" id="wifiShow"> Show password</label>
+      <button id="wifiJoin" style="width:100%">Join</button>
+    </div>
+    <button id="wifiScan" style="width:100%;margin-top:4px">🔄 Look again</button>
+    <p class="hint" id="wifiMsg" style="margin:8px 0 0">At a new house: turn on your iPhone hotspot first (Karaoke Go joins it by itself), then pick the house's Wi-Fi here. Karaoke Go switches to it; join your phone to the same Wi-Fi and scan the code on the TV again.</p>
+  </details>
   <details id="cornBox" class="volBox" hidden>
     <summary><span>📺 Game in the corner</span><small id="cornSum"></small></summary>
     <div class="cornGrid two" id="cornSw"><button data-on="1">📺 On</button><button data-on="0">Off</button></div>
@@ -7338,6 +7357,66 @@ $("#panelCheckBtn").onclick = async () => {
     if ($("#remoteBox").open) f.src = (here || ((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
     else f.removeAttribute("src");
   });
+  let wifiSel = null, wifiPoll = 0;
+  const wifiPaint = (w) => {
+    if (!w || !w.ok) {
+      $("#wifiSum").textContent = "";
+      $("#wifiNow").textContent = "⚠️ " + (w && w.error || "Karaoke Go didn't answer.");
+      return;
+    }
+    const n = w.now || {};
+    $("#wifiSum").textContent = n.ssid || "not on Wi-Fi";
+    $("#wifiNow").textContent = n.ssid ? "Karaoke Go is on " + n.ssid + (n.signal ? " (" + n.signal + "% signal)" : "") + "." : n.card === false ? "This PC has no Wi-Fi card (a cable, maybe)." : "Karaoke Go isn't on any Wi-Fi.";
+    $("#wifiList").innerHTML = (w.nets || []).length ? w.nets.map((x) => '<button data-s="'.concat(esc(x.ssid), '" class="').concat(x.on ? "on" : "", '">').concat(x.open ? "" : "🔒 ").concat(esc(x.ssid), "<small>").concat(x.on ? "on it" : x.known ? "known · " + x.signal + "%" : x.signal + "%", "</small></button>")).join("") : '<p class="hint">No networks seen yet. Tap Look again in a few seconds.</p>';
+    const l = w.last;
+    if (w.busy) $("#wifiMsg").textContent = "Switching to " + (l && l.ssid || "the new Wi-Fi") + "… Join your phone to it, then scan the code on the TV again.";
+    else if (l && Date.now() / 1e3 - l.at < 600) $("#wifiMsg").textContent = (l.ok ? "✅ " : "⚠️ ") + l.msg;
+  };
+  const wifiGo = async (body) => {
+    try {
+      const j = await kcall(Object.assign({ action: "pc_wifi" }, body || {}));
+      wifiPaint(j);
+      return j;
+    } catch (e) {
+      wifiPaint({ ok: false, error: "Karaoke Go didn't answer." });
+    }
+  };
+  $("#wifiBox").addEventListener("toggle", () => {
+    clearInterval(wifiPoll);
+    if ($("#wifiBox").open) {
+      wifiGo({ scan: true });
+      wifiPoll = setInterval(() => {
+        if (!document.hidden) wifiGo();
+      }, 6e3);
+    }
+  });
+  $("#wifiScan").onclick = () => {
+    toast("Looking…");
+    wifiGo({ scan: true });
+  };
+  $("#wifiList").onclick = (e) => {
+    const b = e.target.closest("button[data-s]");
+    if (!b) return;
+    wifiSel = b.dataset.s;
+    $("#wifiPick").hidden = false;
+    $("#wifiPw").value = "";
+    $("#wifiPickName").textContent = "Join " + wifiSel + ":";
+    $("#wifiPw").focus();
+  };
+  $("#wifiShow").onchange = () => {
+    $("#wifiPw").type = $("#wifiShow").checked ? "text" : "password";
+  };
+  $("#wifiJoin").onclick = async () => {
+    if (!wifiSel) return;
+    const pw = $("#wifiPw").value;
+    if (pw && (pw.length < 8 || pw.length > 63)) return toast("Wi-Fi passwords are 8 to 63 characters");
+    const j = await wifiGo({ join: wifiSel, password: pw });
+    if (j && j.ok) {
+      $("#wifiPick").hidden = true;
+      $("#wifiPw").value = "";
+      $("#wifiMsg").textContent = j.msg;
+    } else if (j && j.error) toast(j.error);
+  };
   window.cornFollow = (mode) => {
     const on = true;
     $("#cornBox").hidden = !on;

@@ -9588,6 +9588,16 @@ def make_handler(ctl, feed):
                             return self.send(200, json.loads(raw or b"{}"))
                         except Exception as e:
                             return self.send(200, {"ok": False, "error": str(e)[:80]})
+                    if j.get("action") == "pc_wifi":                 # Karaoke Go's Wi-Fi: look, scan, join (barkaoke 142+; admin PIN on a traveller)
+                        try:
+                            body2 = {k: j[k] for k in ("join", "password", "scan") if k in j}
+                            raw = PIKARAOKE.send("/api/wifi", json.dumps(body2).encode(), "application/json", timeout=25)
+                            return self.send(200, json.loads(raw or b"{}"))
+                        except Exception as e:
+                            msg = str(e)
+                            if "404" in msg:
+                                msg = "Karaoke Go needs its update for this (version 142)"
+                            return self.send(200, {"ok": False, "error": msg[:120]})
                     if j.get("action") == "pc_corner":               # the game in a corner of the karaoke PC's screen (PC 126+)
                         try:
                             body2 = {k: j[k] for k in ("on", "site", "url", "spot", "size", "sound", "big", "fav_add", "fav_del") if k in j}
