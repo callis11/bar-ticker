@@ -6838,6 +6838,8 @@ class PiKaraoke:
         return "ticker" if self.cfg.get("where") == "ticker" else ("both" if self.cfg.get("words", True) is not False else "tv")
 
     def words_on(self):
+        if STANDIN[0]:                                # a karaoke PC standing in has no LED sign: no words to line up
+            return False                              # (Karaoke Go's Atom spent time on lyric lookups for nothing)
         return self.where() != "tv"
 
     def offset(self):
@@ -7653,7 +7655,7 @@ def pikaraoke_loop():
                     key = None                                               # ...and when the song is seen again, load its words again
                 if n is not None and not name:                              # (before: the words stayed off for the rest of that song)
                     key = None
-                time.sleep(1 if n is not None else 3)
+                time.sleep((2.5 if STANDIN[0] else 1) if n is not None else 3)
                 continue
             k = (name, n.get("now_playing_url"))
             if k != key:                                                     # a new song: ask the karaoke PC for its words
