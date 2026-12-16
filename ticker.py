@@ -9050,6 +9050,16 @@ def make_handler(ctl, feed):
                 if name == "manifest.json":
                     body = body.replace(b'"Bar Ticker"', b'"Bar Ticker Pi"')
                 self.send(200, body, STATIC_FILES[name])
+            elif path in ("/ipad", "/ipad-play"):         # old-iPad copies (iOS 12), made by tools/ipad/build.py
+                if path == "/ipad" and admin_gate() and not self.is_admin():
+                    return self.send(302, b"", "text/plain", {"Location": "/ipad-play?admin=1"})
+                try:
+                    page = open(os.path.join(HERE, path.lstrip("/") + ".html"), "rb").read()
+                except OSError:
+                    return self.send(404, b"The iPad pages aren't built yet (tools/ipad/build.py)", "text/plain")
+                if STANDIN[0]:
+                    page = self.page_body(page)
+                self.send(200, page, "text/html; charset=utf-8")
             elif path == "/play":                         # the trivia game page for everyone's phones
                 page = open(os.path.join(HERE, "play.html"), "rb").read()
                 if STANDIN[0]:                             # the karaoke PC standing in: guests get the Music part only

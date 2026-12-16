@@ -14,7 +14,8 @@ if [ "$before" != "$after" ]; then
     #   alerts/     alerts you send from the laptop page; the ticker loads them by itself
     #   mini/       the Ticker Mini gift tickers' own program (runs on their own boards, never on this Pi)
     #   HANDOFF.md  notes for the next chat
-    if git diff --name-only "$before" "$after" | grep -qvE '^(alerts/|mini/|HANDOFF\.md$)'; then
+    #   ipad.html, ipad-play.html  the old-iPad pages (read fresh on every visit) and their build script
+    if git diff --name-only "$before" "$after" | grep -qvE '^(alerts/|mini/|HANDOFF\.md$|ipad\.html$|ipad-play\.html$|tools/ipad/|\.github/)'; then
         echo "updated $before -> $after, restarting ticker"
         systemctl restart ticker
     else

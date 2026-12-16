@@ -1,0 +1,23 @@
+# Rebuilds the old-iPad copies (ipad.html, ipad-play.html) whenever index.html or play.html changes,
+# so the iPad never falls behind the real pages. See tools/ipad/build.py.
+name: iPad pages
+on:
+  push:
+    branches: [main]
+    paths: [index.html, play.html, tools/ipad/build.py]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - run: python3 tools/ipad/build.py
+      - run: |
+          git config user.name "ipad-build"
+          git config user.email "ipad-build@users.noreply.github.com"
+          git add ipad.html ipad-play.html
+          git diff --cached --quiet || (git commit -m "iPad pages: rebuilt from index.html / play.html" && git pull --rebase && git push)

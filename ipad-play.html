@@ -1,0 +1,1517 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- OLD-iPAD COPY made by tools/ipad/build.py from play.html. Don't edit: change play.html and rerun the build. -->
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<title>Bar Night</title>
+<link rel="icon" href="/play-32.png">
+<link rel="apple-touch-icon" href="/play-180.png">
+<link rel="manifest" href="/play-manifest.json">
+<meta name="apple-mobile-web-app-title" content="Bar Night">
+<meta name="application-name" content="Bar Night">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  :root { --bg:#0b0d12; --card:#151922; --line:#262c38; --dim:#8b93a3; --gold:#ffbe00; --ok:#18d46a; --bad:#ff4646; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:#fff; font:17px/1.35 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+         min-height:100vh; display:flex; flex-direction:column; padding:max(16px, env(safe-area-inset-top)) 16px 24px; }
+  h1 { font-size:22px; margin:0; letter-spacing:.5px; }
+  h1 b { color:var(--gold); }
+  .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+  .pill { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:5px 12px; font-size:14px; color:var(--dim); }
+  .pill b { color:#fff; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; }
+  .big { font-size:26px; font-weight:700; text-align:center; margin:6px 0; }
+  .dim { color:var(--dim); } .center { text-align:center; }
+  input { width:100%; font:inherit; font-size:22px; padding:14px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:#fff; text-align:center; }
+  button.go { width:100%; margin-top:12px; font:inherit; font-size:20px; font-weight:700; padding:15px; border:0; border-radius:12px; background:var(--gold); color:#000; }
+  .q { font-size:21px; font-weight:600; margin:4px 0 14px; }
+  .cat { font-size:13px; color:var(--gold); letter-spacing:1px; text-transform:uppercase; }
+  .timer { display:flex; align-items:center; gap:12px; margin:6px 0 12px; }
+  .timer .bar { flex:1; margin:0; }
+  #cd { font-size:30px; font-weight:800; color:var(--gold); min-width:40px; text-align:right; font-variant-numeric:tabular-nums; }
+  #cd.low { color:var(--bad); }
+  .bar { height:6px; border-radius:3px; background:#262c38; overflow:hidden; margin:10px 0 14px; }
+  .bar i { display:block; height:100%; background:var(--gold); transition:width .2s linear; }
+  .choices { display:grid; gap:10px; }
+  .choices button { font:inherit; font-size:19px; font-weight:600; color:#fff; text-align:left; padding:16px 14px; border-radius:14px;
+                    border:2px solid transparent; display:flex; gap:12px; align-items:center; }
+  .choices button span.l { flex:0 0 34px; height:34px; border-radius:50%; background:#0006; display:grid; place-items:center; font-weight:800; }
+  .c0 { background:#7a1f1f; } .c1 { background:#1d3f7a; } .c2 { background:#7a5b00; } .c3 { background:#0d6638; }
+  .choices.picked button { opacity:.55; } .choices.picked button.mine { opacity:1; border-color:#fff; }
+  .choices.done button { opacity:.35; } .choices.done button.mine { opacity:1; border-color:#fff; }
+  .choices.shown button.right { opacity:1; border-color:var(--ok); box-shadow:0 0 0 3px #18d46a55; }
+  .ans { border-radius:14px; padding:14px; text-align:center; margin:4px 0 6px; border:2px solid var(--ok); }
+  .ans small { display:block; font-size:12px; letter-spacing:1.5px; opacity:.8; }
+  .ans b { display:block; font-size:24px; margin-top:4px; }
+  .result { font-size:34px; font-weight:800; text-align:center; margin:8px 0 2px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  .board { margin-top:14px; }
+  .row { display:flex; justify-content:space-between; padding:9px 4px; border-bottom:1px solid var(--line); font-size:18px; }
+  .row:last-child { border:0; }
+  .row.me { color:var(--gold); font-weight:700; }
+  .names { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:12px; }
+  .names span { background:#0b0d12; border:1px solid var(--line); border-radius:14px; padding:4px 10px; font-size:15px; }
+  .sw { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin:-4px 0 14px; }   /* the tabs that show share the whole width */
+  #swAdmin { display:none; } body.traveller #swAdmin { display:block; }
+  #pinBox { position:fixed; inset:0; z-index:50; background:#000c; display:flex; align-items:center; justify-content:center; padding:20px; }
+  #pinBox[hidden] { display:none; }
+  #pinBox .in { width:100%; max-width:340px; background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; text-align:center; }
+  #pinBox h3 { margin:0 0 4px; font-size:20px; }
+  #pinBox input { width:100%; box-sizing:border-box; font:inherit; font-size:30px; letter-spacing:10px; text-align:center; padding:12px; margin:12px 0 6px; border-radius:12px; border:1px solid var(--line); background:#0008; color:inherit; }
+  #pinBox .pinRow { display:flex; gap:8px; margin-top:10px; }
+  #pinBox .pinRow button { flex:1; margin:0; font:inherit; font-size:17px; font-weight:700; padding:13px; border-radius:12px; border:1px solid var(--line); background:none; color:inherit; }
+  #pinBox .pinRow button.pinOk { background:var(--gold); color:#000; border-color:var(--gold); }
+  #pinErr { min-height:20px; margin:0; color:#ff8a8a; font-size:14px; }
+  .sw button { font:inherit; font-weight:700; padding:10px 4px; white-space:nowrap; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--dim); }
+  .sw button.on { background:var(--gold); color:#000; border-color:var(--gold); }
+  .song { display:flex; gap:10px; align-items:center; width:100%; text-align:left; font:inherit; color:#fff; background:#0b0d12;
+          border:1px solid var(--line); border-radius:12px; padding:8px; margin-top:8px; }
+  .teamPick { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-top:8px; }
+  .teamPick button { font:inherit; font-weight:800; font-size:18px; padding:12px 6px; border-radius:12px; border:2px solid var(--tc); background:#0b0d12; color:var(--tc); }
+  .teamPick button.on { background:var(--tc); color:#000; }
+  .teamPick small { display:block; font-size:12px; font-weight:600; opacity:.8; }
+  .vote { flex:none; font:inherit; font-weight:800; font-size:15px; padding:7px 11px; border-radius:10px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
+  .vote.on { background:var(--gold); color:#000; border-color:var(--gold); }
+  .vskip { margin-top:10px; width:100%; font:inherit; font-weight:700; font-size:15px; padding:10px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:#ff8a8a; }
+  .vskip:disabled { opacity:.5; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding:10px 0 6px; margin:0 -4px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chips button { flex:none; font:inherit; font-size:15px; font-weight:700; padding:9px 12px; border-radius:999px; border:1px solid var(--line); background:#0b0d12; color:var(--dim); }
+  .chips button.on { background:var(--gold); color:#000; border-color:var(--gold); }
+  #sgTabs { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; overflow:visible; margin:0; padding:10px 0 8px; }   /* every list in sight, three across */
+  #sgTabs button { flex:initial; min-width:0; min-height:46px; padding:6px 4px; font-size:13.5px; line-height:1.15; border-radius:12px; text-align:center; overflow-wrap:anywhere; }
+  .idea { display:flex; align-items:center; gap:10px; padding:9px 2px; border-bottom:1px solid var(--line); }
+  .idea:last-child { border:0; }
+  .idea .n { width:22px; color:var(--dim); font-weight:700; text-align:right; flex:none; }
+  .idea span.t { flex:1; min-width:0; }
+  .idea b { display:block; font-size:16px; } .idea small { color:var(--dim); font-size:13px; }
+  .idea small.done { color:var(--ok); display:block; } .idea small.soon { display:block; }
+  #flash { position:fixed; left:12px; right:12px; bottom:calc(14px + env(safe-area-inset-bottom)); z-index:50; padding:14px 16px; border-radius:14px;
+    background:#16a34a; color:#fff; font-weight:700; font-size:17px; line-height:1.3; text-align:center; box-shadow:0 8px 30px #000a;
+    transform:translateY(140%); transition:transform .25s; pointer-events:none; }
+  #flash.on { transform:none; } #flash.bad { background:#b91c1c; } #flash small { display:block; font-weight:500; opacity:.9; margin-top:2px; }
+  .idea button.added { background:#16a34a; color:#fff; }
+  .rowBtns { display:flex; gap:6px; align-items:center; flex:none; }
+  button.unpick { background:#3b1d22; color:#fca5a5; border:1px solid #7f1d1d; border-radius:10px; padding:8px 10px; font-weight:700; font-size:14px; }
+  .idea button { flex:none; font:inherit; font-weight:700; font-size:15px; padding:8px 12px; border-radius:10px; border:0; background:var(--gold); color:#000; }
+  .more { width:100%; margin-top:10px; font:inherit; font-weight:700; font-size:16px; padding:11px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:var(--gold); }
+  .pager { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; }
+  .pager span { color:var(--dim); font-weight:700; }
+  .pager button { font:inherit; font-weight:800; font-size:18px; width:64px; padding:9px; border-radius:12px; border:1px solid var(--line); background:#0b0d12; color:#fff; }
+  .pager button:disabled { opacity:.3; }
+  .idea button.wait { background:#262c38; color:var(--dim); }
+  .prep { height:6px; background:#1d222b; border-radius:3px; overflow:hidden; margin:6px 0 2px; position:relative; }
+  .prep i { display:block; height:100%; background:linear-gradient(90deg,var(--ok),#7ef0a8,var(--ok)); background-size:200% 100%;
+            border-radius:3px; transition:width 1s; animation:prepmove 1.2s linear infinite; }
+  @keyframes prepmove { to { background-position:-200% 0; } }
+  .prepl { display:block; color:var(--ok); font-size:13px; }
+  .song img { width:44px; height:44px; border-radius:6px; flex:none; background:#222; }
+  .song b { display:block; font-size:16px; } .song small { display:block; color:var(--dim); font-size:14px; } .song small.ver { color:var(--ok); font-weight:600; }
+  .pg { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px; margin-bottom:10px; }
+  .pg .meta { display:flex; justify-content:space-between; font-size:13px; color:var(--dim); margin-bottom:8px; }
+  .pg .tm { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .pg .tm button { font:inherit; font-size:18px; font-weight:700; color:#fff; background:#0b0d12; border:2px solid var(--line);
+                   border-radius:12px; padding:10px 6px; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .pg .tm button img { width:28px; height:28px; object-fit:contain; }
+  .pg .tm button.mine { border-color:var(--gold); background:#2a2200; }
+  .pg .tm button.won { border-color:var(--ok); } .pg .tm button.lost { border-color:var(--bad); opacity:.7; }
+  .pg .tm button:disabled { cursor:default; }
+  .crown { font-size:54px; text-align:center; }
+  a.change { color:var(--dim); font-size:14px; }
+  .kchip { flex:1; padding:10px 6px; border-radius:12px; border:2px solid #ffffff22; background:#ffffff0a; color:inherit; font:inherit; font-weight:700; font-size:15px; }
+  .kchip.on { border-color:var(--gold); background:#ffc40022; }
+  .kchip small { display:block; font-weight:500; font-size:12px; opacity:.75; margin-top:3px; }
+</style>
+</head>
+<body>
+<div class="top"><h1>BAR <b>NIGHT</b></h1><span id="ttl" hidden></span><div class="pill" id="me" hidden></div></div>
+<div class="sw" id="sw"><button data-v="trivia">🧠 Trivia</button><button data-v="sing">🎵 Music</button><button data-v="pick">🏈 Pick'em</button><button data-v="admin" id="swAdmin">🔒 Admin</button></div>
+<div id="pinBox" hidden><div class="in"><h3>🔒 Admin</h3><p class="hint" style="margin:0">Volume, what plays when nobody's singing, and this PC's sound.</p>
+  <input id="pinIn" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
+  <p id="pinErr"></p><div class="pinRow"><button id="pinNo">Cancel</button><button class="pinOk" id="pinGo">Open</button></div></div></div>
+<div id="app"><div class="card center dim">Loading…</div></div>
+<div id="pick" hidden>
+  <div class="card" id="pkName" hidden>
+    <div class="big">What's your name?</div>
+    <p class="dim center" style="margin-top:0">Pick tonight's winners. A point for every one you get right.</p>
+    <input id="pkNm" maxlength="14" autocomplete="nickname" placeholder="Name">
+    <button class="go" id="pkSave">Next</button>
+  </div>
+  <div id="pkMain" hidden>
+    <div class="card" style="margin-bottom:12px"><div class="cat">Pick'em leaders</div><div id="pkBoard"></div></div>
+    <div class="cat" style="margin:4px 2px 8px">Tonight's games · tap who wins</div>
+    <div id="pkGames"></div>
+    <p style="margin:10px 0 0" class="center"><a class="change" href="#" id="pkChg">Change name</a></p>
+  </div>
+</div>
+<div id="sing" hidden>
+  <div class="card" id="sgName" hidden>
+    <div class="big">What's your name?</div>
+    <p class="dim center" style="margin-top:0">So everyone knows who's up.</p>
+    <input id="sgNm" maxlength="14" autocomplete="nickname" placeholder="Name">
+    <button class="go" id="sgSave">Next</button>
+  </div>
+  <div id="sgMain" hidden>
+    <div class="card" id="sgNow" style="margin-bottom:12px"></div>
+    <div class="card">
+      <div class="cat" id="sgPickCat">Pick your song</div>
+      <div id="sgKind" style="display:none;gap:8px;margin-top:8px"><button class="kchip" data-k="video">🎶 Sing along<small>The real song + the words</small></button><button class="kchip" data-k="karaoke">🎤 Karaoke<small>Just the music. You sing it.</small></button></div>
+      <div style="display:flex;gap:8px;margin-top:8px"><input id="sgQ" placeholder="Song or artist" enterkeyhint="search" style="font-size:18px;text-align:left"><button class="go" id="sgFind" style="width:auto;margin:0;padding:0 18px">Find</button></div>
+      <div id="sgRes"></div>
+      <p class="dim center" id="sgMsg" style="margin:10px 0 0"></p>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="cat">Need an idea?</div>
+      <div class="chips" id="sgTabs"></div>
+      <p class="dim" id="sgTabNote" style="margin:4px 0 6px;font-size:14px"></p>
+      <div id="sgIdeas"></div>
+    </div>
+    <div class="card" style="margin-top:12px"><div class="cat">Up next</div><div id="sgLine"></div>
+      <p style="margin:10px 0 0" class="center"><a class="change" href="#" id="sgChg">Change name</a></p></div>
+  </div>
+  <div class="card center" id="sgOff" hidden><div class="big">Song requests aren't set up yet</div><p class="dim">The ticker's owner connects Spotify on the Music tab first.</p></div>
+</div>
+
+<script>
+(() => {
+  if (!(location.hostname.endsWith("github.io") || location.hash.startsWith("#demo") || location.protocol === "file:")) return;
+  const real = window.fetch.bind(window);
+  const json = (o) => Promise.resolve(new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } }));
+  const Q = [
+    { cat: "NFL", q: "Who holds the NFL single-season rushing record?", choices: ["Eric Dickerson", "Barry Sanders", "Adrian Peterson", "Jamal Lewis"], right: 0 },
+    { cat: "MICHIGAN", q: "What bridge connects Michigan's two peninsulas?", choices: ["Ambassador Bridge", "Mackinac Bridge", "Blue Water Bridge", "Zilwaukee Bridge"], right: 1 },
+    { cat: "MOVIES", q: "Which actor played Forrest Gump?", choices: ["Tom Cruise", "Kevin Costner", "Tom Hanks", "Robin Williams"], right: 2 }
+  ];
+  const BOTS = ["Mike", "Sue"];
+  const G = { state: "lobby", t0: 0, n: 0, secs: 15, me: null, score: { Mike: 0, Sue: 0 }, right: { Mike: 0, Sue: 0 }, pick: null, changed: false, last: null };
+  function tick() {
+    const now = Date.now() / 1e3;
+    for (let k = 0; k < 5; k++) {
+      if (G.state === "lobby" && G.me && now - G.t0 >= 5) {
+        G.state = "go";
+        G.t0 = now;
+        G.n = 0;
+      } else if (G.state === "go" && now - G.t0 >= 4) {
+        G.state = "question";
+        G.t0 += 4;
+        G.pick = null;
+        G.changed = false;
+      } else if (G.state === "question" && now - G.t0 >= G.secs) {
+        const q = Q[G.n];
+        G.last = 0;
+        for (const b of BOTS) if (Math.random() < 0.55) {
+          G.score[b] += 100 + (Math.random() * 90 | 0);
+          G.right[b]++;
+        }
+        if (G.pick === q.right) {
+          G.last = 100 + Math.max(0, 100 - G.took / G.secs * 100 | 0);
+          G.score[G.me] += G.last;
+          G.right[G.me]++;
+        }
+        G.state = "reveal";
+        G.t0 += G.secs;
+      } else if (G.state === "reveal" && now - G.t0 >= 9) {
+        G.n++;
+        if (G.n >= Q.length) {
+          G.state = "final";
+          G.t0 = now;
+        } else {
+          G.state = "question";
+          G.t0 += 9;
+          G.pick = null;
+          G.changed = false;
+        }
+      } else if (G.state === "final" && now - G.t0 >= 25) {
+        G.state = "lobby";
+        G.t0 = now;
+        for (const k2 of Object.keys(G.score)) {
+          G.score[k2] = 0;
+          G.right[k2] = 0;
+        }
+      } else break;
+    }
+  }
+  function view() {
+    var _a;
+    tick();
+    const now = Date.now() / 1e3, q = Q[Math.min(G.n, Q.length - 1)];
+    const names = [...BOTS, ...G.me ? [G.me] : []];
+    const board = names.map((n) => ({ name: n, score: G.score[n] || 0 })).sort((a, b) => b.score - a.score);
+    const v = { state: G.state, players: names.length, names, secs: G.secs, rounds: 3, sets: 1, set: 1, sets_total: 1, board };
+    if (location.hash.includes("teams")) {
+      const TN = [["RED", "#ff4646"], ["BLUE", "#3c96ff"]], team = (n) => {
+        var _a2;
+        return n === G.me ? (_a2 = G.team) != null ? _a2 : 0 : BOTS.indexOf(n) % 2;
+      };
+      v.teams_n = 2;
+      v.team_names = TN.map(([n, c], i) => ({ name: n, color: c, n: names.filter((x) => team(x) === i).length }));
+      v.teams = TN.map(([n, c], i) => {
+        const mem = names.filter((x) => team(x) === i), tot = mem.reduce((a, x) => a + (G.score[x] || 0), 0);
+        const best = mem.slice().sort((a, b) => (G.score[b] || 0) - (G.score[a] || 0))[0] || "";
+        return { team: i, name: n, color: c, score: mem.length ? Math.round(tot / mem.length) : 0, total: tot, n: mem.length, mvp: best, mvp_score: G.score[best] || 0 };
+      }).sort((a, b) => b.score - a.score);
+    }
+    if (["go", "question", "reveal"].includes(G.state))
+      Object.assign(v, {
+        n: G.n + 1,
+        total: Q.length,
+        cat: q.cat,
+        q: q.q,
+        choices: q.choices,
+        answered: (G.pick != null) + Math.min(2, (now - G.t0) / 4 | 0),
+        left: G.state === "go" ? 4 - (now - G.t0) : G.secs - (now - G.t0),
+        right: q.right,
+        answer: q.choices[q.right],
+        got: 1
+      });
+    if (G.state === "lobby") v.state = "off";
+    if (G.me) v.me = {
+      name: G.me,
+      score: G.score[G.me],
+      right: G.right[G.me],
+      rank: board.findIndex((r) => r.name === G.me) + 1,
+      pick: G.pick,
+      changed: G.changed,
+      points: G.state === "reveal" || G.state === "final" ? G.last : null,
+      team: (_a = G.team) != null ? _a : 0
+    };
+    return v;
+  }
+  const K = { requests: [{ who: "Sue", track: "Don't Stop Believin'", artist: "Journey" }] };
+  const SONGS = [
+    "Sweet Caroline · Neil Diamond",
+    "Livin' on a Prayer · Bon Jovi",
+    "Friends in Low Places · Garth Brooks",
+    "Mr. Brightside · The Killers",
+    "Don't Stop Believin' · Journey",
+    "Wagon Wheel · Darius Rucker"
+  ];
+  const day = /* @__PURE__ */ new Date();
+  day.setHours(19, 0, 0, 0);
+  const PK = { games: [
+    { id: "1", league: "NFL", away: "GB", home: "DET", t: 0, state: "pre" },
+    { id: "2", league: "NBA", away: "BOS", home: "DET", t: 30, state: "pre" },
+    { id: "3", league: "CBB", away: "MSU", home: "DUKE", t: 90, state: "pre" },
+    { id: "4", league: "NHL", away: "DET", home: "TOR", t: 60, state: "pre" }
+  ], picks: {} };
+  window.fetch = (url, opt = {}) => {
+    const u = String(url), body = opt.body ? JSON.parse(opt.body) : null;
+    if (u.startsWith("/api/game")) {
+      if (body && body.action === "join") {
+        G.me = String(body.name || "You").slice(0, 14);
+        G.score[G.me] = G.score[G.me] || 0;
+        G.right[G.me] = G.right[G.me] || 0;
+        if (G.state === "lobby") G.t0 = Date.now() / 1e3;
+        return json({ pid: "demo-" + G.me });
+      }
+      if (body && body.action === "team") {
+        G.team = +body.team;
+        return json(view());
+      }
+      if (body && body.action === "answer") {
+        tick();
+        if (G.state === "question" && (G.pick == null || !G.changed && G.pick !== body.choice)) {
+          G.changed = G.pick != null;
+          G.pick = body.choice;
+          G.took = Date.now() / 1e3 - G.t0;
+        }
+        return json({ ok: true });
+      }
+      const v = view();
+      if (!u.includes("pid=demo")) delete v.me;
+      return json(v);
+    }
+    if (u.startsWith("/api/songs")) {
+      if (u.includes("ready=1")) return json({ video: { garthbrooksfriendsinlowplaces: [1, "demoVid1", "Garth Brooks - Friends In Low Places", 258, "Garth Brooks"], tennesseewhiskeychrisstapleton: [1, "demoVid2", "Chris Stapleton - Tennessee Whiskey", 293, "ChrisStapletonVEVO"], morganwallenwhiskeyglasses: [0, "demoVid3", "Morgan Wallen - Whiskey Glasses", 234, "MorganWallenVEVO"] }, karaoke: { neildiamondsweetcaroline: [1, "demoK1", "Sweet Caroline Karaoke", 203, "KaraFun"], garthbrooksfriendsinlowplaces: [1, "demoK2", "Friends In Low Places Karaoke", 258, "KaraFun"] } });
+      const qm = u.match(/[?&]q=([^&]*)/), q = qm ? decodeURIComponent(qm[1]).replace(/\+/g, " ").toLowerCase() : null;
+      if (u.includes("genre=")) return json({ results: [
+        ["Whiskey Glasses", "Morgan Wallen"],
+        ["Fast Car", "Luke Combs"],
+        ["Last Night", "Morgan Wallen"],
+        ["Tennessee Whiskey", "Chris Stapleton"],
+        ["Something In The Orange", "Zach Bryan"],
+        ["Austin", "Dasha"],
+        ["Lose Control", "Teddy Swims"],
+        ["A Bar Song (Tipsy)", "Shaboozey"],
+        ["Pink Pony Club", "Chappell Roan"],
+        ["Mr. Brightside", "The Killers"],
+        ["Uptown Funk", "Mark Ronson, Bruno Mars"],
+        ["Livin' On A Prayer", "Bon Jovi"]
+      ].map(([track, artist], i) => ({ uri: "spotify:track:g" + i, id: "g" + i, track, artist, secs: 200, art: "" })) });
+      if (q != null && !SONGS.some((s) => s.toLowerCase().includes(q)) && q.length >= 3)
+        return json({ results: [{ uri: "spotify:track:demoq", id: "dq", track: q, artist: "", secs: 210, art: "" }] });
+      if (q != null) return json({ results: SONGS.filter((s) => s.toLowerCase().includes(q) || q.length < 3).concat(SONGS).slice(0, 6).map((s, i) => {
+        const [track, artist] = s.split(" · ");
+        return { uri: "spotify:track:demo" + i, id: "d" + i, track, artist, secs: 200 + i * 7, art: "" };
+      }) });
+      if (body && body.action === "vote") {
+        const r = K.requests.find((r2) => r2.uri === body.uri);
+        if (r) {
+          r.voters = r.voters || [];
+          const w = String(body.who).toLowerCase();
+          r.voters = r.voters.includes(w) ? r.voters.filter((x) => x !== w) : r.voters.concat(w);
+          r.votes = r.voters.length;
+        }
+        return json({ ok: true });
+      }
+      if (body && body.action === "vote_skip") {
+        K.skip = (K.skip || 0) + 1;
+        const s = K.skip >= 3;
+        if (s) K.skip = 0;
+        return json({ ok: true, skipped: s, left: 3 - K.skip });
+      }
+      if (body && body.action === "unpick") {
+        K.requests = K.requests.filter((r) => r.uri !== body.uri);
+        return json({ ok: true, requests: K.requests });
+      }
+      if (body && body.uri && !body.action) {
+        if (K.requests.filter((r) => r.who.toLowerCase() === String(body.who).toLowerCase()).length >= 2) return json({ error: "You've got 2 songs waiting. Sing those first!" });
+        K.requests.push({ who: body.who, track: body.track, artist: body.artist, uri: body.uri + ":" + Date.now(), votes: 1, voters: [String(body.who).toLowerCase()] });
+        return json({ ok: true, requests: K.requests });
+      }
+      return json({
+        ok: true,
+        requests: K.requests,
+        now: { track: "Sweet Caroline", artist: "Neil Diamond", playing: true },
+        singer: "Mike",
+        each: 2,
+        pk: location.hash.includes("pc"),
+        app: "barkaoke",
+        mode: location.hash.includes("juke") ? "jukebox" : "karaoke",
+        skip_votes: K.skip || 0,
+        skip_need: 3,
+        asked: [{ uri: "spotify:track:a1", track: "Friends in Low Places", artist: "Garth Brooks", n: 6 }, { uri: "spotify:track:a2", track: "A Bar Song (Tipsy)", artist: "Shaboozey", n: 4 }],
+        faves: [
+          { uri: "spotify:track:f1", track: "Friends in Low Places", artist: "Garth Brooks", n: 9, sung: 4 },
+          { uri: "spotify:track:f2", track: "Tennessee Whiskey", artist: "Chris Stapleton", n: 7 },
+          { uri: "spotify:track:f3", track: "Ain't No Love In Oklahoma", artist: "Luke Combs", n: 5 },
+          { uri: "spotify:track:f4", track: "happier", artist: "Olivia Rodrigo", n: 3 }
+        ],
+        tonight: [{ uri: "spotify:track:t1", track: "Sweet Caroline", artist: "Neil Diamond", who: "Mike", at: "8:12" }, { uri: "spotify:track:t2", track: "Tennessee Whiskey", artist: "Chris Stapleton", who: "", at: "7:58" }]
+      });
+    }
+    if (u.startsWith("/api/pickem")) {
+      const name = decodeURIComponent(u.split("name=")[1] || "").toLowerCase();
+      if (body) {
+        (PK.picks[String(body.name).toLowerCase()] = PK.picks[String(body.name).toLowerCase()] || { name: body.name, p: {} }).p[body.id] = body.pick;
+        return json({ ok: true });
+      }
+      const me = (PK.picks[name] || {}).p || {};
+      return json({
+        games: PK.games.map((g) => ({
+          id: g.id,
+          league: g.league,
+          away: g.away,
+          home: g.home,
+          state: g.state,
+          when: new Date(day.getTime() + g.t * 6e4).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+          pick: me[g.id] || null
+        })),
+        board: [
+          { name: "Mike", points: 0, done: 0, picked: 4 },
+          { name: "Sue", points: 0, done: 0, picked: 3 },
+          ...Object.values(PK.picks).map((p) => ({ name: p.name, points: 0, done: 0, picked: Object.keys(p.p).length }))
+        ]
+      });
+    }
+    return real(url, opt);
+  };
+})();
+</script>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s != null ? s : "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const L = "ABCD";
+let pid = null, name = "", V = null, lastKey = "", busy = false;
+try {
+  pid = localStorage.getItem("trivia_pid");
+  name = localStorage.getItem("trivia_name") || "";
+} catch (e) {
+}
+async function api(body) {
+  const r = await fetch("/api/game", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  return r.json();
+}
+async function join(n) {
+  const r = await api({ action: "join", name: n, pid });
+  if (r.error) {
+    alert(r.error);
+    return;
+  }
+  pid = r.pid;
+  name = n;
+  try {
+    localStorage.setItem("trivia_pid", pid);
+    localStorage.setItem("trivia_name", n);
+  } catch (e) {
+  }
+  poll();
+}
+async function pick(i) {
+  if (busy || !V || V.state !== "question" || !V.me) return;
+  const me = V.me;
+  if (me.pick === i || me.pick != null && me.changed) return;
+  busy = true;
+  me.changed = me.pick != null;
+  me.pick = i;
+  draw(true);
+  try {
+    await api({ action: "answer", pid, choice: i });
+  } finally {
+    busy = false;
+  }
+  if (navigator.vibrate) navigator.vibrate(30);
+}
+function teamPicker(v, me) {
+  if (!v.teams_n) return "";
+  return '<div class="cat center" style="margin-top:12px">Your team</div><div class="teamPick">' + (v.team_names || []).map((t, i) => '<button data-team="'.concat(i, '" class="').concat(me.team === i ? "on" : "", '" style="--tc:').concat(t.color, '">').concat(esc(t.name), "<small>").concat(t.n, "</small></button>")).join("") + "</div>";
+}
+function teamBoardHtml(v) {
+  if (!v.teams_n || !(v.teams || []).length) return "";
+  return '<div class="board" style="margin-bottom:10px">' + v.teams.map((t, i) => '<div class="row '.concat(V.me && V.me.team === t.team ? "me" : "", '"><span style="color:').concat(t.color, '">').concat(i + 1, ". Team ").concat(esc(t.name), "</span><span>").concat(t.score, ' <small class="dim">avg</small></span></div>')).join("") + "</div>";
+}
+function boardHtml(rows, n) {
+  return '<div class="board">' + rows.slice(0, n).map((r, i) => '<div class="row '.concat(V.me && r.name === V.me.name ? "me" : "", '"><span>').concat(i + 1, ". ").concat(esc(r.name), "</span><span>").concat(r.score, "</span></div>")).join("") + "</div>";
+}
+function draw(force) {
+  const v = V, me = v.me;
+  $("#me").hidden = !me;
+  if (me) $("#me").innerHTML = "".concat(esc(me.name), " · <b>").concat(me.score, "</b>");
+  const key = [v.state, v.n, me && me.pick, me && me.changed, v.answered, v.players, v.state === "question" ? "" : Math.ceil(v.left || 0), (v.board || []).length, me && me.team, JSON.stringify(v.team_names || [])].join("|");
+  if (!force && key === lastKey) return;
+  if (!me && $("#nm")) {
+    const sub = $("#joinSub");
+    if (sub) sub.textContent = v.state === "off" || v.state === "lobby" ? "Join now. The game starts when the host taps Start." : "A game is going. Jump in now.";
+    lastKey = key;
+    return;
+  }
+  lastKey = key;
+  let h = "";
+  if (!me) {
+    h = '<div class="card"><div class="big">What\'s your name?</div>\n      <p class="dim center" style="margin-top:0" id="joinSub">'.concat(v.state === "off" || v.state === "lobby" ? "Join now. The game starts when the host taps Start." : "A game is going. Jump in now.", '</p>\n      <input id="nm" maxlength="14" autocomplete="nickname" value="').concat(esc(name), '" placeholder="Name">\n      <button class="go" id="joinBtn">Join</button></div>');
+  } else if (v.state === "lobby" || v.state === "off") {
+    h = '<div class="card center"><div class="big">You\'re in!</div><p class="dim">Keep this page open. The questions pop up here when the game starts.</p>\n      <div class="dim">'.concat(v.players, ' playing</div><div class="names">').concat(v.names.map((n) => "<span>".concat(esc(n), "</span>")).join(""), "</div>\n      ").concat(teamPicker(v, me), '\n      <p><a class="change" href="#" id="chg">Change name</a></p></div>');
+  } else if (v.state === "go") {
+    h = '<div class="card center"><div class="cat">'.concat(v.sets_total > 1 ? "".concat(v.sets_total, " rounds of ").concat(v.total) : "".concat(v.total, " questions"), '</div><div class="big">Get ready…</div><div class="result">').concat(Math.ceil(v.left) || "GO", '</div>\n      <p class="dim">Fastest right answer gets the most points.</p></div>');
+  } else if (v.state === "question" || v.state === "reveal") {
+    const shown = v.state === "reveal", locked = me.pick != null;
+    const pct = shown ? 0 : Math.max(0, Math.min(100, 100 * v.left / v.secs));
+    h = '<div class="card"><div class="cat">'.concat(v.sets_total > 1 ? "Round ".concat(v.set, " · ") : "", "Question ").concat(v.n, " of ").concat(v.total, " · ").concat(esc(v.cat), '</div>\n      <div class="q">').concat(esc(v.q), "</div>\n      ").concat(shown ? "" : '<div class="timer"><div class="bar"><i id="cdBar" style="width:'.concat(pct, '%"></i></div><span id="cd">').concat(Math.ceil(v.left), "</span></div>"), "\n      ").concat(shown ? '<div class="ans c'.concat(v.right, '"><small>THE ANSWER</small><b>').concat(L[v.right], " · ").concat(esc(v.answer), "</b></div>\n                 ").concat(me.points ? '<div class="result ok">Right! +'.concat(me.points, "</div>") : '<div class="result bad">'.concat(locked ? "Wrong" : "Time's up", "</div>")) : "", '\n      <div class="choices ').concat(locked && me.changed || shown ? "done" : locked ? "picked" : "", " ").concat(shown ? "shown" : "", '">\n      ').concat(v.choices.map((c, i) => '<button class="c'.concat(i, " ").concat(me.pick === i ? "mine" : "", " ").concat(shown && i === v.right ? "right" : "", '" data-i="').concat(i, '"><span class="l">').concat(L[i], "</span>").concat(esc(c), "</button>")).join(""), "\n      </div>\n      ").concat(locked && !shown ? '<p class="center dim">'.concat(me.changed ? "Final answer." : "Locked in. You can change it once.", " The answer shows when time's up. ").concat(v.answered, " of ").concat(v.players, " answered.</p>") : "", "\n      ").concat(shown ? '<p class="center dim">You\'re #'.concat(me.rank, " with ").concat(me.score, "</p>") : "", "</div>");
+  } else if (v.state === "break") {
+    h = '<div class="card"><div class="cat center">End of round '.concat(v.done_set, " of ").concat(v.sets_total, '</div>\n      <div class="big">Round ').concat(v.done_set + 1, " in ").concat(Math.ceil(v.left), '</div>\n      <p class="center dim" style="margin-top:0">You\'re #').concat(me.rank, " with ").concat(me.score, "</p>").concat(teamBoardHtml(v)).concat(boardHtml(v.board, 10)).concat(teamPicker(v, me), "</div>");
+  } else if (v.state === "final") {
+    const win = v.board[0] && v.board[0].score > 0 ? v.board[0] : null;
+    const tw = v.teams_n && (v.teams || [])[0] && v.teams[0].total > 0 ? v.teams[0] : null;
+    const mine = tw && me.team === tw.team;
+    h = '<div class="card"><div class="crown">'.concat(mine || win && win.name === me.name ? "🎉🏆🎉" : "🏆", '</div>\n      <div class="big">').concat(tw ? '<span style="color:'.concat(tw.color, '">Team ').concat(esc(tw.name), "</span> wins!") : win ? esc(win.name) + " wins!" : "Game over", "</div>\n      ").concat(tw ? '<p class="center" style="margin:0 0 6px">MVP: <b>'.concat(esc(tw.mvp), "</b> (").concat(tw.mvp_score, ")</p>") : "", '\n      <p class="center dim" style="margin-top:0">You finished #').concat(me.rank, " with ").concat(me.score, " (").concat(me.right, " right)</p>").concat(teamBoardHtml(v)).concat(boardHtml(v.board, 15), "</div>");
+  }
+  $("#app").innerHTML = h;
+  const jb = $("#joinBtn");
+  if (jb) {
+    const go = () => {
+      const n = $("#nm").value.trim();
+      if (n) join(n);
+    };
+    jb.onclick = go;
+    $("#nm").onkeydown = (e) => {
+      if (e.key === "Enter") go();
+    };
+  }
+  const cg = $("#chg");
+  if (cg) cg.onclick = (e) => {
+    e.preventDefault();
+    pid = null;
+    V.me = null;
+    try {
+      localStorage.removeItem("trivia_pid");
+    } catch (x) {
+    }
+    draw(true);
+  };
+  document.querySelectorAll(".choices button").forEach((b) => b.onclick = () => pick(+b.dataset.i));
+  document.querySelectorAll(".teamPick button").forEach((b) => b.onclick = async () => {
+    if (navigator.vibrate) navigator.vibrate(20);
+    await api({ action: "team", pid, team: +b.dataset.team });
+    poll();
+  });
+}
+async function poll() {
+  try {
+    const v = await api_get();
+    if (!v.me && pid && name) {
+      const r = await api({ action: "join", name, pid });
+      if (r.pid) {
+        pid = r.pid;
+        try {
+          localStorage.setItem("trivia_pid", pid);
+        } catch (e) {
+        }
+        return;
+      }
+    }
+    if (busy) return;
+    if (typeof view !== "undefined" && view === "sing" && (v.state === "go" || v.state === "question") && V && V.state !== v.state) setView("trivia");
+    V = v;
+    if (v.state === "question") deadline = Date.now() + v.left * 1e3;
+    draw();
+  } catch (e) {
+  }
+}
+const api_get = () => fetch("/api/game?pid=" + encodeURIComponent(pid || "")).then((r) => r.json());
+let deadline = 0;
+setInterval(() => {
+  const el = $("#cd");
+  if (!el || !V || V.state !== "question") return;
+  const left = Math.max(0, (deadline - Date.now()) / 1e3);
+  el.textContent = Math.ceil(left);
+  el.classList.toggle("low", left <= 5);
+  const bar = $("#cdBar");
+  if (bar) bar.style.width = 100 * left / V.secs + "%";
+}, 200);
+poll();
+setInterval(poll, 1e3);
+let view = "trivia", SG = null;
+try {
+  view = localStorage.getItem("play_view") || "trivia";
+} catch (e) {
+}
+function setView(v) {
+  view = v;
+  try {
+    localStorage.setItem("play_view", v);
+  } catch (e) {
+  }
+  document.querySelectorAll("#sw button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+  $("#app").hidden = v !== "trivia";
+  $("#sing").hidden = v !== "sing";
+  $("#pick").hidden = v !== "pick";
+  $("#ttl").textContent = v === "sing" ? "KARAOKE" : v === "pick" ? "PICK'EM" : "TRIVIA";
+  if (v === "sing") {
+    singPaint();
+    singPoll();
+  }
+  if (v === "pick") {
+    pickPaint();
+    pickPoll();
+  }
+}
+$("#sw").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.v === "admin") adminOpen();
+  else setView(b.dataset.v);
+};
+async function adminOpen() {
+  try {
+    const a = await (await fetch("/api/admin")).json();
+    if (a.in) {
+      location.href = "/ipad";
+      return;
+    }
+  } catch (e) {
+  }
+  $("#pinErr").textContent = "";
+  $("#pinIn").value = "";
+  $("#pinBox").hidden = false;
+  setTimeout(() => $("#pinIn").focus(), 50);
+}
+async function adminGo() {
+  const pin = $("#pinIn").value.trim();
+  if (!pin) return;
+  $("#pinGo").disabled = true;
+  try {
+    const r = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pin }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) {
+      location.href = "/ipad";
+      return;
+    }
+    $("#pinErr").textContent = j.error || "That didn't work. Try again.";
+    $("#pinIn").value = "";
+    $("#pinIn").focus();
+  } catch (e) {
+    $("#pinErr").textContent = "Can't reach the karaoke PC right now.";
+  }
+  $("#pinGo").disabled = false;
+}
+$("#pinGo").onclick = adminGo;
+$("#pinIn").onkeydown = (e) => {
+  if (e.key === "Enter") adminGo();
+};
+$("#pinNo").onclick = () => {
+  $("#pinBox").hidden = true;
+};
+const fmt = (s) => "".concat(Math.floor(s / 60), ":").concat(String(s % 60).padStart(2, "0"));
+function singPaint() {
+  const named = !!name;
+  $("#sgName").hidden = named;
+  $("#sgMain").hidden = !named || SG && !SG.ok;
+  $("#sgOff").hidden = !(SG && !SG.ok);
+  if (!named || !SG) return;
+  const n = SG.now;
+  $("#sgNow").innerHTML = n ? '<div class="cat">Now playing</div><div style="font-size:19px;font-weight:700;margin-top:4px">'.concat(esc(n.track), '</div>\n      <div class="dim">').concat(esc(n.artist)).concat(SG.singer ? "".concat(n.artist ? " · " : "", '<b style="color:var(--gold)">').concat(esc(SG.singer), "</b> ").concat(SG.mode === "jukebox" ? "picked it" : "is singing") : "", "</div>\n      ").concat(SG.mode === "jukebox" ? '<button class="vskip" id="sgSkipVote">👎 Vote to skip <small>'.concat(SG.skip_votes || 0, "/").concat(SG.skip_need || 3, "</small></button>") : "") : '<div class="cat">Now playing</div><div class="dim" style="margin-top:4px">Nothing yet. Pick a song!</div>';
+  const line = SG.requests || [];
+  const juke = SG.mode === "jukebox", me = name.toLowerCase();
+  $("#sgLine").innerHTML = (juke && line.length ? '<p class="dim" style="margin:6px 0 4px;font-size:14px">Tap 👍 on songs you want sooner. Most votes play first.</p>' : "") + (line.length ? line.map((r, i) => {
+    const mine = (r.voters || []).includes(me);
+    return '<div class="row '.concat(r.who.toLowerCase() === me ? "me" : "", '"><span>').concat(i + 1, ". ").concat(esc(r.track), '<br><small class="dim">').concat(esc(r.who)).concat(r.starts_in != null && !r.getting ? " · 🎤 up in ~".concat(upIn(r.starts_in)) : "", "</small>").concat(prepBar(r), '</span>\n        <span class="rowBtns">').concat(juke ? '<button class="vote '.concat(mine ? "on" : "", '" data-u="').concat(esc(r.uri), '">👍 ').concat(r.votes || 0, "</button>") : "").concat(r.who.toLowerCase() === me && (r.id || r.uri) ? '<button class="unpick" data-id="'.concat(esc(r.id || ""), '" data-u="').concat(esc(r.uri || ""), '">✕ Remove</button>') : juke ? "" : "<span>".concat(esc(r.who), "</span>"), "</span></div>");
+  }).join("") : '<p class="dim" style="margin:8px 0 0">Nobody in line. You could be first.</p>');
+  if ((SG.spq || []).length) $("#sgLine").innerHTML += '<p class="dim" style="margin:12px 0 2px;font-size:14px">'.concat(line.length ? "Then" : "Coming up", " on Spotify:</p>") + SG.spq.map((t) => '<div class="row" style="opacity:.75"><span>'.concat(esc(t.track), "</span><span>").concat(esc(t.artist.split(",")[0]), "</span></div>")).join("");
+  if (typeof ideasPaint === "function") ideasPaint();
+  if (typeof kindPaint === "function") kindPaint();
+}
+function upIn(v) {
+  return v < 60 ? Math.max(5, Math.round(v / 5) * 5) + " s" : Math.round(v / 60) + " min";
+}
+$("#sgLine").onclick = async (e) => {
+  const u = e.target.closest("button.unpick");
+  if (u) {
+    u.disabled = true;
+    u.textContent = "…";
+    const a = await (await fetch("/api/songs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "unpick", who: name, id: u.dataset.id, uri: u.dataset.u })
+    })).json().catch(() => ({ error: "Couldn't reach the bar. Try again." }));
+    $("#sgMsg").textContent = a.error || "Removed. Pick another whenever you like.";
+    return singPoll();
+  }
+  const b = e.target.closest("button.vote");
+  if (!b) return;
+  b.classList.toggle("on");
+  if (navigator.vibrate) navigator.vibrate(15);
+  await fetch("/api/songs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "vote", who: name, uri: b.dataset.u }) }).catch(() => {
+  });
+  singPoll();
+};
+$("#sgNow").onclick = async (e) => {
+  const b = e.target.closest("#sgSkipVote");
+  if (!b || b.disabled) return;
+  b.disabled = true;
+  if (navigator.vibrate) navigator.vibrate(25);
+  const r = await fetch("/api/songs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "vote_skip", who: name }) }).then((r2) => r2.json()).catch(() => ({}));
+  $("#sgMsg").textContent = r.error || (r.skipped ? "Skipped! Next song coming up." : "Vote counted. ".concat(r.left, " more and it's skipped."));
+  singPoll();
+};
+async function singPoll() {
+  if (view !== "sing") return;
+  try {
+    SG = await (await fetch("/api/songs")).json();
+    singPaint();
+  } catch (e) {
+  }
+}
+setInterval(singPoll, 3e3);
+$("#sgSave").onclick = () => {
+  const n = $("#sgNm").value.trim();
+  if (!n) return;
+  name = n;
+  try {
+    localStorage.setItem("trivia_name", n);
+  } catch (e) {
+  }
+  singPaint();
+};
+$("#sgNm").onkeydown = (e) => {
+  if (e.key === "Enter") $("#sgSave").onclick();
+};
+$("#sgChg").onclick = (e) => {
+  e.preventDefault();
+  name = "";
+  $("#sgNm").value = "";
+  singPaint();
+};
+function prepBar(r) {
+  if (r.failed) return '<small style="color:#ff6b6b">Couldn\'t get this one. Try another version.</small>';
+  let pct, label;
+  if (r.getting) {
+    pct = Math.max(4, Math.min(60, (r.progress || 0) * 0.6));
+    label = "⏬ Downloading ".concat(r.progress ? r.progress + "%" : "…").concat(r.ready_in ? " · ~".concat(upIn(r.ready_in)) : "");
+  } else if (r.words_in > 0) {
+    pct = Math.max(62, 100 - r.words_in / 3);
+    label = "📝 Lining up the words · ~".concat(upIn(r.words_in));
+  } else return "";
+  return '<div class="prep"><i style="width:'.concat(Math.min(97, pct), '%"></i></div><small class="prepl">').concat(label, "</small>");
+}
+function verTag(s, i, all) {
+  const t = (s.title || s.track || "").toLowerCase(), ch = (s.channel || "").toLowerCase();
+  const kind = s.kind === "karaoke" ? "🎤 Karaoke version" : /official.*video/.test(t) || ch.endsWith("vevo") ? "⭐ Official music video" : ch.endsWith(" - topic") ? "💿 Album version (song + cover art)" : /\blive\b/.test(t) ? "🎸 Live" : /lyric/.test(t) ? "📝 Lyric video" : "📹 Video";
+  const best = !s.ready && i === all.findIndex((x) => !x.ready) && all.length > 1 ? " · 👍 Best match" : "";
+  const who = s.channel ? " · by " + esc(s.channel.replace(/ - topic$/i, "")) : "";
+  const words = s.words === 1 ? " · ✅ Words checked" : s.words === 0 ? " · ⏳ Words still being checked" : "";
+  return kind + who + best + words;
+}
+function flash(html, bad, ms) {
+  let f = document.getElementById("flash");
+  if (!f) {
+    f = document.createElement("div");
+    f.id = "flash";
+    document.body.appendChild(f);
+  }
+  f.innerHTML = html;
+  f.className = bad ? "bad" : "";
+  void f.offsetWidth;
+  f.classList.add("on");
+  clearTimeout(f._t);
+  f._t = setTimeout(() => f.classList.remove("on"), ms || 4500);
+}
+const ADDED = {};
+function addedMsg(pick2, a) {
+  const line = a && a.requests || [], me = name.toLowerCase();
+  let pos = -1;
+  line.forEach((r, i) => {
+    if (r.who.toLowerCase() === me) pos = i;
+  });
+  const where = SG && SG.pk && !pick2.ready ? "Getting it ready: about a minute, then it joins the line." : pos >= 0 ? "You're number ".concat(pos + 1, " in line.") : "It's starting now!";
+  const heads = SG && SG.pk && pick2.ready && pick2.words === 0 ? "<small>Its words aren't checked yet, so the PC gets them right first: up to about 5 minutes. Songs marked Ready now go ahead of it.</small>" : "";
+  return "✓ ".concat(esc(pick2.track || "Your song"), " is in<small>").concat(where, "</small>").concat(heads);
+}
+function tapTwice(btn, label, ms) {
+  if (btn.dataset.armed === "1") {
+    btn.dataset.armed = "";
+    clearTimeout(btn._arm);
+    return true;
+  }
+  document.querySelectorAll("[data-armed='1']").forEach((x) => {
+    x.dataset.armed = "";
+    if (x._label != null) x.innerHTML = x._label;
+  });
+  btn._label = btn.innerHTML;
+  btn.dataset.armed = "1";
+  btn.innerHTML = label || "✓ Tap again";
+  btn._arm = setTimeout(() => {
+    btn.dataset.armed = "";
+    btn.innerHTML = btn._label;
+  }, ms || 4e3);
+  if (navigator.vibrate) navigator.vibrate(15);
+  return false;
+}
+async function singFind() {
+  const q = $("#sgQ").value.trim();
+  if (!q) return;
+  $("#sgRes").innerHTML = '<p class="dim">Looking…</p>';
+  $("#sgMsg").textContent = "";
+  const r = await (await fetch("/api/songs?kind=" + sgKind + "&q=" + encodeURIComponent(q))).json();
+  if (r.error) {
+    $("#sgRes").innerHTML = "";
+    $("#sgMsg").textContent = r.error;
+    return;
+  }
+  $("#sgRes").innerHTML = r.results.map((s, i) => '<button class="song" data-i="'.concat(i, '">').concat(s.art ? '<img src="'.concat(esc(s.art), '" alt="">') : "<img alt=''>", "\n      <span><b>").concat(esc(s.track), "</b>").concat(r.pk ? '<small class="ver">'.concat(verTag(s, i, r.results), "</small>") : "", "<small>").concat(r.pk ? (s.ready ? "✅ Ready to sing" : "⏬ New: about a minute to get it ready") + (s.dur ? " · " + esc(s.dur) : "") : "".concat(esc(s.artist), " · ").concat(fmt(s.secs)), "</small></span></button>")).join("") || '<p class="dim">No songs found.</p>';
+  $("#sgRes").onclick = async (e) => {
+    const b = e.target.closest(".song");
+    if (!b) return;
+    const s = r.results[+b.dataset.i];
+    if (b.dataset.busy === "1") return;
+    b.dataset.busy = "1";
+    setTimeout(() => {
+      b.dataset.busy = "";
+    }, 3e3);
+    const a = await (await fetch("/api/songs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(Object.assign({ who: name }, s))
+    })).json();
+    if (a.error) {
+      $("#sgMsg").textContent = a.error;
+      flash(esc(a.error), true, 6e3);
+      return;
+    }
+    if (navigator.vibrate) navigator.vibrate(20);
+    $("#sgRes").innerHTML = "";
+    $("#sgQ").value = "";
+    flash(addedMsg(s, a));
+    $("#sgMsg").innerHTML = inLineMsg(s) + ' <span class="dim">Changed your mind? Tap ✕ Remove next to it in Up next.</span>';
+    singPoll();
+  };
+}
+function inLineMsg(s) {
+  if (SG && SG.pk) return s.ready ? "<b style=\"color:var(--ok)\">You're in line!</b> Your song's ready to go. Watch the TV or the ticker for the words." : '<b style="color:var(--ok)">Got it!</b> The karaoke PC is getting your song ready. It joins the line in about a minute.';
+  return '<b style="color:var(--ok)">You\'re in line!</b> '.concat(SG.music_on === false ? "The music's stopped right now. Your song plays when it's back on." : SG.mode === "jukebox" ? "Your song plays when it's your turn." : "The words show on the ticker when your song comes on.");
+}
+let sgKind = "video";
+try {
+  sgKind = localStorage.getItem("sg_kind2") || "video";
+} catch (e) {
+}
+function kindPaint() {
+  const pc = !!(SG && SG.pk && SG.app === "barkaoke");
+  $("#sgKind").style.display = pc ? "flex" : "none";
+  const tab = document.querySelector('#sw button[data-v="sing"]');
+  if (tab) tab.textContent = pc ? "🎤 Karaoke" : "🎵 Music";
+  if ($("#sgPickCat")) $("#sgPickCat").textContent = pc ? "Pick how, then your song" : "Pick your song";
+  document.querySelectorAll("#sgKind .kchip").forEach((b) => b.classList.toggle("on", b.dataset.k === sgKind));
+}
+$("#sgKind").onclick = (e) => {
+  const b = e.target.closest(".kchip");
+  if (!b) return;
+  sgKind = b.dataset.k;
+  try {
+    localStorage.setItem("sg_kind2", sgKind);
+  } catch (x) {
+  }
+  kindPaint();
+  ideasPaint();
+  if ($("#sgQ").value.trim()) singFind();
+};
+$("#sgFind").onclick = singFind;
+$("#sgQ").onkeydown = (e) => {
+  if (e.key === "Enter") singFind();
+};
+const PLACE = document.body.dataset.place || "Basement";
+const AWAY = PLACE !== "Basement";
+const IDEAS = {
+  home: { label: "🏆 ".concat(PLACE, " Top 10"), note: AWAY ? "The 10 songs sung the most on ".concat(PLACE, " (only what's been played on this one)") : "The 10 songs played the most down here (kept on the ticker)" },
+  top: { label: "🇺🇸 USA Top 100", note: "Most-sung karaoke songs in the US this year (Singa, 2026)", songs: [["Sweet Caroline", "Neil Diamond"], ["Lose Control", "Teddy Swims"], ["Tennessee Whiskey", "Chris Stapleton"], ["Creep", "Radiohead"], ["Take On Me", "a-ha"], ["Pink Pony Club", "Chappell Roan"], ["Before He Cheats", "Carrie Underwood"], ["Golden", "HUNTR/X"], ["Take Me Home, Country Roads", "John Denver"], ["I Want It That Way", "Backstreet Boys"], ["I Will Survive", "Gloria Gaynor"], ["Party in the U.S.A.", "Miley Cyrus"], ["In the End", "Linkin Park"], ["WAP", "Cardi B, Megan Thee Stallion"], ["Neon Moon", "Brooks & Dunn"], ["Dancing Queen", "ABBA"], ["Baby", "Justin Bieber"], ["Santeria", "Sublime"], ["Picture", "Kid Rock, Sheryl Crow"], ["What's Up?", "4 Non Blondes"], ["Valerie", "Mark Ronson, Amy Winehouse"], ["Friends in Low Places", "Garth Brooks"], ["Love", "Keyshia Cole"], ["Love Shack", "The B-52's"], ["Dreams", "Fleetwood Mac"], ["Can't Help Falling in Love", "Elvis Presley"], ["Zombie", "The Cranberries"], ["Last Christmas", "Wham!"], ["Piano Man", "Billy Joel"], ["You Oughta Know", "Alanis Morissette"], ["A Million Dreams", "The Greatest Showman Cast"], ["Mr. Brightside", "The Killers"], ["Let It Go", "Idina Menzel"], ["Fly Me to the Moon", "Frank Sinatra"], ["Teenage Dirtbag", "Wheatus"], ["Crazy", "Patsy Cline"], ["I Write Sins Not Tragedies", "Panic! At The Disco"], ["Bring Me to Life", "Evanescence"], ["No Scrubs", "TLC"], ["I Wanna Dance with Somebody (Who Loves Me)", "Whitney Houston"], ["Unwritten", "Natasha Bedingfield"], ["My Way", "Frank Sinatra"], ["(Sittin' On) The Dock of the Bay", "Otis Redding"], ["Rolling in the Deep", "Adele"], ["Wonderwall", "Oasis"], ["Ring of Fire", "Johnny Cash"], ["Something In The Orange", "Zach Bryan"], ["Choosin' Texas", "Treaty Oak Revival"], ["Wagon Wheel", "Darius Rucker"], ["Baby Got Back", "Sir Mix-a-Lot"], ["Jolene", "Dolly Parton"], ["Livin' on a Prayer", "Bon Jovi"], ["Misery Business", "Paramore"], ["Your Man", "Josh Turner"], ["Careless Whisper", "George Michael"], ["Landslide", "Fleetwood Mac"], ["Iris", "Goo Goo Dolls"], ["Man I Need", "Olivia Dean"], ["Strawberry Wine", "Deana Carter"], ["...Baby One More Time", "Britney Spears"], ["If I Ain't Got You", "Alicia Keys"], ["Stay", "Rihanna, Mikky Ekko"], ["Kryptonite", "3 Doors Down"], ["Bohemian Rhapsody", "Queen"], ["All of Me", "John Legend"], ["Shallow", "Lady Gaga, Bradley Cooper"], ["Don't Stop Believin'", "Journey"], ["Santa Baby", "Eartha Kitt"], ["Mama's Broken Heart", "Miranda Lambert"], ["Under the Bridge", "Red Hot Chili Peppers"], ["Since U Been Gone", "Kelly Clarkson"], ["White Christmas", "Bing Crosby"], ["Tequila", "The Champs"], ["Need You Now", "Lady A"], ["Have You Ever Seen the Rain?", "Creedence Clearwater Revival"], ["From The Start", "Laufey"], ["A Whole New World", "Lea Salonga, Brad Kane"], ["Hallelujah", "Jeff Buckley"], ["Goodbye Earl", "The Chicks"], ["New York, New York", "Frank Sinatra"], ["Back to Black", "Amy Winehouse"], ["When I Was Your Man", "Bruno Mars"], ["Feeling Good", "Michael Bublé"], ["Crazy Rap", "Afroman"], ["Ain't No Mountain High Enough", "Marvin Gaye, Tammi Terrell"], ["Bad Romance", "Lady Gaga"], ["Take It Easy", "Eagles"], ["When We Were Young", "Adele"], ["At Last", "Etta James"], ["My Own Worst Enemy", "Lit"], ["All the Small Things", "blink-182"], ["Ironic", "Alanis Morissette"], ["Como La Flor", "Selena"], ["Lips of an Angel", "Hinder"], ["The Climb", "Miley Cyrus"], ["Let Me Love You", "Mario"], ["Ain't It Fun", "Paramore"], ["Closing Time", "Semisonic"], ["A Thousand Miles", "Vanessa Carlton"], ["Still Into You", "Paramore"]] },
+  taylor: { label: "✨ Taylor Swift", note: "Every Taylor Swift song, the big ones first", songs: [
+    ["Love Story", "Taylor Swift"],
+    ["You Belong with Me", "Taylor Swift"],
+    ["Shake It Off", "Taylor Swift"],
+    ["Blank Space", "Taylor Swift"],
+    ["We Are Never Ever Getting Back Together", "Taylor Swift"],
+    ["I Knew You Were Trouble", "Taylor Swift"],
+    ["22", "Taylor Swift"],
+    ["Cruel Summer", "Taylor Swift"],
+    ["Anti-Hero", "Taylor Swift"],
+    ["Style", "Taylor Swift"],
+    ["Bad Blood", "Taylor Swift"],
+    ["Wildest Dreams", "Taylor Swift"],
+    ["Our Song", "Taylor Swift"],
+    ["Teardrops on My Guitar", "Taylor Swift"],
+    ["Mean", "Taylor Swift"],
+    ["Picture to Burn", "Taylor Swift"],
+    ["Look What You Made Me Do", "Taylor Swift"],
+    ["Delicate", "Taylor Swift"],
+    ["Lover", "Taylor Swift"],
+    ["You Need to Calm Down", "Taylor Swift"],
+    ["ME!", "Taylor Swift"],
+    ["cardigan", "Taylor Swift"],
+    ["august", "Taylor Swift"],
+    ["betty", "Taylor Swift"],
+    ["willow", "Taylor Swift"],
+    ["All Too Well", "Taylor Swift"],
+    ["Karma", "Taylor Swift"],
+    ["Fortnight", "Taylor Swift"],
+    ["The Fate of Ophelia", "Taylor Swift"],
+    ["Enchanted", "Taylor Swift"],
+    ["Mine", "Taylor Swift"],
+    ["Back to December", "Taylor Swift"],
+    ["Fearless", "Taylor Swift"],
+    ["Fifteen", "Taylor Swift"],
+    ["White Horse", "Taylor Swift"],
+    ["Tim McGraw", "Taylor Swift"],
+    ["Should've Said No", "Taylor Swift"],
+    ["Red", "Taylor Swift"],
+    ["Begin Again", "Taylor Swift"],
+    ["Everything Has Changed", "Taylor Swift"],
+    ["Getaway Car", "Taylor Swift"],
+    ["...Ready for It?", "Taylor Swift"],
+    ["End Game", "Taylor Swift"],
+    ["Gorgeous", "Taylor Swift"],
+    ["The Man", "Taylor Swift"],
+    ["Paper Rings", "Taylor Swift"],
+    ["exile", "Taylor Swift"],
+    ["champagne problems", "Taylor Swift"],
+    ["no body, no crime", "Taylor Swift"],
+    ["Lavender Haze", "Taylor Swift"],
+    ["Bejeweled", "Taylor Swift"],
+    ["Is It Over Now?", "Taylor Swift"],
+    ["I Can Do It with a Broken Heart", "Taylor Swift"],
+    ["Down Bad", "Taylor Swift"],
+    ["Opalite", "Taylor Swift"],
+    ["A Place in This World", "Taylor Swift"],
+    ["Cold as You", "Taylor Swift"],
+    ["The Outside", "Taylor Swift"],
+    ["Tied Together with a Smile", "Taylor Swift"],
+    ["Stay Beautiful", "Taylor Swift"],
+    ["Mary's Song (Oh My My My)", "Taylor Swift"],
+    ["I'm Only Me When I'm with You", "Taylor Swift"],
+    ["Invisible", "Taylor Swift"],
+    ["A Perfectly Good Heart", "Taylor Swift"],
+    ["Hey Stephen", "Taylor Swift"],
+    ["Breathe", "Taylor Swift"],
+    ["Tell Me Why", "Taylor Swift"],
+    ["You're Not Sorry", "Taylor Swift"],
+    ["The Way I Loved You", "Taylor Swift"],
+    ["Forever & Always", "Taylor Swift"],
+    ["The Best Day", "Taylor Swift"],
+    ["Change", "Taylor Swift"],
+    ["Jump Then Fall", "Taylor Swift"],
+    ["Untouchable", "Taylor Swift"],
+    ["Come In with the Rain", "Taylor Swift"],
+    ["Superstar", "Taylor Swift"],
+    ["The Other Side of the Door", "Taylor Swift"],
+    ["Today Was a Fairytale", "Taylor Swift"],
+    ["Mr. Perfectly Fine", "Taylor Swift"],
+    ["You All Over Me", "Taylor Swift"],
+    ["That's When", "Taylor Swift"],
+    ["Crazier", "Taylor Swift"],
+    ["Sparks Fly", "Taylor Swift"],
+    ["Speak Now", "Taylor Swift"],
+    ["Dear John", "Taylor Swift"],
+    ["The Story of Us", "Taylor Swift"],
+    ["Never Grow Up", "Taylor Swift"],
+    ["Better than Revenge", "Taylor Swift"],
+    ["Innocent", "Taylor Swift"],
+    ["Haunted", "Taylor Swift"],
+    ["Last Kiss", "Taylor Swift"],
+    ["Long Live", "Taylor Swift"],
+    ["Ours", "Taylor Swift"],
+    ["If This Was a Movie", "Taylor Swift"],
+    ["Superman", "Taylor Swift"],
+    ["I Can See You", "Taylor Swift"],
+    ["Electric Touch", "Taylor Swift"],
+    ["When Emma Falls in Love", "Taylor Swift"],
+    ["Castles Crumbling", "Taylor Swift"],
+    ["Foolish One", "Taylor Swift"],
+    ["Timeless", "Taylor Swift"],
+    ["State of Grace", "Taylor Swift"],
+    ["Treacherous", "Taylor Swift"],
+    ["I Almost Do", "Taylor Swift"],
+    ["Stay Stay Stay", "Taylor Swift"],
+    ["The Last Time", "Taylor Swift"],
+    ["Holy Ground", "Taylor Swift"],
+    ["Sad Beautiful Tragic", "Taylor Swift"],
+    ["The Lucky One", "Taylor Swift"],
+    ["Starlight", "Taylor Swift"],
+    ["The Moment I Knew", "Taylor Swift"],
+    ["Come Back... Be Here", "Taylor Swift"],
+    ["Girl at Home", "Taylor Swift"],
+    ["Ronan", "Taylor Swift"],
+    ["Better Man", "Taylor Swift"],
+    ["Nothing New", "Taylor Swift"],
+    ["Babe", "Taylor Swift"],
+    ["Message in a Bottle", "Taylor Swift"],
+    ["I Bet You Think About Me", "Taylor Swift"],
+    ["Forever Winter", "Taylor Swift"],
+    ["Run", "Taylor Swift"],
+    ["The Very First Night", "Taylor Swift"],
+    ["Safe & Sound", "Taylor Swift"],
+    ["Eyes Open", "Taylor Swift"],
+    ["Welcome to New York", "Taylor Swift"],
+    ["Out of the Woods", "Taylor Swift"],
+    ["All You Had to Do Was Stay", "Taylor Swift"],
+    ["I Wish You Would", "Taylor Swift"],
+    ["How You Get the Girl", "Taylor Swift"],
+    ["This Love", "Taylor Swift"],
+    ["I Know Places", "Taylor Swift"],
+    ["Clean", "Taylor Swift"],
+    ["Wonderland", "Taylor Swift"],
+    ["You Are in Love", "Taylor Swift"],
+    ["New Romantics", "Taylor Swift"],
+    ["Slut!", "Taylor Swift"],
+    ["Say Don't Go", "Taylor Swift"],
+    ["Now That We Don't Talk", "Taylor Swift"],
+    ["Suburban Legends", "Taylor Swift"],
+    ["Sweeter than Fiction", "Taylor Swift"],
+    ["I Did Something Bad", "Taylor Swift"],
+    ["Don't Blame Me", "Taylor Swift"],
+    ["So It Goes...", "Taylor Swift"],
+    ["King of My Heart", "Taylor Swift"],
+    ["Dancing with Our Hands Tied", "Taylor Swift"],
+    ["Dress", "Taylor Swift"],
+    ["This Is Why We Can't Have Nice Things", "Taylor Swift"],
+    ["Call It What You Want", "Taylor Swift"],
+    ["New Year's Day", "Taylor Swift"],
+    ["I Don't Wanna Live Forever", "Taylor Swift"],
+    ["I Forgot That You Existed", "Taylor Swift"],
+    ["The Archer", "Taylor Swift"],
+    ["I Think He Knows", "Taylor Swift"],
+    ["Miss Americana & the Heartbreak Prince", "Taylor Swift"],
+    ["Cornelia Street", "Taylor Swift"],
+    ["Death by a Thousand Cuts", "Taylor Swift"],
+    ["London Boy", "Taylor Swift"],
+    ["Soon You'll Get Better", "Taylor Swift"],
+    ["False God", "Taylor Swift"],
+    ["Afterglow", "Taylor Swift"],
+    ["It's Nice to Have a Friend", "Taylor Swift"],
+    ["Daylight", "Taylor Swift"],
+    ["Christmas Tree Farm", "Taylor Swift"],
+    ["Only the Young", "Taylor Swift"],
+    ["Beautiful Ghosts", "Taylor Swift"],
+    ["the 1", "Taylor Swift"],
+    ["the last great american dynasty", "Taylor Swift"],
+    ["my tears ricochet", "Taylor Swift"],
+    ["mirrorball", "Taylor Swift"],
+    ["seven", "Taylor Swift"],
+    ["this is me trying", "Taylor Swift"],
+    ["illicit affairs", "Taylor Swift"],
+    ["invisible string", "Taylor Swift"],
+    ["mad woman", "Taylor Swift"],
+    ["epiphany", "Taylor Swift"],
+    ["peace", "Taylor Swift"],
+    ["hoax", "Taylor Swift"],
+    ["the lakes", "Taylor Swift"],
+    ["gold rush", "Taylor Swift"],
+    ["'tis the damn season", "Taylor Swift"],
+    ["tolerate it", "Taylor Swift"],
+    ["happiness", "Taylor Swift"],
+    ["dorothea", "Taylor Swift"],
+    ["coney island", "Taylor Swift"],
+    ["ivy", "Taylor Swift"],
+    ["cowboy like me", "Taylor Swift"],
+    ["long story short", "Taylor Swift"],
+    ["marjorie", "Taylor Swift"],
+    ["closure", "Taylor Swift"],
+    ["evermore", "Taylor Swift"],
+    ["right where you left me", "Taylor Swift"],
+    ["it's time to go", "Taylor Swift"],
+    ["Maroon", "Taylor Swift"],
+    ["Snow on the Beach", "Taylor Swift"],
+    ["You're on Your Own, Kid", "Taylor Swift"],
+    ["Midnight Rain", "Taylor Swift"],
+    ["Question...?", "Taylor Swift"],
+    ["Vigilante Shit", "Taylor Swift"],
+    ["Labyrinth", "Taylor Swift"],
+    ["Sweet Nothing", "Taylor Swift"],
+    ["Mastermind", "Taylor Swift"],
+    ["The Great War", "Taylor Swift"],
+    ["Bigger Than the Whole Sky", "Taylor Swift"],
+    ["Paris", "Taylor Swift"],
+    ["High Infidelity", "Taylor Swift"],
+    ["Glitch", "Taylor Swift"],
+    ["Would've, Could've, Should've", "Taylor Swift"],
+    ["Dear Reader", "Taylor Swift"],
+    ["Hits Different", "Taylor Swift"],
+    ["You're Losing Me", "Taylor Swift"],
+    ["Carolina", "Taylor Swift"],
+    ["The Tortured Poets Department", "Taylor Swift"],
+    ["My Boy Only Breaks His Favorite Toys", "Taylor Swift"],
+    ["So Long, London", "Taylor Swift"],
+    ["But Daddy I Love Him", "Taylor Swift"],
+    ["Fresh Out the Slammer", "Taylor Swift"],
+    ["Florida!!!", "Taylor Swift"],
+    ["Guilty as Sin?", "Taylor Swift"],
+    ["Who's Afraid of Little Old Me?", "Taylor Swift"],
+    ["I Can Fix Him (No Really I Can)", "Taylor Swift"],
+    ["loml", "Taylor Swift"],
+    ["The Smallest Man Who Ever Lived", "Taylor Swift"],
+    ["The Alchemy", "Taylor Swift"],
+    ["Clara Bow", "Taylor Swift"],
+    ["The Black Dog", "Taylor Swift"],
+    ["imgonnagetyouback", "Taylor Swift"],
+    ["The Albatross", "Taylor Swift"],
+    ["Chloe or Sam or Sophia or Marcus", "Taylor Swift"],
+    ["How Did It End?", "Taylor Swift"],
+    ["So High School", "Taylor Swift"],
+    ["I Hate It Here", "Taylor Swift"],
+    ["thanK you aIMee", "Taylor Swift"],
+    ["I Look in People's Windows", "Taylor Swift"],
+    ["The Prophecy", "Taylor Swift"],
+    ["Cassandra", "Taylor Swift"],
+    ["Peter", "Taylor Swift"],
+    ["The Bolter", "Taylor Swift"],
+    ["Robin", "Taylor Swift"],
+    ["The Manuscript", "Taylor Swift"],
+    ["Elizabeth Taylor", "Taylor Swift"],
+    ["Father Figure", "Taylor Swift"],
+    ["Eldest Daughter", "Taylor Swift"],
+    ["Ruin the Friendship", "Taylor Swift"],
+    ["Actually Romantic", "Taylor Swift"],
+    ["Wi$h Li$t", "Taylor Swift"],
+    ["Wood", "Taylor Swift"],
+    ["CANCELLED!", "Taylor Swift"],
+    ["Honey", "Taylor Swift"],
+    ["The Life of a Showgirl", "Taylor Swift"]
+  ] },
+  faves: { label: "🏠 More faves", note: "".concat(PLACE, " favorites, 11 to 25") },
+  tonight: { label: "🌙 Sung tonight", note: "Already played tonight, newest first" },
+  country: { label: "🤠 Country", note: "Country songs everyone knows", songs: [
+    ["Friends in Low Places", "Garth Brooks"],
+    ["Tennessee Whiskey", "Chris Stapleton"],
+    ["Before He Cheats", "Carrie Underwood"],
+    ["Neon Moon", "Brooks & Dunn"],
+    ["Wagon Wheel", "Darius Rucker"],
+    ["Man! I Feel Like A Woman!", "Shania Twain"],
+    ["Jolene", "Dolly Parton"],
+    ["Fast Car", "Luke Combs"],
+    ["Chicken Fried", "Zac Brown Band"],
+    ["Strawberry Wine", "Deana Carter"],
+    ["Fancy Like", "Walker Hayes"],
+    ["Ain't No Love In Oklahoma", "Luke Combs"],
+    ["Boot Scootin' Boogie", "Brooks & Dunn"],
+    ["Gunpowder & Lead", "Miranda Lambert"],
+    ["Whiskey Glasses", "Morgan Wallen"]
+  ] },
+  duets: { label: "👯 Duets", note: "Grab a partner", songs: [
+    ["Picture", "Kid Rock, Sheryl Crow"],
+    ["Islands in the Stream", "Kenny Rogers, Dolly Parton"],
+    ["Shallow", "Lady Gaga, Bradley Cooper"],
+    ["Don't Go Breaking My Heart", "Elton John, Kiki Dee"],
+    ["You're The One That I Want", "John Travolta, Olivia Newton-John"],
+    ["Summer Nights", "John Travolta, Olivia Newton-John"],
+    ["Leather and Lace", "Stevie Nicks, Don Henley"],
+    ["Ain't No Mountain High Enough", "Marvin Gaye, Tammi Terrell"],
+    ["Jackson", "Johnny Cash, June Carter Cash"],
+    ["Don't You Want Me", "The Human League"],
+    ["I Got You Babe", "Sonny & Cher"],
+    ["Endless Love", "Diana Ross, Lionel Richie"]
+  ] },
+  room: { label: "🙌 Everyone sings", note: "The whole room will join in", songs: [
+    ["Bohemian Rhapsody", "Queen"],
+    ["Don't Stop Believin'", "Journey"],
+    ["Livin' On A Prayer", "Bon Jovi"],
+    ["Mr. Brightside", "The Killers"],
+    ["Piano Man", "Billy Joel"],
+    ["Wonderwall", "Oasis"],
+    ["Africa", "Toto"],
+    ["Love Shack", "The B-52's"],
+    ["Wannabe", "Spice Girls"],
+    ["All Star", "Smash Mouth"],
+    ["Shout", "The Isley Brothers"],
+    ["Friends in Low Places", "Garth Brooks"],
+    ["Sweet Caroline", "Neil Diamond"],
+    ["Hey Jude", "The Beatles"]
+  ] },
+  xmas: { label: "🎄 Christmas", note: "'Tis the season", songs: [
+    ["All I Want for Christmas Is You", "Mariah Carey"],
+    ["Last Christmas", "Wham!"],
+    ["Jingle Bell Rock", "Bobby Helms"],
+    ["Rockin' Around The Christmas Tree", "Brenda Lee"],
+    ["Feliz Navidad", "José Feliciano"],
+    ["Santa Tell Me", "Ariana Grande"],
+    ["Baby, It's Cold Outside", "Michael Bublé, Idina Menzel"],
+    ["It's Beginning to Look a Lot Like Christmas", "Michael Bublé"],
+    ["A Holly Jolly Christmas", "Burl Ives"],
+    ["Run Rudolph Run", "Chuck Berry"],
+    ["Underneath the Tree", "Kelly Clarkson"],
+    ["Christmas (Baby Please Come Home)", "Darlene Love"]
+  ] },
+  decades: { label: "📼 90s & 2000s", note: "Throwbacks", songs: [
+    ["No Scrubs", "TLC"],
+    ["...Baby One More Time", "Britney Spears"],
+    ["Bye Bye Bye", "NSYNC"],
+    ["Hey Ya!", "OutKast"],
+    ["Since U Been Gone", "Kelly Clarkson"],
+    ["Torn", "Natalie Imbruglia"],
+    ["Semi-Charmed Life", "Third Eye Blind"],
+    ["Gangsta's Paradise", "Coolio"],
+    ["Sk8er Boi", "Avril Lavigne"],
+    ["Hips Don't Lie", "Shakira"],
+    ["Umbrella", "Rihanna"],
+    ["Livin' la Vida Loca", "Ricky Martin"],
+    ["Wannabe", "Spice Girls"],
+    ["Mr. Brightside", "The Killers"]
+  ] },
+  easy: { label: "😌 Easy first song", note: "Easy to sing, short notes, everyone knows them", songs: [
+    ["Sweet Caroline", "Neil Diamond"],
+    ["Take Me Home, Country Roads", "John Denver"],
+    ["Margaritaville", "Jimmy Buffett"],
+    ["Brown Eyed Girl", "Van Morrison"],
+    ["Achy Breaky Heart", "Billy Ray Cyrus"],
+    ["Ring of Fire", "Johnny Cash"],
+    ["Twist And Shout", "The Beatles"],
+    ["I Love Rock 'N Roll", "Joan Jett & the Blackhearts"],
+    ["Stand By Me", "Ben E. King"],
+    ["These Boots Are Made for Walkin'", "Nancy Sinatra"],
+    ["Should I Stay or Should I Go", "The Clash"],
+    ["Mamma Mia", "ABBA"]
+  ] },
+  random: { label: "🎲 Surprise me", note: "Five random picks. Tap again for more" },
+  // jukebox mode: songs to just play
+  asked: { label: "🙋 Most requested", note: AWAY ? "What guests ask for the most on ".concat(PLACE) : "What guests ask for the most down here", juke: true },
+  g_country: { label: "🤠 Country", note: "Popular country on Spotify", genre: "country", juke: true },
+  g_newcountry: { label: "🆕 New country", note: "Country from the last few years", genre: "newcountry", juke: true },
+  g_rock: { label: "🎸 Rock", note: "Popular rock on Spotify", genre: "rock", juke: true },
+  g_classic: { label: "🤘 Classic rock", note: "The classics", genre: "classic", juke: true },
+  g_pop: { label: "🎶 Pop", note: "Pop from the last few years", genre: "pop", juke: true },
+  g_hiphop: { label: "🎤 Hip-hop", note: "Popular hip-hop on Spotify", genre: "hiphop", juke: true },
+  g_party: { label: "🎉 Party", note: "Get the room going", genre: "party", juke: true },
+  g_80s: { label: "🕺 80s", note: "Hits from the 80s", genre: "80s", juke: true },
+  g_90s: { label: "📼 90s", note: "Hits from the 90s", genre: "90s", juke: true },
+  g_2000s: { label: "💿 2000s", note: "Hits from the 2000s", genre: "2000s", juke: true },
+  jrandom: { label: "🎲 Surprise me", note: "Five random songs from a random style. Tap again for more", juke: true }
+};
+const TABS = {
+  karaoke: ["home", "top", "taylor", "faves", "tonight", "country", "duets", "room", "xmas", "decades", "easy", "random"],
+  jukebox: ["home", "asked", "taylor", "tonight", "g_country", "g_newcountry", "g_rock", "g_classic", "g_pop", "g_hiphop", "g_party", "g_80s", "g_90s", "g_2000s", "xmas", "jrandom"]
+};
+const GEN = {};
+function loadGenre(key) {
+  if (GEN[key]) return;
+  GEN[key] = "loading";
+  fetch("/api/songs?genre=" + key).then((r) => r.json()).then((j) => {
+    GEN[key] = j.results && j.results.length ? j.results : "err";
+    ideasPaint();
+  }).catch(() => {
+    GEN[key] = "err";
+    ideasPaint();
+  });
+}
+let tabsMode = "";
+let ideaTab = "home", ideaRandom = [], ideaBusy = false, ideaPage = -1;
+let ideaRandomGenre = "country";
+const pickRandomGenre = () => {
+  const ks = Object.values(IDEAS).filter((l) => l.genre).map((l) => l.genre);
+  ideaRandomGenre = ks[Math.floor(Math.random() * ks.length)];
+};
+try {
+  ideaTab = localStorage.getItem("idea_tab") || "home";
+} catch (e) {
+}
+if (!IDEAS[ideaTab]) ideaTab = "home";
+const norm = (s) => (s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]| - .*$/g, "").replace(/[^a-z0-9]/g, "");
+let READY = null, readyAt = 0;
+function readyLoad() {
+  if (Date.now() - readyAt < 6e4) return;
+  readyAt = Date.now();
+  fetch("/api/songs?ready=1").then((r) => r.json()).then((j) => {
+    READY = j && (j.karaoke || j.video) ? j : null;
+    if (view === "sing") ideasPaint();
+  }).catch(() => {
+  });
+}
+const sq = (x) => (x || "").toLowerCase().replace(/\(.*?\)|\[.*?\]| - .*$/g, "").replace(/[^a-z0-9]/g, "");
+function readyHit(s) {
+  const M = READY && READY[sgKind];
+  if (!M) return null;
+  const t = sq(s.track), a = sq((s.artist || "").split(/[,;&]/)[0]);
+  if (t.length < 2) return null;
+  let best = null;
+  for (const k in M) if (k.includes(t) && (!a || k.includes(a) || k === t)) {
+    const v = Array.isArray(M[k]) ? M[k] : [M[k]];
+    if (v[0]) return v.concat([!!a && k.includes(a)]);
+    best = best || v.concat([!!a && k.includes(a)]);
+  }
+  return best;
+}
+const readyMark = (s) => {
+  const h = readyHit(s);
+  return h ? h[0] : null;
+};
+function ideaList() {
+  const fav = (s) => ({ track: s.track, artist: s.artist, uri: s.uri, sub: "played ".concat(s.n, "×") + (s.sung ? " · sung ".concat(s.sung, "×") : "") });
+  if (ideaTab === "home") return (SG.faves || []).slice(0, 10).map(fav);
+  if (ideaTab === "faves") return (SG.faves || []).slice(10).map(fav);
+  if (ideaTab === "asked") return (SG.asked || []).map((s) => ({ track: s.track, artist: s.artist, uri: s.uri, sub: "asked ".concat(s.n, "×") }));
+  const g = IDEAS[ideaTab].genre || (ideaTab === "jrandom" ? ideaRandomGenre : null);
+  if (g) {
+    loadGenre(g);
+    const L2 = Array.isArray(GEN[g]) ? GEN[g] : [];
+    if (ideaTab === "jrandom") {
+      if (!ideaRandom.length && L2.length) {
+        const pool = L2.slice();
+        for (let i = 0; i < 5 && pool.length; i++) ideaRandom.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      }
+      return ideaRandom.map((s) => ({ track: s.track, artist: s.artist, uri: s.uri }));
+    }
+    return L2.map((s) => ({ track: s.track, artist: s.artist, uri: s.uri }));
+  }
+  if (ideaTab === "tonight") return (SG.tonight || []).map((s) => ({ track: s.track, artist: s.artist, uri: s.uri, sub: (s.who ? s.who + " · " : "") + s.at }));
+  if (ideaTab === "random") {
+    if (!ideaRandom.length) {
+      const all = [].concat(...Object.values(IDEAS).filter((l) => l.songs).map((l) => l.songs));
+      const seen = /* @__PURE__ */ new Set();
+      const pool = all.filter(([t, a]) => !seen.has(t) && seen.add(t));
+      for (let i = 0; i < 5 && pool.length; i++) ideaRandom.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    return ideaRandom.map(([track, artist]) => ({ track, artist }));
+  }
+  return (IDEAS[ideaTab].songs || []).map(([track, artist]) => ({ track, artist }));
+}
+function ideasPaint() {
+  if (!SG) return;
+  if (ideaBusy || document.querySelector('#sgIdeas [data-armed="1"]')) return;
+  if (SG.pk) readyLoad();
+  const mode = SG.mode === "jukebox" ? "jukebox" : "karaoke";
+  if (tabsMode !== mode) {
+    tabsMode = mode;
+    if (!TABS[mode].includes(ideaTab)) {
+      ideaTab = "home";
+      ideaPage = -1;
+    }
+    $("#sgTabs").innerHTML = TABS[mode].map((k) => '<button data-k="'.concat(k, '">').concat(k === "tonight" && mode === "jukebox" ? "🌙 Played tonight" : IDEAS[k].label, "</button>")).join("");
+    $("#sgPickCat").textContent = mode === "jukebox" ? "Put on a song" : "Pick your song";
+  }
+  $("#sgTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === ideaTab));
+  $("#sgTabNote").textContent = IDEAS[ideaTab].note;
+  const sung = new Set((SG.tonight || []).map((s) => norm(s.track)));
+  const waiting = new Set((SG.requests || []).map((r) => norm(r.track)));
+  const ALL = ideaList(), PER = 20;
+  const pages = Math.ceil(ALL.length / PER);
+  if (ideaPage >= pages) ideaPage = pages - 1;
+  const from = ideaPage < 0 ? 0 : ideaPage * PER;
+  const L2 = ALL.slice(from, ideaPage < 0 ? 10 : from + PER);
+  const gk = IDEAS[ideaTab].genre || (ideaTab === "jrandom" ? ideaRandomGenre : null);
+  const empty = gk ? GEN[gk] === "err" ? "Couldn't load these from Spotify right now. Try another tab or search above." : "Loading songs from Spotify…" : ideaTab === "asked" ? "Nothing requested yet. Once guests start asking for songs, the favorites show here." : ideaTab === "home" ? AWAY ? "Nothing yet. Every song sung on ".concat(PLACE, " gets counted, so this fills up as you go.") : "Nothing yet. Every song played down here gets counted on the ticker, so this fills up as you go." : ideaTab === "faves" ? "Not enough songs yet. Once more than 10 have been played, the rest show here." : ideaTab === "tonight" ? "Nothing played yet tonight." : "Nothing here.";
+  $("#sgIdeas").innerHTML = L2.length ? L2.map((s, i) => {
+    const w = waiting.has(norm(s.track)), done = ideaTab !== "tonight" && sung.has(norm(s.track)), juke = SG.mode === "jukebox";
+    const rd = SG.pk && !juke ? readyMark(s) : null, justAdded = Date.now() - (ADDED[norm(s.track)] || 0) < 6e3;
+    const rdy = rd === 1 ? '<small class="done">✅ Ready now · words checked</small>' : rd === 0 ? '<small class="soon">⏳ On the PC · words still being checked</small>' : "";
+    return '<div class="idea"><span class="n">'.concat(from + i + 1, '</span><span class="t"><b>').concat(esc(s.track), "</b><small>").concat(esc(s.artist)).concat(s.sub ? " · " + esc(s.sub) : "", "</small>").concat(rdy).concat(done ? '<small class="done">✓ '.concat(juke ? "played" : "sung", " tonight</small>") : "", '</span>\n      <button data-i="').concat(i, '" class="').concat(w ? "wait" : justAdded ? "added" : "", '" ').concat(w ? "disabled" : "", ">").concat(w ? "In line" : justAdded ? "✓ Added" : juke ? "▶ Play" : "🎤 Sing", "</button></div>");
+  }).join("") : '<p class="dim" style="margin:8px 0 0">'.concat(empty, "</p>");
+  if (ALL.length > 10) $("#sgIdeas").innerHTML += ideaPage < 0 ? '<button class="more" data-p="0">Show all '.concat(ALL.length, " ▾</button>") : '<div class="pager"><button data-p="'.concat(ideaPage - 1, '" ').concat(ideaPage ? "" : "disabled", ">◀</button>\n        <span>").concat(from + 1, "–").concat(Math.min(from + PER, ALL.length), " of ").concat(ALL.length, '</span>\n        <button data-p="').concat(ideaPage + 1, '" ').concat(ideaPage < pages - 1 ? "" : "disabled", '>▶</button></div>\n       <button class="more" data-p="-1">Show just the top 10 ▴</button>');
+  $("#sgIdeas").onclick = async (e) => {
+    const pg = e.target.closest("button[data-p]");
+    if (pg) {
+      if (pg.disabled) return;
+      ideaPage = +pg.dataset.p;
+      ideasPaint();
+      $("#sgTabs").scrollIntoView({ block: "start", behavior: "smooth" });
+      return;
+    }
+    const b = e.target.closest("button[data-i]");
+    if (!b || b.disabled) return;
+    const s = L2[+b.dataset.i];
+    let pick2 = s.uri && !(SG && SG.pk) ? s : null;
+    ideaBusy = true;
+    if (!pick2 && b.dataset.armed === "1" && b._pick) pick2 = b._pick;
+    if (!pick2 && SG.pk) {
+      const h = readyHit(s);
+      if (h && h[0] === 1 && h[1] && h[5]) pick2 = { yt: h[1], track: s.track, title: h[2] || s.track, artist: s.artist, secs: h[3] || 0, channel: h[4] || "", kind: sgKind, ready: true, words: 1 };
+    }
+    if (!pick2) {
+      b.textContent = "🔎 Finding…";
+      b.disabled = true;
+      $("#sgMsg").textContent = 'Finding the best version of "'.concat(s.track, '"… a few seconds.');
+      try {
+        const r = await (await fetch("/api/songs?kind=" + sgKind + "&q=" + encodeURIComponent("".concat(s.track, " ").concat(s.artist.split(",")[0])))).json();
+        const flat = (t) => (t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const whole = (x) => flat(x.track + " " + (x.title || "") + " " + (x.artist || ""));
+        const aw = (s.artist.split(",")[0] || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+        const ok = (x) => !x.other && whole(x).includes(norm(s.track)) && (!aw.length || aw.some((w) => whole(x).includes(w)));
+        pick2 = (r.results || []).find((x) => x.ready && ok(x)) || (r.results || []).find(ok) || null;
+      } catch (err) {
+      }
+      b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing";
+      b.disabled = false;
+      $("#sgMsg").textContent = "";
+      if (!pick2) {
+        ideaBusy = false;
+        $("#sgMsg").textContent = "Couldn't find that one".concat(SG.pk ? "" : " on Spotify", ". Try searching above.");
+        flash("Couldn't find \"".concat(esc(s.track), '"<small>Try typing it in the search box at the top.</small>'), true);
+        return;
+      }
+    }
+    ideaBusy = false;
+    b._pick = pick2;
+    b.disabled = true;
+    b.textContent = "✓ Adding…";
+    const a = await (await fetch("/api/songs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(Object.assign({ who: name }, pick2))
+    })).json();
+    b.disabled = false;
+    b.textContent = SG.mode === "jukebox" ? "▶ Play" : "🎤 Sing";
+    if (a.error) {
+      flash(esc(a.error), true, 6e3);
+      return;
+    }
+    if (navigator.vibrate) navigator.vibrate(20);
+    ADDED[norm(s.track)] = Date.now();
+    b.textContent = "✓ Added";
+    b.classList.add("added");
+    flash(addedMsg(pick2, a), false, pick2.words === 0 ? 7e3 : 0);
+    $("#sgMsg").innerHTML = inLineMsg(pick2) + ' <span class="dim">Changed your mind? Tap ✕ Remove next to it in Up next.</span>';
+    singPoll();
+    setTimeout(ideasPaint, 6200);
+  };
+}
+$("#sgTabs").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.k === "random" || b.dataset.k === "jrandom") ideaRandom = [];
+  if (b.dataset.k === "jrandom") pickRandomGenre();
+  ideaTab = b.dataset.k;
+  ideaPage = -1;
+  try {
+    localStorage.setItem("idea_tab", ideaTab);
+  } catch (e2) {
+  }
+  ideasPaint();
+};
+let PK = null;
+function pickPaint() {
+  $("#pkName").hidden = !!name;
+  $("#pkMain").hidden = !name;
+  if (!name || !PK) return;
+  $("#pkBoard").innerHTML = PK.board.length ? PK.board.slice(0, 10).map((r, i) => '<div class="row '.concat(r.name.toLowerCase() === name.toLowerCase() ? "me" : "", '"><span>').concat(i + 1, ". ").concat(esc(r.name), "</span><span>").concat(r.points, ' right <small class="dim">of ').concat(r.done, "</small></span></div>")).join("") : '<p class="dim" style="margin:8px 0 0">No picks yet. Be the first!</p>';
+  $("#pkGames").innerHTML = PK.games.length ? PK.games.map((g) => {
+    const open = g.state === "pre";
+    const side = (ab, logo) => {
+      var _a, _b;
+      const cls = [g.pick === ab ? "mine" : "", g.winner ? g.winner === ab ? g.pick === ab ? "won" : "" : g.pick === ab ? "lost" : "" : ""].join(" ");
+      return '<button class="'.concat(cls, '" data-g="').concat(g.id, '" data-t="').concat(ab, '" ').concat(open ? "" : "disabled", ">").concat(logo ? '<img src="'.concat(esc(logo), '" alt="">') : "").concat(esc(ab)).concat(g.state !== "pre" ? ' <span style="font-weight:500">'.concat(ab === g.away ? (_a = g.ascore) != null ? _a : "" : (_b = g.hscore) != null ? _b : "", "</span>") : "", "</button>");
+    };
+    return '<div class="pg"><div class="meta"><span>'.concat(esc(g.league), "</span><span>").concat(open ? esc(g.when) : esc(g.detail || ""), '</span></div>\n      <div class="tm">').concat(side(g.away, g.alogo)).concat(side(g.home, g.hlogo), "</div></div>");
+  }).join("") : '<div class="card center dim">No games left to pick tonight.</div>';
+}
+async function pickPoll() {
+  if (view !== "pick") return;
+  try {
+    PK = await (await fetch("/api/pickem?name=" + encodeURIComponent(name || ""))).json();
+    pickPaint();
+  } catch (e) {
+  }
+}
+setInterval(pickPoll, 1e4);
+$("#pkSave").onclick = () => {
+  const n = $("#pkNm").value.trim();
+  if (!n) return;
+  name = n;
+  try {
+    localStorage.setItem("trivia_name", n);
+  } catch (e) {
+  }
+  pickPaint();
+  pickPoll();
+};
+$("#pkNm").onkeydown = (e) => {
+  if (e.key === "Enter") $("#pkSave").onclick();
+};
+$("#pkChg").onclick = (e) => {
+  e.preventDefault();
+  name = "";
+  $("#pkNm").value = "";
+  pickPaint();
+};
+$("#pkGames").onclick = async (e) => {
+  const b = e.target.closest("button[data-g]");
+  if (!b || b.disabled) return;
+  const r = await (await fetch("/api/pickem", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, id: b.dataset.g, pick: b.dataset.t })
+  })).json();
+  if (r.error) {
+    alert(r.error);
+    return;
+  }
+  if (navigator.vibrate) navigator.vibrate(20);
+  pickPoll();
+};
+if (document.body.classList.contains("standin")) {
+  const pk = document.querySelector('#sw button[data-v="pick"]');
+  if (pk) pk.style.display = "none";
+  let saved = null;
+  try {
+    saved = localStorage.getItem("play_view");
+  } catch (e) {
+  }
+  if (saved !== "trivia") view = "sing";
+}
+setView(view);
+if (/[?&]admin=1/.test(location.search) && document.body.classList.contains("traveller")) adminOpen();
+let pageLen = 0;
+setInterval(async () => {
+  try {
+    const n = (await (await fetch("/play", { cache: "no-store" })).text()).length;
+    if (!pageLen) {
+      pageLen = n;
+      return;
+    }
+    const busy2 = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) || document.querySelector("[data-armed='1']");
+    if (n !== pageLen && !busy2) location.reload();
+  } catch (e) {
+  }
+}, 6e4);
+</script>
+</body>
+</html>
