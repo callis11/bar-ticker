@@ -1,5 +1,8 @@
 # Handoff: bar ticker + karaoke PC (updated Dec 15, 2026)
 
+> **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
+
+
 ## WHERE THINGS STAND (Dec 15, 2026) -- read this first
 - **Karaoke Go travel notes (2 am Dec 16):** the mic box decision (Rybozen HDMI mixer, not bought), the fake friend's-house test plan, guest-phone support and the bar PC sound check are written in barkaoke's HANDOFF.md, section "Karaoke Go travel kit and checks still to do". Guest page play.html is ES2019 (iOS 12+, Chrome 2019+); keep it that way, and rebuild the iPad copies after any page change.
 - **📶 Wi-Fi card on Karaoke Go's admin page (12:15 am Dec 16; Andrew: "If I turn on karaoke go and has no wifi can you make it so I can find new network and add password?", plan said yes to: his iPhone hotspot is the way in, the card picks the house's Wi-Fi).** index.html `#wifiBox` (`awayOnly`: travellers only): what it's on, nearby networks (🔒, signal, known), tap one -> password box (show/hide) -> Join; polls every 6 s while open, shows the PC's "last" result. ticker.py action `pc_wifi` -> PC `POST /api/wifi` {scan | join+password}; on a traveller that call is behind the admin PIN, and the PC only takes it from 127.0.0.1. Needs barkaoke 142. Tested in a practice browser at iPhone size (card shows only on a traveller, list, pick, join sends {join, password}, no errors). Also: barkaoke 142's apply.ps1 now downloads ipad.html / ipad-play.html (+ manifests) so the old iPad works as a guest on Karaoke Go too.
