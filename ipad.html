@@ -888,7 +888,7 @@
     </div>
     <p class="hint" id="cornMsg" style="margin:10px 0 0"></p>
   </details>
-  <details id="remoteBox" class="volBox noStandin">
+  <details id="remoteBox" class="volBox">
     <summary style="cursor:pointer;font-weight:700">⌨️ Karaoke PC remote <small style="font-weight:400;opacity:.7">mouse, keyboard, typing</small></summary>
     <iframe id="remoteFrame" title="Karaoke PC remote" style="display:block;width:100%;height:560px;border:0;border-radius:12px;margin-top:10px;background:#0d1117"></iframe>
     <p class="hint" style="margin:8px 0 0">Works the karaoke PC's screen from here (pick a game, search YouTube TV, Spotify). Needs the PC's version 133 or newer.</p>
@@ -7216,7 +7216,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#cornSum").textContent = c.on ? "On · " + name : "Off";
     const w = c.win || {}, behind = c.on && w.found && w.above === false;
     const showing = c.on && c.title ? "Showing: " + c.title + ". " : "";
-    $("#cornMsg").textContent = c.msg ? "⚠️ " + c.msg : behind ? "⚠️ The PC says the game window is still behind the karaoke page. Tell Claude: it can read why from here." : !c.on ? "Shows a game in a corner of the karaoke PC's screen, on top of the karaoke or the music videos. The TV has to be on the karaoke PC's input (the Karaoke on the TV tile)." : c.v !== 2 ? "The karaoke PC needs its next update (version 129) before the game stays in front, and for saved buttons and using this phone as the mouse. Press Update Karaoke on its desktop." : c.big ? showing + "It's big in the middle of the TV. Slide your finger on the pad to move the PC's mouse and tap to click the game you want. Signing in (first time only) is done with the PC's own keyboard. Then tap Back to the corner." : showing + "To change the game: tap a saved button, paste a link (in the YouTube TV app on your phone: Share, then Copy link), or tap Make it big and use this phone as the mouse." + (c.sound ? " The game's sound plays along with the music." : " The game is muted so the songs keep the speakers.");
+    $("#cornMsg").textContent = c.msg ? "⚠️ " + c.msg : behind ? "⚠️ The PC says the game window is still behind the karaoke page. Tell Claude: it can read why from here." : !c.on ? document.body.classList.contains("traveller") ? "Shows a game in a corner of the TV, on top of the karaoke. Uses this house's internet. This little PC works hardest here: keep it Small, and if the karaoke stutters, turn the game off." : "Shows a game in a corner of the karaoke PC's screen, on top of the karaoke or the music videos. The TV has to be on the karaoke PC's input (the Karaoke on the TV tile)." : c.v !== 2 ? "The karaoke PC needs its next update (version 129) before the game stays in front, and for saved buttons and using this phone as the mouse. Press Update Karaoke on its desktop." : c.big ? showing + "It's big in the middle of the TV. Slide your finger on the pad to move the PC's mouse and tap to click the game you want. Signing in (first time only) is done with the PC's own keyboard. Then tap Back to the corner." : showing + "To change the game: tap a saved button, paste a link (in the YouTube TV app on your phone: Share, then Copy link), or tap Make it big and use this phone as the mouse." + (c.sound ? " The game's sound plays along with the music." : " The game is muted so the songs keep the speakers.");
     cornScale = c.screen && c.screen[0] ? Math.max(1.5, c.screen[0] / 700) : 2.6;
   };
   const cornGo = async (body) => {
@@ -7334,11 +7334,12 @@ $("#panelCheckBtn").onclick = async () => {
   };
   $("#remoteBox").addEventListener("toggle", () => {
     const f = $("#remoteFrame");
-    if ($("#remoteBox").open) f.src = (((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
+    const here = document.body.classList.contains("standin") ? location.protocol + "//" + location.hostname + ":5555" : "";
+    if ($("#remoteBox").open) f.src = (here || ((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
     else f.removeAttribute("src");
   });
   window.cornFollow = (mode) => {
-    const on = !document.body.classList.contains("standin");
+    const on = true;
     $("#cornBox").hidden = !on;
     if (on && !document.hidden && Date.now() - cornAt > 3e4) cornGo();
   };
