@@ -95,6 +95,10 @@
   .volRow { display:flex; align-items:center; gap:12px; }
   .volB { width:64px; height:64px; flex:0 0 64px; border-radius:50%; border:none; background:#4a8af4; color:#fff; font-size:38px; font-weight:700; line-height:1; cursor:pointer; }
   .volB:active { transform:scale(.94); }
+  /* every button shows the tap at once (Andrew, Dec 16 on Karaoke Go: "always a delay ... I have to double click": the
+     slow little PC answers later, and with no sign the tap landed, a second tap undid the first) */
+  button:active, .tile:active, summary:active { filter:brightness(1.35); transform:scale(.97); transition:none; }
+  button.busy { opacity:.6; }
   .volB { touch-action:none; user-select:none; -webkit-user-select:none; }
   .volMid { flex:1; text-align:center; }
   .volMid b { display:block; font-size:28px; margin-bottom:4px; }
@@ -1333,6 +1337,16 @@
 function nn(a, b) {
   return a === null || a === void 0 ? b : a;
 }
+document.addEventListener("touchstart", function() {
+}, { passive: true });
+document.addEventListener("click", function(e) {
+  var b = e.target && e.target.closest ? e.target.closest("button") : null;
+  if (!b) return;
+  b.classList.add("busy");
+  setTimeout(function() {
+    b.classList.remove("busy");
+  }, 900);
+}, true);
 document.addEventListener("click", function(e) {
   var t = e.target, sm = t && t.closest ? t.closest("summary") : null;
   if (!sm || !sm.parentElement || sm.parentElement.tagName !== "DETAILS") return;
