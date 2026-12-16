@@ -5565,7 +5565,10 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
       if (kar) sc = "pikaraoke";
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"}).catch(() => {});
       let warn = "";
-      if (sc === "jukepc") await post("/api/karaoke", {action: "pc_out", kind: "jack"}).catch(() => {});   // the TV shows the game, so out the jack
+      if (sc === "jukepc") {                     // the TV goes back to the Fire TV for the game (as the tile says), the PC's sound out the jack
+        await post("/api/karaoke", {action: "pc_out", kind: "jack"}).catch(() => {});
+        post("/api/karaoke", {action: "tv_test", to: "home"}).catch(() => {});
+      }
       // jukebox on the PC: the open mic's song ends and the Spotify app comes to the front; karaoke: the TV page comes back
       if (sc === "jukepc" || sc === "pikaraoke" || sc === "karatick") post("/api/karaoke", {action: "pc_jukebox", on: sc === "jukepc"}).catch(() => {});
       try { await post("/api/karaoke", {action: "mode", mode: sc === "jukepc" ? "jukebox" : sc});
