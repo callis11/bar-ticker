@@ -14,7 +14,7 @@ Needs Node (npx downloads esbuild 0.24.2 the first time). The Pi doesn't build t
 the code is changed and pushed with it, so rerun this after any change to index.html or play.html.
 `--check` exits 1 if the copies are out of date (for a test or a hook).
 """
-import os, re, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -72,10 +72,12 @@ def pages():
             ('href="/play"', 'href="/ipad-play"'),
             ('location.href = "/play?admin=1"', 'location.href = "/ipad-play?admin=1"'),
             ('<title>Bar Ticker</title>', '<title>Ticker iPad</title>'),
+            ('<link rel="manifest" href="manifest.json">', '<link rel="manifest" href="/ipad-manifest.json">'),
             ('apple-mobile-web-app-title" content="Bar Ticker"', 'apple-mobile-web-app-title" content="Ticker iPad"'),
         ]),
         "ipad-play.html": build("play.html", [
             ('location.href = "/"', 'location.href = "/ipad"'),
+            ('<link rel="manifest" href="/play-manifest.json">', '<link rel="manifest" href="/ipad-play-manifest.json">'),
             # iPad only: one shared iPad, guests take turns, so a big "Next person" button that forgets the name
             ('<div class="pill" id="me" hidden></div></div>',
              '<div class="pill" id="me" hidden></div><button id="ipadNext" type="button">&#128100; Next person</button></div>'),
@@ -83,8 +85,17 @@ def pages():
         ]),
     }
 
+def manifest(src, start, name):
+    m = json.load(open(os.path.join(ROOT, src), encoding="utf-8"))
+    m["start_url"] = start
+    m["short_name"] = name
+    m["icons"] = [dict(i, src="/" + i["src"].lstrip("/")) for i in m.get("icons", [])]
+    return json.dumps(m, indent=1, ensure_ascii=False) + "\n"
+
 if __name__ == "__main__":
     out = pages()
+    out["ipad-manifest.json"] = manifest("manifest.json", "/ipad", "Ticker iPad")
+    out["ipad-play-manifest.json"] = manifest("play-manifest.json", "/ipad-play", "Bar Night")
     stale = [n for n, t in out.items()
              if not os.path.exists(os.path.join(ROOT, n)) or open(os.path.join(ROOT, n), encoding="utf-8").read() != t]
     if "--check" in sys.argv:

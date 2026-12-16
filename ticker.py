@@ -8998,7 +8998,8 @@ def fetch_football_week():
 STATIC_FILES = {"fonts/BarlowCondensed-Bold.ttf": "font/ttf", "fonts/Oswald-SemiBold.ttf": "font/ttf", "icon-32.png": "image/png", "icon-180.png": "image/png", "icon-192.png": "image/png",
                 "icon-512.png": "image/png", "manifest.json": "application/manifest+json",
                 "play-32.png": "image/png", "play-180.png": "image/png", "play-192.png": "image/png", "play-512.png": "image/png",
-                "play-manifest.json": "application/manifest+json"}
+                "play-manifest.json": "application/manifest+json",
+                "ipad-manifest.json": "application/manifest+json", "ipad-play-manifest.json": "application/manifest+json"}
 
 def make_handler(ctl, feed):
     class H(BaseHTTPRequestHandler):

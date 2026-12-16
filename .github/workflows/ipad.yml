@@ -4,7 +4,7 @@ name: iPad pages
 on:
   push:
     branches: [main]
-    paths: [index.html, play.html, tools/ipad/build.py]
+    paths: [index.html, play.html, manifest.json, play-manifest.json, tools/ipad/build.py]
   workflow_dispatch:
 permissions:
   contents: write
@@ -19,5 +19,5 @@ jobs:
       - run: |
           git config user.name "ipad-build"
           git config user.email "ipad-build@users.noreply.github.com"
-          git add ipad.html ipad-play.html
+          git add ipad.html ipad-play.html ipad-manifest.json ipad-play-manifest.json
           git diff --cached --quiet || (git commit -m "iPad pages: rebuilt from index.html / play.html" && git pull --rebase && git push)
