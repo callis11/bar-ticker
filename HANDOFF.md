@@ -1084,3 +1084,4 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - The game card's pad also takes touch events when there are no pointer events; the card links to the PC's full remote page (`<pc>/remote`, barkaoke 133).
 - Dec 15, 8:55 pm: Music tab has a "⌨️ Karaoke PC remote" card (`#remoteBox`, not on Karaoke Go): it shows the PC's own /remote page in a frame, loaded only while the card is open.
 - Dec 15, 10:35 pm: FIXED the game card showing "The ticker didn't answer" and staying greyed after every tap: the remote link used `KV`, which belongs to another section of the page (ReferenceError inside cornPaint, caught as "didn't answer"). Now uses the karaoke section's own `kv`. Pads made smaller (game pad 160 px, remote frame 560 px).
+- Dec 15, 10:40 pm: removed the game card's "Full PC remote" link (same page as the Music tab's ⌨️ Karaoke PC remote card; Andrew asked what the difference was).

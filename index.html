@@ -894,7 +894,6 @@
       <div class="cornGrid" id="cornSize"><button data-z="s">Small</button><button data-z="m">Medium</button><button data-z="l">Large</button></div>
       <div class="cornGrid two" id="cornSound"><button data-v="0">🔇 Game muted</button><button data-v="1">🔊 Game sound</button></div>
       <button class="btn ghost" id="cornBig" style="margin:0">🖱️ Make it big to pick the game</button>
-      <a class="btn ghost" id="cornRemote" target="_blank" style="display:block;text-align:center;margin:8px 0 0;text-decoration:none">⌨️ Full PC remote (mouse, keyboard, typing)</a>
       <div class="cornNew" id="cornPadBox" hidden style="margin:10px 0 0">
         <div id="cornPad">Slide your finger here to move the PC's mouse.<br>Tap to click.</div>
         <div class="cornGrid" id="cornKeys"><button data-c="left">🖱️ Click</button><button data-w="1">▲ Scroll</button><button data-w="-1">▼ Scroll</button>
@@ -5119,7 +5118,6 @@ $("#panelCheckBtn").onclick = async () => {
     box.classList.toggle("cornOld", c.v !== 2);           // a PC still on 126: no saved buttons, no phone mouse yet
     $("#cornFavs").innerHTML = (c.favs || []).map(f => `<button data-u="${esc(f.url)}" class="${c.url === f.url ? "on" : ""}">${esc(f.name)}<i data-x="${esc(f.url)}" aria-label="Remove">✕</i></button>`).join("");
     $("#cornPadBox").hidden = !(c.on && c.big);
-    $("#cornRemote").href = (((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
     document.querySelectorAll("#cornSw button").forEach(b => b.classList.toggle("on", (b.dataset.on === "1") === !!c.on));
     $("#cornSite").innerHTML = (c.sites || []).map(x => `<button data-id="${esc(x.id)}" class="${!c.url && x.id === c.site ? "on" : ""}">${esc(x.name)}</button>`).join("");
     document.querySelectorAll("#cornSpot button").forEach(b => b.classList.toggle("on", b.dataset.s === c.spot));
