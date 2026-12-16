@@ -889,6 +889,7 @@
       <div class="cornGrid" id="cornSize"><button data-z="s">Small</button><button data-z="m">Medium</button><button data-z="l">Large</button></div>
       <div class="cornGrid two" id="cornSound"><button data-v="0">🔇 Game muted</button><button data-v="1">🔊 Game sound</button></div>
       <button class="btn ghost" id="cornBig" style="margin:0">🖱️ Make it big to pick the game</button>
+      <a class="btn ghost" id="cornRemote" target="_blank" style="display:block;text-align:center;margin:8px 0 0;text-decoration:none">⌨️ Full PC remote (mouse, keyboard, typing)</a>
       <div class="cornNew" id="cornPadBox" hidden style="margin:10px 0 0">
         <div id="cornPad">Slide your finger here to move the PC's mouse.<br>Tap to click.</div>
         <div class="cornGrid" id="cornKeys"><button data-c="left">🖱️ Click</button><button data-w="1">▲ Scroll</button><button data-w="-1">▼ Scroll</button>
@@ -1302,6 +1303,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
+function nn(a, b) { return a === null || a === undefined ? b : a; }   // (a ?? b, for old iPads: Safari 12 has no ??)
 // ---- The shared demo copy (GitHub Pages) has no ticker behind it: answer the trivia / karaoke / party calls here,
 //      so people can try those tabs too. On a real ticker (ticker.local) none of this runs.
 (() => {
@@ -1344,7 +1346,7 @@
     const L = kline();
     const pkOn = K.mode === "pikaraoke";
     if (pkOn) K.on = PK.words;
-    return {pikaraoke: {on: pkOn, url: PK.url, up: true, err: "", words: (PK.where || "both") !== "tv", where: PK.where || "both", volume: PK.vol ?? 80, driving: pkOn && PK.words, note: "", offset: PK.offset,
+    return {pikaraoke: {on: pkOn, url: PK.url, up: true, err: "", words: (PK.where || "both") !== "tv", where: PK.where || "both", volume: nn(PK.vol, 80), driving: pkOn && PK.words, note: "", offset: PK.offset,
               now: pkOn ? {title: "Journey - Don't Stop Believin' (Karaoke Version)", user: "Sue", pos: (Date.now() / 1000 - PK.t0) % 250, secs: 250, paused: PK.paused} : null,
               app: "barkaoke", queue: pkOn ? (() => { const left = 250 - (Date.now() / 1000 - PK.t0) % 250, dl = Math.max(0, 40 - (Date.now() / 1000 - PK.t0));
                 return PK.queue.map((x, i) => Object.assign({id: "d" + i, kind: i ? "video" : "karaoke", dur: [216, 249][i] || 200,
@@ -1352,7 +1354,7 @@
                   ready_in: i ? dl : 0, words_in: i ? dl + 60 : 0, starts_in: left + 8 + (i ? 224 : 0)}, x)); })() : []},
             on: K.on, title: K.on ? "Demo Song" : "", artist: K.on ? "The House Band" : "", started: K.on, paused: false,
             line: K.on ? L.cur : "", next_line: K.on ? L.next : "", offset: K.offset, start_delay: K.start_delay, holding: 0,
-            spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "jukebox", juke_on: K.juke_on || "tv", pc_name: "karaoke", tv_addr: K.tv_addr || "", tv_hdmi: K.tv_hdmi || 1, tv_msg: K.tv_msg || "", music_on: K.music !== false, song_gap: K.gap ?? 4, fill: K.fill !== false, fill_kinds: K.kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"], auto: K.auto, clean: K.clean, error: "", seen: "",
+            spotify: {connected: true, can_queue: true, follow: K.mode === "jukebox" ? false : K.follow, mode: K.mode || "jukebox", juke_on: K.juke_on || "tv", pc_name: "karaoke", tv_addr: K.tv_addr || "", tv_hdmi: K.tv_hdmi || 1, tv_msg: K.tv_msg || "", music_on: K.music !== false, song_gap: nn(K.gap, 4), fill: K.fill !== false, fill_kinds: K.kinds || ["newcountry", "country", "oldcountry", "90s", "grunge", "rap"], auto: K.auto, clean: K.clean, error: "", seen: "",
                       now: {track: "Demo Song", artist: "The House Band", playing: !K.paused}, requests: K.requests, singer: K.singer,
                       client_id: "demo", return_url: "https://callis11.github.io/bar-ticker/spotify.html"},
             mic: {ok: true, words: {state: "ready", heard: "carry every lantern that we found", fix: {at: "8:41:07 PM", secs: 6.6}}, sync: K.mic !== false, level: -28 + Math.random() * 14, gain: K.gain || 40, err: "",
@@ -1583,7 +1585,7 @@ function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add
 function render() {
   renderGitHub();
   const showing = ["image", "message", "show"].includes(S.mode) ? "shows" : "scroll";
-  const panel = document.querySelector("#tabs button.picked")?.dataset.mode || "home";
+  const panel = (document.querySelector("#tabs button.picked") || {dataset: {}}).dataset.mode || "home";
   document.querySelectorAll("#tabs button").forEach(b => {
     b.classList.toggle("on", b.dataset.mode === panel);          // the page you're on
     b.classList.toggle("live", b.dataset.mode === showing);      // what's on the ticker right now (little dot)
@@ -1756,8 +1758,8 @@ let showSel = null;
 const readyList = () => (S.pictures || []).filter(p => p.status === "ready");
 function renderShows() {
   const shows = S.shows || [], ready = readyList();
-  document.querySelectorAll("#showEvery button").forEach(b => b.classList.toggle("on", +b.dataset.e === +(S.show_every ?? -1)));
-  const n = shows.filter(z => z.in_ticker).length, ev = +(S.show_every ?? -1);
+  document.querySelectorAll("#showEvery button").forEach(b => b.classList.toggle("on", +b.dataset.e === +(nn(S.show_every, -1))));
+  const n = shows.filter(z => z.in_ticker).length, ev = +(nn(S.show_every, -1));
   $("#showEveryHint").textContent = !ev ? "Off: shows only play when you start one."
     : !n ? "Switch a show's In the ticker on to mix it in with the sports."
     : `${n === 1 ? "Your show plays" : `Your ${n} shows take turns`} ${ev < 0 ? "each time the ticker finishes a lap" : "every " + ev + " minutes"}, then the sports pick up right where they left off.`;
@@ -1901,11 +1903,11 @@ function renderExtras() {
   $("#extraOn").checked = on; $("#extraBox").style.opacity = on ? 1 : .4;
   document.querySelectorAll("#extraPick button").forEach(b => b.classList.toggle("on", picks.includes(b.dataset.x)));
   document.querySelectorAll("#extraStyle button").forEach(b => b.classList.toggle("on", b.dataset.v === (S.extra_style || "fade")));
-  document.querySelectorAll("#extraEvery button").forEach(b => b.classList.toggle("on", +b.dataset.v === (S.extra_every ?? 5)));
+  document.querySelectorAll("#extraEvery button").forEach(b => b.classList.toggle("on", +b.dataset.v === (nn(S.extra_every, 5))));
   {                                                   // one row per extra that's on, each with its own timing
     const NAMES = {trivia: "🧠 Trivia", lastnight: "🌙 Last night", myweek: "📅 My teams' last game", fbweek: "🏈 This week's football", standings: "📊 Standings", countdown: "⏳ Countdown", leaders: "🥇 Leaders", pickem: "🗳️ Pick'em"};
     const on = (S.extras || ["trivia", "lastnight", "myweek", "fbweek", "standings", "countdown", "leaders"]).filter(k => NAMES[k]), times = S.extra_times || {};
-    const html = on.map(k => { const v = times[k] ?? S.extra_every ?? 5;
+    const html = on.map(k => { const v = nn(times[k], nn(S.extra_every, 5));
       return `<div class="seg exT" data-k="${k}"><span class="segLabel">${NAMES[k]}</span>` +
         [[-1, "Lap"], [2, "2m"], [5, "5m"], [10, "10m"], [15, "15m"], [30, "30m"]].map(([n, t]) => `<button data-v="${n}" class="${n === v ? "on" : ""}">${t}</button>`).join("") + "</div>"; }).join("")
       || '<p class="hint">Turn on an extra above (Trivia, Last night…) to set how often it comes up.</p>';
@@ -2039,7 +2041,7 @@ function iconize() {
   });
 }
 function styleBlock(kind) {
-  const st = S[kind + "_style"] || "scroll", held = st !== "scroll", every = S[kind + "_every"] ?? -1, secs = S[kind + "_secs"] || 8;
+  const st = S[kind + "_style"] || "scroll", held = st !== "scroll", every = nn(S[kind + "_every"], -1), secs = S[kind + "_secs"] || 8;
   const b = (attr, v, label, on) => `<button data-kind="${kind}" ${attr}="${v}" class="${on ? "on" : ""}">${label}</button>`;
   let h = `<div class="seg" style="margin-top:8px"><span class="segLabel">Motion</span>${STYLES.map(([k, n]) => b("data-style", k, n, k === st)).join("")}</div>`;
   if (held) {
@@ -2331,7 +2333,7 @@ async function themeSave(patch, msg, reset = false) {
     await poll(); if (msg) toast(msg);
   } catch { toast("Couldn't save that"); }
 }
-const curTheme = () => (S.alert_teams || []).find(t => t.key === alSel.team)?.themes[alSel.kind] || {};
+const curTheme = () => ((S.alert_teams || []).find(t => t.key === alSel.team) || {themes: {}}).themes[alSel.kind] || {};
 $("#alTeams").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.t === "+") { $("#addTeam").hidden = false; openAddTeam("NFL"); }
@@ -2461,8 +2463,8 @@ const FIT_HINT = {contain:"The whole picture, with black bars at the sides.",
                   pan:"Fills the strip and slowly glides across the whole picture, then back."};
 // zoom / left-right / up-down for a Fill picture; a slider only shows when there's room to move that way
 const viewOf = p => {
-  if (p.fy !== undefined) return [p.zoom || 1, p.fx ?? 0.5, p.fy];
-  const f = p.focus ?? 0.5, wide = p.w && p.h && p.w / p.h > 10;
+  if (p.fy !== undefined) return [p.zoom || 1, nn(p.fx, 0.5), p.fy];
+  const f = nn(p.focus, 0.5), wide = p.w && p.h && p.w / p.h > 10;
   return wide ? [1, f, 0.5] : [1, 0.5, f];
 };
 const zMin = p => p.w && p.h ? Math.min(640 / p.w, 64 / p.h) / Math.max(640 / p.w, 64 / p.h) : 0.1;   // = whole picture
@@ -2649,7 +2651,7 @@ const PL = (() => {
     const starts = {}; ((odds || {}).lines || []).forEach(g => starts[g.id] = Date.parse(g.commence_time));
     const out = [];
     for (const pr of data.props || []) {
-      if ((starts[pr.event] ?? now + 1) <= now) continue;
+      if (nn(starts[pr.event], now + 1) <= now) continue;
       for (const L of pr.ladder || []) {
         const prices = Object.values(L.prices || {}); if (L.p == null || !prices.length) continue;
         const price = Math.max(...prices); if (price < -250 || price > 150) continue;
@@ -2743,8 +2745,8 @@ const Demo = (() => {
       else { const z = games.find(q => q.id === id); if (z) add(z); }
     } return out; };
   const mlFmt = v => v == null || v === "" ? null : (v = parseInt(String(v).replace("+", "")), isNaN(v) ? null : v > 0 ? "+" + v : "" + v);
-  const espnML = (o, side) => mlFmt(((o || {})[side + "TeamOdds"] || {}).moneyLine ??
-                                     ((((o || {}).moneyline || {})[side] || {}).close || {}).odds);
+  const espnML = (o, side) => mlFmt(nn(((o || {})[side + "TeamOdds"] || {}).moneyLine,
+                                     ((((o || {}).moneyline || {})[side] || {}).close || {}).odds));
   const oddsText = x => {
     const out = [], p = picks();
     if (p.includes("ml") && x.mla && x.mlh) out.push(`${x.away} ${x.mla} ${x.home} ${x.mlh}`);
@@ -3893,7 +3895,7 @@ const Demo = (() => {
   function thumb(id, q = "") {
     const p = lib.find(z => z.id === id); if (!p) return "";
     const o = Object.fromEntries(q.split("&").filter(Boolean).map(kv => kv.split("=")));
-    const view = [o.zoom ?? p.zoom, o.fx ?? p.fx, o.fy ?? p.fy].map(Number);
+    const view = [nn(o.zoom, p.zoom), nn(o.fx, p.fx), nn(o.fy, p.fy)].map(Number);
     renderPic(p, thumbCanvas.getContext("2d"), p.fit === "pan" && !o.fit ? 5 : 0, o.fit || p.fit, view, true);
     return thumbCanvas.toDataURL();
   }
@@ -3997,7 +3999,7 @@ const Demo = (() => {
     const key = JSON.stringify([S.mode, S.game_ids, S.message, S.color, S.leagues, S.odds, S.odds_on, S.msg_in_scroll, S.effect, S.group, S.days, S.pl_parts, S.pl_on, S.sports_on, S.sports_style, S.pl_style, S.stock_style, S.wx_style, S.stock_sets, S.crypto, S.wx_days, S.pl_count, S.pl_sports, S.prop_types, S.ranks, S.hold, S.pin, S.pin_leagues, S.look, fontsReady, S.show_id, S.logos, S.stocks_on, S.stocks, S.wx_on, S.wx_place, S.wx_parts, wxVer, S.wx_alerts, warnActive()]);
     if (key !== seen) { seen = key; x = W; msg = null; heldRun = null; buildStrip(); cardI = 0; cardT0 = now; inter = null; lastPic = now; lapDone = false; showInter = null; showT0 = now; }
     const tickShows = (S.shows || []).filter(z => z.in_ticker && (z.steps || []).length);
-    if (S.mode === "scroll" && !inter && !showInter && +(S.show_every ?? -1) && tickShows.length) {   // a show between laps
+    if (S.mode === "scroll" && !inter && !showInter && +(nn(S.show_every, -1)) && tickShows.length) {   // a show between laps
       if (S.show_every < 0 ? lapDone : now - lastPic >= S.show_every * 60000) {
         showInter = {show: tickShows[showN++ % tickShows.length], start: now}; prevCanvas.getContext("2d").drawImage(cv, 0, 0); lapDone = false;
       }
@@ -4512,7 +4514,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#pkWords").checked = pk.words !== false;
     const tk = pk.words !== false ? "words" : window.__np ? "song" : "none";
     document.querySelectorAll("#pkTick button").forEach(b => b.classList.toggle("on", b.dataset.t === tk));
-    if (document.activeElement !== $("#pkVol")) { $("#pkVol").value = pk.volume ?? 80; $("#pkVolN").textContent = (pk.volume ?? 80) + "%"; }
+    if (document.activeElement !== $("#pkVol")) { $("#pkVol").value = nn(pk.volume, 80); $("#pkVolN").textContent = (nn(pk.volume, 80)) + "%"; }
     const driving = !!(kv.on && pk.driving);
     $("#pkNote").textContent = pk.words === false ? "" : (pk.note || (driving ? "Words are on the ticker." : (n ? "Looking for the words…" : "Words start when a song plays.")));
     $("#pkSync").hidden = true;                    // the karaoke PC does the timing: no tap-to-fix controls
@@ -4753,7 +4755,7 @@ $("#panelCheckBtn").onclick = async () => {
       $("#spProgD").textContent = mmss(kv.secs);
     }
     $("#spGap").hidden = !follow;
-    document.querySelectorAll("#spGap button").forEach(b => b.classList.toggle("on", +b.dataset.s === (sp.song_gap ?? 4)));
+    document.querySelectorAll("#spGap button").forEach(b => b.classList.toggle("on", +b.dataset.s === (nn(sp.song_gap, 4))));
     $("#spPP").textContent = sp.now && sp.now.playing ? "⏸" : "▶️";
     const mic = kv.mic || {};
     $("#micBox").hidden = false;
@@ -4784,7 +4786,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spOffset").textContent = Math.abs(off) < 0.01 ? "Timing: right on Spotify's clock"
       : `Timing: words ${Math.abs(off).toFixed(1)} s ${off > 0 ? "sooner" : "later"}`;
     if (kv.holding > 0) $("#spOffset").textContent += " · new song, holding the words";
-    document.querySelectorAll("#spStart button").forEach(b => b.classList.toggle("on", +b.dataset.s === (kv.start_delay ?? 5)));
+    document.querySelectorAll("#spStart button").forEach(b => b.classList.toggle("on", +b.dataset.s === (nn(kv.start_delay, 5))));
     $("#spReconnect").hidden = !sp.connected || sp.can_queue;
     $("#spLearnBox").hidden = !sp.connected || !!sp.can_read || !sp.client_id;
     $("#spLearned").hidden = !(sp.connected && sp.can_read);
@@ -5112,6 +5114,7 @@ $("#panelCheckBtn").onclick = async () => {
     box.classList.toggle("cornOld", c.v !== 2);           // a PC still on 126: no saved buttons, no phone mouse yet
     $("#cornFavs").innerHTML = (c.favs || []).map(f => `<button data-u="${esc(f.url)}" class="${c.url === f.url ? "on" : ""}">${esc(f.name)}<i data-x="${esc(f.url)}" aria-label="Remove">✕</i></button>`).join("");
     $("#cornPadBox").hidden = !(c.on && c.big);
+    $("#cornRemote").href = ((KV && KV.pikaraoke && KV.pikaraoke.addr) || "http://192.168.4.100:5555") + "/remote";
     document.querySelectorAll("#cornSw button").forEach(b => b.classList.toggle("on", (b.dataset.on === "1") === !!c.on));
     $("#cornSite").innerHTML = (c.sites || []).map(x => `<button data-id="${esc(x.id)}" class="${!c.url && x.id === c.site ? "on" : ""}">${esc(x.name)}</button>`).join("");
     document.querySelectorAll("#cornSpot button").forEach(b => b.classList.toggle("on", b.dataset.s === c.spot));
@@ -5174,6 +5177,12 @@ $("#panelCheckBtn").onclick = async () => {
   const padUp = () => { const d = padDown; padDown = null; pad.classList.remove("down");
     if (d && d.moved < 8 && Date.now() - d.t < 350) padSend({click: "left"}); };
   pad.onpointerup = padUp; pad.onpointercancel = () => { padDown = null; pad.classList.remove("down"); };
+  if (!window.PointerEvent) {                    // old iPads (iOS 12): the same pad with touch events
+    const tp = e => e.touches[0] || e.changedTouches[0];
+    pad.addEventListener("touchstart", e => pad.onpointerdown({preventDefault: () => e.preventDefault(), pointerId: 0, clientX: tp(e).clientX, clientY: tp(e).clientY}), false);
+    pad.addEventListener("touchmove", e => { e.preventDefault(); pad.onpointermove({clientX: tp(e).clientX, clientY: tp(e).clientY}); }, false);
+    pad.addEventListener("touchend", () => padUp(), false);
+  }
   $("#cornKeys").onclick = e => { const b = e.target.closest("button"); if (!b) return;
     padSend(b.dataset.c ? {click: b.dataset.c} : b.dataset.w ? {scroll: +b.dataset.w * 2} : {key: b.dataset.k}); };
   window.cornFollow = mode => {
@@ -5476,7 +5485,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     if (KV && KV.on) return musicScene() || "karaoke";
     if (KV && KV.spotify && KV.spotify.music_on === false && (S.brightness || 0) <= 30) return "closing";
     for (const [k, v] of Object.entries(SCENES)) {
-      if (Object.entries(v).every(([kk, vv]) => kk === "pin_last" || (S[kk] ?? (kk === "chill" ? false : kk.endsWith("_on") ? true : undefined)) === vv)) return k;
+      if (Object.entries(v).every(([kk, vv]) => kk === "pin_last" || nn(S[kk], kk === "chill" ? false : kk.endsWith("_on") ? true : undefined) === vv)) return k;
     }
     return musicScene();
   }
@@ -5516,7 +5525,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     const act = activeScene();
     const TICK = new Set(["gameday", "live", "chill", "trivia", "closing"]);   // two groups, one lit in each
     const tk = TICK.has(act) ? act : (() => { for (const [k, v] of Object.entries(SCENES))
-      if (Object.entries(v).every(([kk, vv]) => kk === "pin_last" || (S[kk] ?? (kk === "chill" ? false : kk.endsWith("_on") ? true : undefined)) === vv)) return k; return null; })();
+      if (Object.entries(v).every(([kk, vv]) => kk === "pin_last" || nn(S[kk], kk === "chill" ? false : kk.endsWith("_on") ? true : undefined) === vv)) return k; return null; })();
     const mus = musicScene() || "nomusic";
     document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.sc === (TICK.has(b.dataset.sc) ? tk : mus)));
     paintRows();

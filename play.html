@@ -176,6 +176,7 @@
   <div class="card center" id="sgOff" hidden><div class="big">Song requests aren't set up yet</div><p class="dim">The ticker's owner connects Spotify on the Music tab first.</p></div>
 </div>
 
+<script>function nn(a, b) { return a === null || a === undefined ? b : a; }   /* (a ?? b, for old iPads: Safari 12 has no ??) */</script>
 <script>
 // ---- The shared demo copy (GitHub Pages) has no ticker behind it: a pretend ticker answers here, so the
 //      trivia, karaoke and pick'em screens can be tried from anywhere. On the real ticker none of this runs.
@@ -212,7 +213,7 @@
     const board = names.map(n => ({name: n, score: G.score[n] || 0})).sort((a, b) => b.score - a.score);
     const v = {state: G.state, players: names.length, names, secs: G.secs, rounds: 3, sets: 1, set: 1, sets_total: 1, board};
     if (location.hash.includes("teams")) {                 // demo with 2 teams: bots split, you pick
-      const TN = [["RED", "#ff4646"], ["BLUE", "#3c96ff"]], team = n => n === G.me ? (G.team ?? 0) : BOTS.indexOf(n) % 2;
+      const TN = [["RED", "#ff4646"], ["BLUE", "#3c96ff"]], team = n => n === G.me ? nn(G.team, 0) : BOTS.indexOf(n) % 2;
       v.teams_n = 2;
       v.team_names = TN.map(([n, c], i) => ({name: n, color: c, n: names.filter(x => team(x) === i).length}));
       v.teams = TN.map(([n, c], i) => { const mem = names.filter(x => team(x) === i), tot = mem.reduce((a, x) => a + (G.score[x] || 0), 0);
@@ -225,7 +226,7 @@
                         left: G.state === "go" ? 4 - (now - G.t0) : G.secs - (now - G.t0), right: q.right, answer: q.choices[q.right], got: 1});
     if (G.state === "lobby") v.state = "off";              // like the real page: join any time, then it starts
     if (G.me) v.me = {name: G.me, score: G.score[G.me], right: G.right[G.me], rank: board.findIndex(r => r.name === G.me) + 1,
-                      pick: G.pick, changed: G.changed, points: G.state === "reveal" || G.state === "final" ? G.last : null, team: G.team ?? 0};
+                      pick: G.pick, changed: G.changed, points: G.state === "reveal" || G.state === "final" ? G.last : null, team: nn(G.team, 0)};
     return v;
   }
   const K = {requests: [{who: "Sue", track: "Don't Stop Believin'", artist: "Journey"}]};
@@ -289,7 +290,7 @@
 </script>
 <script>
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc = s => String(nn(s, "")).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const L = "ABCD";
 let pid = null, name = "", V = null, lastKey = "", busy = false;
 try { pid = localStorage.getItem("trivia_pid"); name = localStorage.getItem("trivia_name") || ""; } catch (e) {}
@@ -878,7 +879,7 @@ function pickPaint() {
     const open = g.state === "pre";
     const side = (ab, logo) => {
       const cls = [g.pick === ab ? "mine" : "", g.winner ? (g.winner === ab ? (g.pick === ab ? "won" : "") : (g.pick === ab ? "lost" : "")) : ""].join(" ");
-      return `<button class="${cls}" data-g="${g.id}" data-t="${ab}" ${open ? "" : "disabled"}>${logo ? `<img src="${esc(logo)}" alt="">` : ""}${esc(ab)}${g.state !== "pre" ? ` <span style="font-weight:500">${ab === g.away ? (g.ascore ?? "") : (g.hscore ?? "")}</span>` : ""}</button>`;
+      return `<button class="${cls}" data-g="${g.id}" data-t="${ab}" ${open ? "" : "disabled"}>${logo ? `<img src="${esc(logo)}" alt="">` : ""}${esc(ab)}${g.state !== "pre" ? ` <span style="font-weight:500">${ab === g.away ? (nn(g.ascore, "")) : (nn(g.hscore, ""))}</span>` : ""}</button>`;
     };
     return `<div class="pg"><div class="meta"><span>${esc(g.league)}</span><span>${open ? esc(g.when) : esc(g.detail || "")}</span></div>
       <div class="tm">${side(g.away, g.alogo)}${side(g.home, g.hlogo)}</div></div>`;
