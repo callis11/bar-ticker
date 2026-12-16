@@ -858,6 +858,7 @@
       <button class="volB" id="volUp" aria-label="Louder">+</button></div>
     <p class="hint" id="volMsg" style="margin:6px 0 0"></p>
   </div>
+  <p id="goHealth" class="hint standinOnly" style="margin:0 0 10px"></p>
   <div id="pcAudio" class="volBox standinOnly">
     <div class="volRow" style="display:none"><button class="volB" id="paDn" aria-label="PC quieter">−</button>
       <div class="volMid"><b id="paN">🔊</b><input type="range" id="paSl" min="0" max="100" step="1"></div>
@@ -5234,12 +5235,27 @@ $("#panelCheckBtn").onclick = async () => {
   }
   $("#cornKeys").onclick = e => { const b = e.target.closest("button"); if (!b) return;
     padSend(b.dataset.c ? {click: b.dataset.c} : b.dataset.w ? {scroll: +b.dataset.w * 2} : {key: b.dataset.k}); };
+  // Karaoke Go's health, one line on its admin page: version, memory free, songs, the line home (pc_info)
+  const goHealth = async () => {
+    if (!document.body.classList.contains("standin") || document.hidden) return;
+    try {
+      const i = (await kcall({action: "pc_info"})).info || {};
+      if (!i.version) return;
+      const m = i.mem || {}, t = i.travel || {};
+      const memTxt = m.free_mb ? ` · memory free ${(m.free_mb / 1000).toFixed(1)} GB` + (m.free_mb < 600 ? " ⚠️ low (turn the game off if it stutters)" : "") : "";
+      const home = t.home ? (t.ok ? " · home ✅" : " · home ⚠️ not reachable (new songs can't come)") : "";
+      const fixes = (i.tv_fixes || {}).count ? ` · screen restarted ${i.tv_fixes.count}× (last ${i.tv_fixes.last})` : "";
+      $("#goHealth").textContent = `💻 Karaoke Go v${i.version} · ${i.songs || 0} songs${memTxt}${home}${fixes}`;
+    } catch (e) {}
+  };
+  goHealth(); setInterval(goHealth, 20000);
   // the PC remote (the PC's own /remote page, shown in here): loaded only when opened, and dropped when closed
   $("#remoteBox").addEventListener("toggle", () => {
     const f = $("#remoteFrame");
-    // on Karaoke Go (or any PC standing in) this page comes from the PC itself, so the remote is the same PC, port 5555
-    const here = document.body.classList.contains("standin") ? location.protocol + "//" + location.hostname + ":5555" : "";
-    if ($("#remoteBox").open) f.src = (here || ((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
+    // on Karaoke Go (or any PC standing in) this page's own app serves the remote, behind the admin PIN (the PC
+    // refuses /remote and its typing from anyone else there: barkaoke 156)
+    const standin = document.body.classList.contains("standin");
+    if ($("#remoteBox").open) f.src = standin ? "/remote" : (((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
     else f.removeAttribute("src");
   });
   // ---- 📶 Karaoke Go's Wi-Fi (barkaoke 142+): see what it's on, pick a nearby network, type its password ----

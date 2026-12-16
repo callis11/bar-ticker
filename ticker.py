@@ -9053,6 +9053,13 @@ def make_handler(ctl, feed):
                 if name == "manifest.json":
                     body = body.replace(b'"Bar Ticker"', b'"Bar Ticker Pi"')
                 self.send(200, body, STATIC_FILES[name])
+            elif path == "/remote" and STANDIN[0]:        # Karaoke Go: its PC remote, only past the admin PIN (the PC
+                if admin_gate() and not self.is_admin():      # itself now refuses it from anyone but this app)
+                    return self.send(302, b"", "text/plain", {"Location": "/play?admin=1"})
+                try:
+                    self.send(200, PIKARAOKE.call("/remote", timeout=8), "text/html; charset=utf-8")
+                except Exception as e:
+                    self.send(502, ("The karaoke PC's remote didn't answer: %s" % e).encode(), "text/plain")
             elif path in ("/ipad", "/ipad-play"):         # old-iPad copies (iOS 12), made by tools/ipad/build.py
                 if path == "/ipad" and admin_gate() and not self.is_admin():
                     return self.send(302, b"", "text/plain", {"Location": "/ipad-play?admin=1"})
@@ -9334,6 +9341,11 @@ def make_handler(ctl, feed):
                         guest = False
                 if not guest:
                     return self.send(403, {"error": "Admin PIN needed", "admin": True})
+            if path == "/api/input" and STANDIN[0]:           # the PC remote's mouse / keys / typing (admin, see above)
+                try:
+                    return self.send(200, json.loads(PIKARAOKE.send("/api/input", body or b"{}", "application/json", timeout=6) or b"{}"))
+                except Exception as e:
+                    return self.send(200, {"ok": False, "error": str(e)[:80]})
             try:
                 if path == "/api/state":
                     ctl.update(json.loads(body or b"{}"))
@@ -9577,6 +9589,11 @@ def make_handler(ctl, feed):
                             au = {"ok": False, "error": "This PC's player is too old for this (it needs version 120): " + str(e)[:60], "devices": []}
                         v = KARAOKE.view(); v["audio"] = au
                         return self.send(200, v)
+                    if j.get("action") == "pc_info":                 # the karaoke PC's /api/info (Karaoke Go's health line)
+                        try:
+                            return self.send(200, {"info": json.loads(PIKARAOKE.call("/api/info", timeout=6) or b"{}")})
+                        except Exception as e:
+                            return self.send(200, {"info": {}, "error": str(e)[:80]})
                     if j.get("action") == "pc_quiet":                # music off: the karaoke PC's open mic stops now (PC 151+)
                         try:
                             raw = PIKARAOKE.send("/api/quiet", b"{}", "application/json", timeout=10)

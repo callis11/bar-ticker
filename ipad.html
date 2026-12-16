@@ -860,6 +860,7 @@
       <button class="volB" id="volUp" aria-label="Louder">+</button></div>
     <p class="hint" id="volMsg" style="margin:6px 0 0"></p>
   </div>
+  <p id="goHealth" class="hint standinOnly" style="margin:0 0 10px"></p>
   <div id="pcAudio" class="volBox standinOnly">
     <div class="volRow" style="display:none"><button class="volB" id="paDn" aria-label="PC quieter">−</button>
       <div class="volMid"><b id="paN">🔊</b><input type="range" id="paSl" min="0" max="100" step="1"></div>
@@ -7369,10 +7370,25 @@ $("#panelCheckBtn").onclick = async () => {
     if (!b) return;
     padSend(b.dataset.c ? { click: b.dataset.c } : b.dataset.w ? { scroll: +b.dataset.w * 2 } : { key: b.dataset.k });
   };
+  const goHealth = async () => {
+    if (!document.body.classList.contains("standin") || document.hidden) return;
+    try {
+      const i = (await kcall({ action: "pc_info" })).info || {};
+      if (!i.version) return;
+      const m = i.mem || {}, t = i.travel || {};
+      const memTxt = m.free_mb ? " · memory free ".concat((m.free_mb / 1e3).toFixed(1), " GB") + (m.free_mb < 600 ? " ⚠️ low (turn the game off if it stutters)" : "") : "";
+      const home = t.home ? t.ok ? " · home ✅" : " · home ⚠️ not reachable (new songs can't come)" : "";
+      const fixes = (i.tv_fixes || {}).count ? " · screen restarted ".concat(i.tv_fixes.count, "× (last ").concat(i.tv_fixes.last, ")") : "";
+      $("#goHealth").textContent = "💻 Karaoke Go v".concat(i.version, " · ").concat(i.songs || 0, " songs").concat(memTxt).concat(home).concat(fixes);
+    } catch (e) {
+    }
+  };
+  goHealth();
+  setInterval(goHealth, 2e4);
   $("#remoteBox").addEventListener("toggle", () => {
     const f = $("#remoteFrame");
-    const here = document.body.classList.contains("standin") ? location.protocol + "//" + location.hostname + ":5555" : "";
-    if ($("#remoteBox").open) f.src = (here || ((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
+    const standin = document.body.classList.contains("standin");
+    if ($("#remoteBox").open) f.src = standin ? "/remote" : (((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
     else f.removeAttribute("src");
   });
   let wifiSel = null, wifiPoll = 0;
