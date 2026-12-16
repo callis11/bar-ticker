@@ -7244,6 +7244,10 @@ $("#panelCheckBtn").onclick = async () => {
     try {
       const j = await kcall(Object.assign({ action: "pc_corner" }, body || {}));
       cornPaint(j.corner);
+      if (body && Object.keys(body).length) setTimeout(() => {
+        cornAt = 0;
+        cornGo();
+      }, 6e3);
     } catch (e) {
       cornPaint({ ok: false, error: "The ticker didn't answer." });
     }

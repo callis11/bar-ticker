@@ -5172,7 +5172,9 @@ $("#panelCheckBtn").onclick = async () => {
   const cornGo = async body => {
     cornAt = Date.now();
     if (body && ("site" in body || "url" in body || "sound" in body || body.on)) toast("Opening it on the PC…");
-    try { const j = await kcall(Object.assign({action: "pc_corner"}, body || {})); cornPaint(j.corner); }
+    try { const j = await kcall(Object.assign({action: "pc_corner"}, body || {})); cornPaint(j.corner);
+      // the PC opens / closes the window after it answers: look again shortly for what it shows
+      if (body && Object.keys(body).length) setTimeout(() => { cornAt = 0; cornGo(); }, 6000); }
     catch (e) { cornPaint({ok: false, error: "The ticker didn't answer."}); }
   };
   $("#cornSw").onclick = e => { const b = e.target.closest("button"); if (b) cornGo({on: b.dataset.on === "1"}); };
