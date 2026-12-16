@@ -861,24 +861,6 @@
     <div class="paOut" id="outList"></div>
     <p class="hint" id="outMsg" style="margin:6px 0 0"></p>
   </div>
-  <details id="tuneBox" class="volBox" hidden>
-    <summary><span>🎚️ Sound tune</span><small id="tuneSum"></small></summary>
-    <div class="tuneSw" id="tuneSw"><button data-on="1">🎚️ On</button><button data-on="0">Off (plain)</button></div>
-    <div id="tuneKnobs">
-      <div class="tuneRow" data-k="bass"><span>Bass<small>the boom</small></span><button class="tuneB" data-d="-1" aria-label="Less bass">−</button><b id="tuneBass"></b><button class="tuneB" data-d="1" aria-label="More bass">+</button></div>
-      <div class="tuneRow" data-k="voice"><span>Voice<small>how clear the words are</small></span><button class="tuneB" data-d="-1" aria-label="Less voice">−</button><b id="tuneVoice"></b><button class="tuneB" data-d="1" aria-label="More voice">+</button></div>
-      <div class="tuneRow" data-k="treble"><span>Treble<small>the sparkle and hiss</small></span><button class="tuneB" data-d="-1" aria-label="Less treble">−</button><b id="tuneTreble"></b><button class="tuneB" data-d="1" aria-label="More treble">+</button></div>
-      <div class="lbl" style="margin:14px 0 0">Take out the deep rumble below <small class="dim">(higher = cleaner when loud, thinner sound)</small></div>
-      <div class="tuneCut" id="tuneCut"><button data-c="0">Off</button><button data-c="60">60</button><button data-c="80">80</button><button data-c="100">100</button><button data-c="120">120</button></div>
-      <button class="btn ghost" id="tuneReset" style="margin:12px 0 0" hidden>↩️ Back to the settings worked out for the bar</button>
-    </div>
-    <p class="hint" id="tuneMsg" style="margin:10px 0 0"></p>
-  </details>
-  <details id="remoteBox" class="volBox noStandin">
-    <summary style="cursor:pointer;font-weight:700">⌨️ Karaoke PC remote <small style="font-weight:400;opacity:.7">mouse, keyboard, typing</small></summary>
-    <iframe id="remoteFrame" title="Karaoke PC remote" style="display:block;width:100%;height:560px;border:0;border-radius:12px;margin-top:10px;background:#0d1117"></iframe>
-    <p class="hint" style="margin:8px 0 0">Works the karaoke PC's screen from here (pick a game, search YouTube TV, Spotify). Needs the PC's version 133 or newer.</p>
-  </details>
   <details id="cornBox" class="volBox" hidden>
     <summary><span>📺 Game in the corner</span><small id="cornSum"></small></summary>
     <div class="cornGrid two" id="cornSw"><button data-on="1">📺 On</button><button data-on="0">Off</button></div>
@@ -903,6 +885,11 @@
       </div>
     </div>
     <p class="hint" id="cornMsg" style="margin:10px 0 0"></p>
+  </details>
+  <details id="remoteBox" class="volBox noStandin">
+    <summary style="cursor:pointer;font-weight:700">⌨️ Karaoke PC remote <small style="font-weight:400;opacity:.7">mouse, keyboard, typing</small></summary>
+    <iframe id="remoteFrame" title="Karaoke PC remote" style="display:block;width:100%;height:560px;border:0;border-radius:12px;margin-top:10px;background:#0d1117"></iframe>
+    <p class="hint" style="margin:8px 0 0">Works the karaoke PC's screen from here (pick a game, search YouTube TV, Spotify). Needs the PC's version 133 or newer.</p>
   </details>
   <div id="tvBtns" hidden class="tvRow"><button class="tvI on" id="tvTestPc"><i>📺</i><b>Karaoke on TV</b></button><button class="tvI" id="tvTestHome"><i>🏈</i><b>Game on TV</b></button><button class="tvI" id="pkJump"><i>🎛️</i><b>Karaoke controls</b></button></div>
   <p class="hint" id="tvMsg" style="margin:-6px 0 12px" hidden></p>
@@ -1051,6 +1038,19 @@
     <div class="row3" style="grid-template-columns:1fr 1fr;margin-top:10px"><button class="btn ghost" id="karaPause">Pause</button><button class="btn ghost" id="karaStop">Done</button></div>
   </div>  </div>
 
+  <details id="tuneBox" class="volBox" hidden>
+    <summary><span>🎚️ Sound tune</span><small id="tuneSum"></small></summary>
+    <div class="tuneSw" id="tuneSw"><button data-on="1">🎚️ On</button><button data-on="0">Off (plain)</button></div>
+    <div id="tuneKnobs">
+      <div class="tuneRow" data-k="bass"><span>Bass<small>the boom</small></span><button class="tuneB" data-d="-1" aria-label="Less bass">−</button><b id="tuneBass"></b><button class="tuneB" data-d="1" aria-label="More bass">+</button></div>
+      <div class="tuneRow" data-k="voice"><span>Voice<small>how clear the words are</small></span><button class="tuneB" data-d="-1" aria-label="Less voice">−</button><b id="tuneVoice"></b><button class="tuneB" data-d="1" aria-label="More voice">+</button></div>
+      <div class="tuneRow" data-k="treble"><span>Treble<small>the sparkle and hiss</small></span><button class="tuneB" data-d="-1" aria-label="Less treble">−</button><b id="tuneTreble"></b><button class="tuneB" data-d="1" aria-label="More treble">+</button></div>
+      <div class="lbl" style="margin:14px 0 0">Take out the deep rumble below <small class="dim">(higher = cleaner when loud, thinner sound)</small></div>
+      <div class="tuneCut" id="tuneCut"><button data-c="0">Off</button><button data-c="60">60</button><button data-c="80">80</button><button data-c="100">100</button><button data-c="120">120</button></div>
+      <button class="btn ghost" id="tuneReset" style="margin:12px 0 0" hidden>↩️ Back to the settings worked out for the bar</button>
+    </div>
+    <p class="hint" id="tuneMsg" style="margin:10px 0 0"></p>
+  </details>
 </div>
 
 
