@@ -1094,3 +1094,9 @@ normal fast voice timing for every sing-along; that needs its own test against t
 - Dec 16, 1:50 am: Andrew: Karaoke Go's admin app needs taps twice / feels delayed. Measured its server (192.168.4.90:8080) while idle: 25-70 ms, so the slowness is the Atom when busy plus no sign a tap landed (a second tap then undid the first). Every button / card title now shows the tap at once (:active look, enabled on iPhone with an empty touchstart listener; a tapped button dims 0.9 s). iPad copies rebuilt.
 - Dec 16, 2 am: on a stand-in (Karaoke Go) `words_on()` is False (no LED sign there, so no lyric lookups / line-up work) and pikaraoke_loop polls every 2.5 s instead of 1 s. Real ticker unchanged.
 - Dec 16, 2 am: 🔇 No music (and 🌙 Closing time) also send `pc_quiet` (→ PC 151 `/api/quiet`) when coming from karaoke: the open mic's song ends at once. Before, the open mic only noticed after ~30 s that the ticker stopped asking, then played its song to the end.
+
+## OPEN ITEMS as of Dec 16, 2 am (this chat) — details in barkaoke's HANDOFF
+- Karaoke Go (192.168.4.90; admin app on :8080) gets PC 151 tomorrow (Andrew presses Update Karaoke); then confirm the game is silent while "Game muted" there, and that taps feel quicker.
+- Waiting on Andrew's OK: Windows speed-up settings on Karaoke Go only (power plan, Search indexing, SysMain, visual effects, background apps). Not done.
+- App changes tonight: Music tab order (game card, PC remote, Sound tune last); all cards open/close by our own tap handler; every tap shows at once; app + guest page free of `??` / `?.` (iPad mini 2, iOS 12; iPad copies via tools/ipad/build.py); No music / Closing time send `pc_quiet`; Fire TV only sent Home when leaving Karaoke on the TV; Jukebox on the PC → Fire TV + Spotify to the front (`pc_jukebox`).
+- Fire TV: 192.168.4.33, reserved in eero, ADB allowed (Dec 15).
