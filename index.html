@@ -872,6 +872,11 @@
     </div>
     <p class="hint" id="tuneMsg" style="margin:10px 0 0"></p>
   </details>
+  <details id="remoteBox" class="volBox noStandin">
+    <summary style="cursor:pointer;font-weight:700">⌨️ Karaoke PC remote <small style="font-weight:400;opacity:.7">mouse, keyboard, typing</small></summary>
+    <iframe id="remoteFrame" title="Karaoke PC remote" style="display:block;width:100%;height:700px;border:0;border-radius:12px;margin-top:10px;background:#0d1117"></iframe>
+    <p class="hint" style="margin:8px 0 0">Works the karaoke PC's screen from here (pick a game, search YouTube TV, Spotify). Needs the PC's version 133 or newer.</p>
+  </details>
   <details id="cornBox" class="volBox" hidden>
     <summary><span>📺 Game in the corner</span><small id="cornSum"></small></summary>
     <div class="cornGrid two" id="cornSw"><button data-on="1">📺 On</button><button data-on="0">Off</button></div>
@@ -5185,6 +5190,12 @@ $("#panelCheckBtn").onclick = async () => {
   }
   $("#cornKeys").onclick = e => { const b = e.target.closest("button"); if (!b) return;
     padSend(b.dataset.c ? {click: b.dataset.c} : b.dataset.w ? {scroll: +b.dataset.w * 2} : {key: b.dataset.k}); };
+  // the PC remote (the PC's own /remote page, shown in here): loaded only when opened, and dropped when closed
+  $("#remoteBox").addEventListener("toggle", () => {
+    const f = $("#remoteFrame");
+    if ($("#remoteBox").open) f.src = ((KV && KV.pikaraoke && KV.pikaraoke.addr) || "http://192.168.4.100:5555") + "/remote";
+    else f.removeAttribute("src");
+  });
   window.cornFollow = mode => {
     const on = !document.body.classList.contains("standin");   // always on the Music tab (Andrew, Dec 15: he couldn't find it in the other modes)
     $("#cornBox").hidden = !on;
