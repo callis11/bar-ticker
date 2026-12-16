@@ -5184,8 +5184,8 @@ $("#panelCheckBtn").onclick = async () => {
   pad.onpointerup = padUp; pad.onpointercancel = () => { padDown = null; pad.classList.remove("down"); };
   if (!window.PointerEvent) {                    // old iPads (iOS 12): the same pad with touch events
     const tp = e => e.touches[0] || e.changedTouches[0];
-    pad.addEventListener("touchstart", e => pad.onpointerdown({preventDefault: () => e.preventDefault(), pointerId: 0, clientX: tp(e).clientX, clientY: tp(e).clientY}), false);
-    pad.addEventListener("touchmove", e => { e.preventDefault(); pad.onpointermove({clientX: tp(e).clientX, clientY: tp(e).clientY}); }, false);
+    pad.addEventListener("touchstart", e => pad.onpointerdown({preventDefault: () => e.preventDefault(), pointerId: 0, clientX: tp(e).clientX, clientY: tp(e).clientY}), {passive: false});
+    pad.addEventListener("touchmove", e => { e.preventDefault(); pad.onpointermove({clientX: tp(e).clientX, clientY: tp(e).clientY}); }, {passive: false});
     pad.addEventListener("touchend", () => padUp(), false);
   }
   $("#cornKeys").onclick = e => { const b = e.target.closest("button"); if (!b) return;
