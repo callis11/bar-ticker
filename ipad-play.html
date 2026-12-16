@@ -179,6 +179,11 @@
 </div>
 
 <script>
+function nn(a, b) {
+  return a === null || a === void 0 ? b : a;
+}
+</script>
+<script>
 (() => {
   if (!(location.hostname.endsWith("github.io") || location.hash.startsWith("#demo") || location.protocol === "file:")) return;
   const real = window.fetch.bind(window);
@@ -238,17 +243,13 @@
     }
   }
   function view() {
-    var _a;
     tick();
     const now = Date.now() / 1e3, q = Q[Math.min(G.n, Q.length - 1)];
     const names = [...BOTS, ...G.me ? [G.me] : []];
     const board = names.map((n) => ({ name: n, score: G.score[n] || 0 })).sort((a, b) => b.score - a.score);
     const v = { state: G.state, players: names.length, names, secs: G.secs, rounds: 3, sets: 1, set: 1, sets_total: 1, board };
     if (location.hash.includes("teams")) {
-      const TN = [["RED", "#ff4646"], ["BLUE", "#3c96ff"]], team = (n) => {
-        var _a2;
-        return n === G.me ? (_a2 = G.team) != null ? _a2 : 0 : BOTS.indexOf(n) % 2;
-      };
+      const TN = [["RED", "#ff4646"], ["BLUE", "#3c96ff"]], team = (n) => n === G.me ? nn(G.team, 0) : BOTS.indexOf(n) % 2;
       v.teams_n = 2;
       v.team_names = TN.map(([n, c], i) => ({ name: n, color: c, n: names.filter((x) => team(x) === i).length }));
       v.teams = TN.map(([n, c], i) => {
@@ -279,7 +280,7 @@
       pick: G.pick,
       changed: G.changed,
       points: G.state === "reveal" || G.state === "final" ? G.last : null,
-      team: (_a = G.team) != null ? _a : 0
+      team: nn(G.team, 0)
     };
     return v;
   }
@@ -426,7 +427,7 @@
 </script>
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s != null ? s : "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const esc = (s) => String(nn(s, "")).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const L = "ABCD";
 let pid = null, name = "", V = null, lastKey = "", busy = false;
 try {
@@ -1436,9 +1437,8 @@ function pickPaint() {
   $("#pkGames").innerHTML = PK.games.length ? PK.games.map((g) => {
     const open = g.state === "pre";
     const side = (ab, logo) => {
-      var _a, _b;
       const cls = [g.pick === ab ? "mine" : "", g.winner ? g.winner === ab ? g.pick === ab ? "won" : "" : g.pick === ab ? "lost" : "" : ""].join(" ");
-      return '<button class="'.concat(cls, '" data-g="').concat(g.id, '" data-t="').concat(ab, '" ').concat(open ? "" : "disabled", ">").concat(logo ? '<img src="'.concat(esc(logo), '" alt="">') : "").concat(esc(ab)).concat(g.state !== "pre" ? ' <span style="font-weight:500">'.concat(ab === g.away ? (_a = g.ascore) != null ? _a : "" : (_b = g.hscore) != null ? _b : "", "</span>") : "", "</button>");
+      return '<button class="'.concat(cls, '" data-g="').concat(g.id, '" data-t="').concat(ab, '" ').concat(open ? "" : "disabled", ">").concat(logo ? '<img src="'.concat(esc(logo), '" alt="">') : "").concat(esc(ab)).concat(g.state !== "pre" ? ' <span style="font-weight:500">'.concat(ab === g.away ? nn(g.ascore, "") : nn(g.hscore, ""), "</span>") : "", "</button>");
     };
     return '<div class="pg"><div class="meta"><span>'.concat(esc(g.league), "</span><span>").concat(open ? esc(g.when) : esc(g.detail || ""), '</span></div>\n      <div class="tm">').concat(side(g.away, g.alogo)).concat(side(g.home, g.hlogo), "</div></div>");
   }).join("") : '<div class="card center dim">No games left to pick tonight.</div>';
