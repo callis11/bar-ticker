@@ -5562,12 +5562,15 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
       await post("/api/game", {action: "open"}); toast("Join screen is up: tap Start when everyone has joined (ticker.local/play)");
     } else if (sc === "bluetooth" || sc === "jukebox" || sc === "jukepc" || sc === "pikaraoke" || sc === "karatick") {
       const kar = sc === "karatick";
+      // the TV is on the karaoke PC only after "Karaoke on the TV": only then does switching away send it back to the
+      // Fire TV (from a jukebox it's already there, and "back to the Fire TV" presses Home and loses the game. Andrew, Dec 15)
+      const tvOnPc = musicScene() === "pikaraoke";
       if (kar) sc = "pikaraoke";
       if (GV && GV.state && GV.state !== "off") await post("/api/game", {action: "end"}).catch(() => {});
       let warn = "";
       if (sc === "jukepc") {                     // the TV goes back to the Fire TV for the game (as the tile says), the PC's sound out the jack
         await post("/api/karaoke", {action: "pc_out", kind: "jack"}).catch(() => {});
-        post("/api/karaoke", {action: "tv_test", to: "home"}).catch(() => {});
+        if (tvOnPc) post("/api/karaoke", {action: "tv_test", to: "home"}).catch(() => {});
       }
       // jukebox on the PC: the open mic's song ends and the Spotify app comes to the front; karaoke: the TV page comes back
       if (sc === "jukepc" || sc === "pikaraoke" || sc === "karatick") post("/api/karaoke", {action: "pc_jukebox", on: sc === "jukepc"}).catch(() => {});
@@ -5577,7 +5580,7 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
         // Karaoke on the TV: video + words on the TV (and the LEDs), TV switched to the PC.
         // Karaoke on the ticker: the PC's sound through the amp, words only on the LEDs, the TV stays on the game.
         await post("/api/karaoke", {action: "pk_where", where: kar ? "ticker" : "both"}).catch(() => {});
-        await post("/api/karaoke", {action: "tv_test", to: kar ? "home" : "pc"}).catch(() => {});
+        if (!kar || tvOnPc) await post("/api/karaoke", {action: "tv_test", to: kar ? "home" : "pc"}).catch(() => {});
         await post("/api/karaoke", {action: "pc_out", kind: kar ? "jack" : "hdmi"}).catch(() => {});   // TV on the game: the PC's sound has to go out the jack
         if (KV) KV.pikaraoke = {...(KV.pikaraoke || {}), where: kar ? "ticker" : "both"};
       }
