@@ -9577,6 +9577,12 @@ def make_handler(ctl, feed):
                             au = {"ok": False, "error": "This PC's player is too old for this (it needs version 120): " + str(e)[:60], "devices": []}
                         v = KARAOKE.view(); v["audio"] = au
                         return self.send(200, v)
+                    if j.get("action") == "pc_quiet":                # music off: the karaoke PC's open mic stops now (PC 151+)
+                        try:
+                            raw = PIKARAOKE.send("/api/quiet", b"{}", "application/json", timeout=10)
+                            return self.send(200, json.loads(raw or b"{}"))
+                        except Exception as e:
+                            return self.send(200, {"ok": False, "error": str(e)[:80]})
                     if j.get("action") == "pc_jukebox":              # jukebox on the karaoke PC: open mic off + Spotify in front / TV page back (PC 132+)
                         try:
                             raw = PIKARAOKE.send("/api/jukebox", json.dumps({"on": bool(j.get("on"))}).encode(), "application/json", timeout=30)

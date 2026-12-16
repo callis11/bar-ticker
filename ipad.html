@@ -8019,10 +8019,13 @@ setInterval(() => {
     } else if (sc === "nomusic") {
       const pk = KV && KV.pikaraoke || {};
       const tvWasPc = musicScene() === "pikaraoke" && pk.where !== "ticker";
+      const wasPk = musicScene() === "pikaraoke";
       try {
         await post("/api/karaoke", { action: "mode", mode: "off" });
       } catch (x) {
       }
+      if (wasPk) post("/api/karaoke", { action: "pc_quiet" }).catch(() => {
+      });
       if (tvWasPc) post("/api/karaoke", { action: "tv_test", to: "home" }).catch(() => {
       });
       if (KV) {
@@ -8033,10 +8036,13 @@ setInterval(() => {
       toast("🔇 Music off");
     } else if (sc === "closing") {
       if (GV && GV.state && GV.state !== "off") await post("/api/game", { action: "end" });
+      const wasPk2 = musicScene() === "pikaraoke";
       try {
         await post("/api/karaoke", { action: "mode", mode: "off" });
       } catch (x) {
       }
+      if (wasPk2) post("/api/karaoke", { action: "pc_quiet" }).catch(() => {
+      });
       save({ mode: "scroll", chill: false, pin: "off", bottom_on: true, sports_on: true, brightness: 20 }, "🌙 Closing time: music off, dimmed, scores");
     }
     setTimeout(poll2, 600);
