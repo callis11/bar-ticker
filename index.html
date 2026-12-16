@@ -121,7 +121,7 @@
   #cornBox.cornOff .cornMore { opacity:.4; pointer-events:none; }
   #cornFavs button { position:relative; padding-right:30px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #cornFavs button i { position:absolute; right:0; top:0; bottom:0; width:30px; display:flex; align-items:center; justify-content:center; font-style:normal; opacity:.55; }
-  #cornPad { height:230px; border-radius:14px; border:2px dashed #ffffff3a; background:#ffffff08; touch-action:none; user-select:none; -webkit-user-select:none;
+  #cornPad { height:160px; border-radius:14px; border:2px dashed #ffffff3a; background:#ffffff08; touch-action:none; user-select:none; -webkit-user-select:none;
     display:flex; align-items:center; justify-content:center; text-align:center; padding:12px; margin:0 0 8px; opacity:.9; }
   #cornPad.down { border-color:#2ecc71; background:#2ecc7112; }
   #cornBox.cornOld .cornNew { display:none; }
@@ -874,7 +874,7 @@
   </details>
   <details id="remoteBox" class="volBox noStandin">
     <summary style="cursor:pointer;font-weight:700">⌨️ Karaoke PC remote <small style="font-weight:400;opacity:.7">mouse, keyboard, typing</small></summary>
-    <iframe id="remoteFrame" title="Karaoke PC remote" style="display:block;width:100%;height:700px;border:0;border-radius:12px;margin-top:10px;background:#0d1117"></iframe>
+    <iframe id="remoteFrame" title="Karaoke PC remote" style="display:block;width:100%;height:560px;border:0;border-radius:12px;margin-top:10px;background:#0d1117"></iframe>
     <p class="hint" style="margin:8px 0 0">Works the karaoke PC's screen from here (pick a game, search YouTube TV, Spotify). Needs the PC's version 133 or newer.</p>
   </details>
   <details id="cornBox" class="volBox" hidden>
@@ -5119,7 +5119,7 @@ $("#panelCheckBtn").onclick = async () => {
     box.classList.toggle("cornOld", c.v !== 2);           // a PC still on 126: no saved buttons, no phone mouse yet
     $("#cornFavs").innerHTML = (c.favs || []).map(f => `<button data-u="${esc(f.url)}" class="${c.url === f.url ? "on" : ""}">${esc(f.name)}<i data-x="${esc(f.url)}" aria-label="Remove">✕</i></button>`).join("");
     $("#cornPadBox").hidden = !(c.on && c.big);
-    $("#cornRemote").href = ((KV && KV.pikaraoke && KV.pikaraoke.addr) || "http://192.168.4.100:5555") + "/remote";
+    $("#cornRemote").href = (((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
     document.querySelectorAll("#cornSw button").forEach(b => b.classList.toggle("on", (b.dataset.on === "1") === !!c.on));
     $("#cornSite").innerHTML = (c.sites || []).map(x => `<button data-id="${esc(x.id)}" class="${!c.url && x.id === c.site ? "on" : ""}">${esc(x.name)}</button>`).join("");
     document.querySelectorAll("#cornSpot button").forEach(b => b.classList.toggle("on", b.dataset.s === c.spot));
@@ -5193,7 +5193,7 @@ $("#panelCheckBtn").onclick = async () => {
   // the PC remote (the PC's own /remote page, shown in here): loaded only when opened, and dropped when closed
   $("#remoteBox").addEventListener("toggle", () => {
     const f = $("#remoteFrame");
-    if ($("#remoteBox").open) f.src = ((KV && KV.pikaraoke && KV.pikaraoke.addr) || "http://192.168.4.100:5555") + "/remote";
+    if ($("#remoteBox").open) f.src = (((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
     else f.removeAttribute("src");
   });
   window.cornFollow = mode => {
