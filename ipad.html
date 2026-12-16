@@ -7313,11 +7313,11 @@ $("#panelCheckBtn").onclick = async () => {
   };
   if (!window.PointerEvent) {
     const tp = (e) => e.touches[0] || e.changedTouches[0];
-    pad.addEventListener("touchstart", (e) => pad.onpointerdown({ preventDefault: () => e.preventDefault(), pointerId: 0, clientX: tp(e).clientX, clientY: tp(e).clientY }), false);
+    pad.addEventListener("touchstart", (e) => pad.onpointerdown({ preventDefault: () => e.preventDefault(), pointerId: 0, clientX: tp(e).clientX, clientY: tp(e).clientY }), { passive: false });
     pad.addEventListener("touchmove", (e) => {
       e.preventDefault();
       pad.onpointermove({ clientX: tp(e).clientX, clientY: tp(e).clientY });
-    }, false);
+    }, { passive: false });
     pad.addEventListener("touchend", () => padUp(), false);
   }
   $("#cornKeys").onclick = (e) => {
