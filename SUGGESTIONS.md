@@ -66,8 +66,33 @@ First-time banner, collapse advanced options by default on travel or simple mode
 
 **Why:** Home bar use is frequent and familiar; travel/guest use is occasional. Progressive disclosure improves efficiency for the different purposes without removing features.
 
+## Streamlining Code Usage, Guest App Ease, and Supporting the Weaker PC (added Dec 16)
+
+### Streamline code and how it is used
+- Split large files into focused modules with clear entry points (ticker.py → sports/alerts/shows/led/api; barkaoke.py → player/travel/words/audio). Shared utilities in a common place or duplicated lightly for independence.
+- Use feature flags / mode flags (e.g. `is_traveller`, `is_small_pc`, `is_standin`) so code paths for home full features and travel light features stay separate and easy to follow.
+- Simplify update and apply flows so each computer only pulls what it needs (Pi gets LED paths; Karaoke Go skips voice tools and heavy analysis).
+- **Why:** Easier for Claude and Andrew to review/change one area without risking the other setup. Reduces cognitive load when switching between home bar work and travel kit work.
+
+### Ease of app use for guests (play.html / guest flow)
+- Guest page stays extremely simple: big "Search song" or "Join trivia", name entry, queue view. Hide or collapse anything admin-like by default.
+- On travel/Karaoke Go, auto-enable a "guest simple" mode: fewer buttons, larger touch targets, clear status ("Song copying from home...", "Ready").
+- One-tap "Next person" (already on iPad version) available more broadly for multi-guest use.
+- Clear error messages when the weaker PC or link is the limit ("This PC is busy / link slow — try karaoke version").
+- **Why:** Guests at the bar or at a friend's house should never need to know about the two computers. Simpler flow reduces support and makes the system feel reliable even when the travel PC is the one running.
+
+### Helping the weaker Karaoke Go PC without hurting the main setup
+- Auto-detect small PC (RAM < 6 GB or Atom / travel.json present) and:
+  - Force small/top-left corner stream, or offer "Off if stuttering".
+  - Skip or sleep word-finder analysis and voice-timing tools (already partially done).
+  - Prefer cached songs and saved words; show progress and fallback to direct YouTube karaoke when home link is slow.
+  - Limit concurrent video decode (karaoke + corner game).
+- Main home PC and Pi keep full features, full analysis, and integrated ticker. Mode flags ensure light paths never run on the strong machines unless chosen.
+- Add a simple "resource status" line on the admin page for Karaoke Go so you can see memory/CPU and decide to turn corner off.
+- **Why:** The Atom x5 + 4 GB is the known weak point (stutter risk with two videos, limited analysis). Helping it with automatic lighter defaults and clear fallbacks makes travel reliable. The stronger home setup stays untouched because the light paths are gated by detection, not forced everywhere. This directly addresses the computing differences noted in the review.
+
 ## Next Steps (for review)
 
-Review these, pick priorities (modularity + coupling + resource modes recommended first), then implement and test on the relevant hardware. Update HANDOFF.md after any changes. Physical tests on Pi, main PC, and Karaoke Go remain the final check for each item.
+Review these (including the new streamlining / guest / weaker-PC section), pick priorities (modularity + mode flags + guest simple mode + weaker-PC auto-defaults recommended), then implement and test on the relevant hardware. Update HANDOFF.md after any changes. Physical tests on Pi, main PC, and Karaoke Go remain the final check for each item.
 
 All current functionality appears solid based on structure and HANDOFF; these are pure efficiency and dual-setup improvements.
