@@ -7890,8 +7890,12 @@ setInterval(() => {
       if (GV && GV.state && GV.state !== "off") await post("/api/game", { action: "end" }).catch(() => {
       });
       let warn = "";
-      if (sc === "jukepc") await post("/api/karaoke", { action: "pc_out", kind: "jack" }).catch(() => {
-      });
+      if (sc === "jukepc") {
+        await post("/api/karaoke", { action: "pc_out", kind: "jack" }).catch(() => {
+        });
+        post("/api/karaoke", { action: "tv_test", to: "home" }).catch(() => {
+        });
+      }
       if (sc === "jukepc" || sc === "pikaraoke" || sc === "karatick") post("/api/karaoke", { action: "pc_jukebox", on: sc === "jukepc" }).catch(() => {
       });
       try {
