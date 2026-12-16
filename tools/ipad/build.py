@@ -45,6 +45,27 @@ def build(src, swaps):
     note = "<!-- OLD-iPAD COPY made by tools/ipad/build.py from %s. Don't edit: change %s and rerun the build. -->\n" % (src, src)
     return page.replace("<head>", "<head>\n" + note, 1)
 
+# Shared-iPad reset: forgets this guest's name and trivia player id and goes back to the start of the page.
+# Plain ES5 so Safari 12 reads it as written. The old player stays in a running trivia game (score kept).
+NEXT_PERSON = """<style>
+  #ipadNext { margin-left:8px; background:#2ecc71; color:#06210f; border:0; border-radius:20px; padding:8px 14px;
+              font:inherit; font-size:15px; font-weight:700; white-space:nowrap; }
+</style>
+<script>
+(function () {
+  var b = document.getElementById("ipadNext");
+  if (!b) return;
+  b.onclick = function () {
+    var who = "";
+    try { who = localStorage.getItem("trivia_name") || ""; } catch (e) {}
+    if (!confirm(who ? "Done, " + who + "? Clear your name for the next person." : "Start fresh for the next person?")) return;
+    try { ["trivia_pid", "trivia_name", "play_view", "idea_tab"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+    location.replace(location.pathname);
+  };
+})();
+</script>
+"""
+
 def pages():
     return {
         "ipad.html": build("index.html", [
@@ -55,6 +76,10 @@ def pages():
         ]),
         "ipad-play.html": build("play.html", [
             ('location.href = "/"', 'location.href = "/ipad"'),
+            # iPad only: one shared iPad, guests take turns, so a big "Next person" button that forgets the name
+            ('<div class="pill" id="me" hidden></div></div>',
+             '<div class="pill" id="me" hidden></div><button id="ipadNext" type="button">&#128100; Next person</button></div>'),
+            ('</body>', NEXT_PERSON + '</body>'),
         ]),
     }
 

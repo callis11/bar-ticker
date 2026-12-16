@@ -130,7 +130,7 @@
 </style>
 </head>
 <body>
-<div class="top"><h1>BAR <b>NIGHT</b></h1><span id="ttl" hidden></span><div class="pill" id="me" hidden></div></div>
+<div class="top"><h1>BAR <b>NIGHT</b></h1><span id="ttl" hidden></span><div class="pill" id="me" hidden></div><button id="ipadNext" type="button">&#128100; Next person</button></div>
 <div class="sw" id="sw"><button data-v="trivia">🧠 Trivia</button><button data-v="sing">🎵 Music</button><button data-v="pick">🏈 Pick'em</button><button data-v="admin" id="swAdmin">🔒 Admin</button></div>
 <div id="pinBox" hidden><div class="in"><h3>🔒 Admin</h3><p class="hint" style="margin:0">Volume, what plays when nobody's singing, and this PC's sound.</p>
   <input id="pinIn" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
@@ -1512,6 +1512,23 @@ setInterval(async () => {
   } catch (e) {
   }
 }, 6e4);
+</script>
+<style>
+  #ipadNext { margin-left:8px; background:#2ecc71; color:#06210f; border:0; border-radius:20px; padding:8px 14px;
+              font:inherit; font-size:15px; font-weight:700; white-space:nowrap; }
+</style>
+<script>
+(function () {
+  var b = document.getElementById("ipadNext");
+  if (!b) return;
+  b.onclick = function () {
+    var who = "";
+    try { who = localStorage.getItem("trivia_name") || ""; } catch (e) {}
+    if (!confirm(who ? "Done, " + who + "? Clear your name for the next person." : "Start fresh for the next person?")) return;
+    try { ["trivia_pid", "trivia_name", "play_view", "idea_tab"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+    location.replace(location.pathname);
+  };
+})();
 </script>
 </body>
 </html>
