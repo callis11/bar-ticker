@@ -7886,6 +7886,7 @@ setInterval(() => {
       toast("Join screen is up: tap Start when everyone has joined (ticker.local/play)");
     } else if (sc === "bluetooth" || sc === "jukebox" || sc === "jukepc" || sc === "pikaraoke" || sc === "karatick") {
       const kar = sc === "karatick";
+      const tvOnPc = musicScene() === "pikaraoke";
       if (kar) sc = "pikaraoke";
       if (GV && GV.state && GV.state !== "off") await post("/api/game", { action: "end" }).catch(() => {
       });
@@ -7893,7 +7894,7 @@ setInterval(() => {
       if (sc === "jukepc") {
         await post("/api/karaoke", { action: "pc_out", kind: "jack" }).catch(() => {
         });
-        post("/api/karaoke", { action: "tv_test", to: "home" }).catch(() => {
+        if (tvOnPc) post("/api/karaoke", { action: "tv_test", to: "home" }).catch(() => {
         });
       }
       if (sc === "jukepc" || sc === "pikaraoke" || sc === "karatick") post("/api/karaoke", { action: "pc_jukebox", on: sc === "jukepc" }).catch(() => {
@@ -7906,7 +7907,7 @@ setInterval(() => {
       if (sc === "pikaraoke") {
         await post("/api/karaoke", { action: "pk_where", where: kar ? "ticker" : "both" }).catch(() => {
         });
-        await post("/api/karaoke", { action: "tv_test", to: kar ? "home" : "pc" }).catch(() => {
+        if (!kar || tvOnPc) await post("/api/karaoke", { action: "tv_test", to: kar ? "home" : "pc" }).catch(() => {
         });
         await post("/api/karaoke", { action: "pc_out", kind: kar ? "jack" : "hdmi" }).catch(() => {
         });
