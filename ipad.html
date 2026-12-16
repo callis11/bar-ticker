@@ -7912,10 +7912,14 @@ setInterval(() => {
       }
       toast(warn ? "⚠️ " + warn : kar ? "🎙️ Karaoke on the ticker: words on the LEDs, the TV stays on the game" : sc === "jukepc" ? "💻 Jukebox on the PC: the TV is free for the game" : sc === "jukebox" ? "📺 Jukebox on the TV" : sc === "bluetooth" ? "📱 Bluetooth: set the amp switch to BT (back to STEREO after)" : sc === "pikaraoke" ? "🎤 Karaoke on the TV: guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
     } else if (sc === "nomusic") {
+      const pk = KV2 && KV2.pikaraoke || {};
+      const tvWasPc = musicScene() === "pikaraoke" && pk.where !== "ticker";
       try {
         await post("/api/karaoke", { action: "mode", mode: "off" });
       } catch (x) {
       }
+      if (tvWasPc) post("/api/karaoke", { action: "tv_test", to: "home" }).catch(() => {
+      });
       if (KV2) {
         KV2.spotify = { ...KV2.spotify || {}, music_on: false };
         KV2.pikaraoke = { ...KV2.pikaraoke || {}, on: false };

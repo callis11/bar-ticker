@@ -9493,9 +9493,13 @@ def make_handler(ctl, feed):
                                 SPOTIFY.cfg["mode"] = "karaoke"               # Off: the ticker stops following PiKaraoke too
                             SPOTIFY.follow, SPOTIFY.auto_on = False, False
                             KARAOKE.act("stop")
+                            # Pause only if Spotify is actually playing. Sending "pause" to the Fire TV while Spotify sits
+                            # idle there wakes the Spotify app on the TV and pulls it off the game (Andrew, Dec 15: "No music
+                            # also changes back fire tv home even if I am on it").
                             try:
-                                dev = SPOTIFY.device()
-                                if dev:
+                                pl = SPOTIFY.api("GET", "/me/player") or {}
+                                dev = (pl.get("device") or {}).get("id")
+                                if dev and pl.get("is_playing"):
                                     SPOTIFY.api("PUT", "/me/player/pause", {"device_id": dev})
                             except Exception:
                                 pass

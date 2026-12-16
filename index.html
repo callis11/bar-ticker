@@ -5607,7 +5607,12 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
       if (KV) { KV.spotify = {...(KV.spotify || {}), mode: sc === "jukepc" ? "jukebox" : sc, music_on: true, ...(sc === "jukepc" ? {juke_on: "pc"} : sc === "jukebox" ? {juke_on: "tv"} : {})}; paint(); }
       toast(warn ? "⚠️ " + warn : kar ? "🎙️ Karaoke on the ticker: words on the LEDs, the TV stays on the game" : sc === "jukepc" ? "💻 Jukebox on the PC: the TV is free for the game" : sc === "jukebox" ? "📺 Jukebox on the TV" : sc === "bluetooth" ? "📱 Bluetooth: set the amp switch to BT (back to STEREO after)" : sc === "pikaraoke" ? "🎤 Karaoke on the TV: guests add songs at ticker.local/play" : "🎵 Jukebox on: guests add songs at ticker.local/play");
     } else if (sc === "nomusic") {                 // the music half off; the ticker stays as it is
+      // The TV only goes back to the Fire TV if it was showing the karaoke PC (Karaoke on the TV). From any other
+      // music it's already on the Fire TV, and "back" presses Home and loses the game (Andrew, Dec 15).
+      const pk = (KV && KV.pikaraoke) || {};
+      const tvWasPc = musicScene() === "pikaraoke" && pk.where !== "ticker";
       try { await post("/api/karaoke", {action: "mode", mode: "off"}); } catch (x) {}
+      if (tvWasPc) post("/api/karaoke", {action: "tv_test", to: "home"}).catch(() => {});
       if (KV) { KV.spotify = {...(KV.spotify || {}), music_on: false}; KV.pikaraoke = {...(KV.pikaraoke || {}), on: false}; paint(); }
       toast("🔇 Music off");
     } else if (sc === "closing") {                 // one tap at the end of the night
