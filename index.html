@@ -1310,6 +1310,15 @@
 
 <script>
 function nn(a, b) { return a === null || a === undefined ? b : a; }   // (a ?? b, for old iPads: Safari 12 has no ??)
+// Cards (<details>) open and close by our own tap handler: on the old iPad's Safari some wouldn't open, or wouldn't
+// close again (Andrew, Dec 15). Taps on a button / field inside a card title still do their own thing.
+document.addEventListener("click", function (e) {
+  var t = e.target, sm = t && t.closest ? t.closest("summary") : null;
+  if (!sm || !sm.parentElement || sm.parentElement.tagName !== "DETAILS") return;
+  if (t.closest("button, input, select, textarea, a") && t.closest("button, input, select, textarea, a") !== sm) return;
+  e.preventDefault();
+  sm.parentElement.open = !sm.parentElement.open;
+}, true);
 // ---- The shared demo copy (GitHub Pages) has no ticker behind it: answer the trivia / karaoke / party calls here,
 //      so people can try those tabs too. On a real ticker (ticker.local) none of this runs.
 (() => {
