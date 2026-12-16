@@ -1314,6 +1314,13 @@
 function nn(a, b) {
   return a === null || a === void 0 ? b : a;
 }
+document.addEventListener("click", function(e) {
+  var t = e.target, sm = t && t.closest ? t.closest("summary") : null;
+  if (!sm || !sm.parentElement || sm.parentElement.tagName !== "DETAILS") return;
+  if (t.closest("button, input, select, textarea, a") && t.closest("button, input, select, textarea, a") !== sm) return;
+  e.preventDefault();
+  sm.parentElement.open = !sm.parentElement.open;
+}, true);
 (() => {
   if (!(location.hostname.endsWith("github.io") || location.hash === "#demo" || location.protocol === "file:")) return;
   const real = window.fetch.bind(window);
