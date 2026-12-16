@@ -99,7 +99,8 @@
   .volMid { flex:1; text-align:center; }
   .volMid b { display:block; font-size:28px; margin-bottom:4px; }
   .volMid input { width:100%; }
-  #tuneBox > summary { cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:700; }
+  #tuneBox > summary { cursor:pointer; list-style:none; display:block; font-weight:700; overflow:hidden; }   /* (not flex: old iPads' Safari won't open a card whose title is flex) */
+  #tuneBox > summary > small { float:right; margin-top:2px; }
   #tuneBox > summary::-webkit-details-marker { display:none; }
   #tuneBox > summary small { font-weight:400; opacity:.75; font-size:13px; }
   #tuneBox[open] > summary { margin:0 0 10px; }
@@ -112,7 +113,8 @@
   .tuneB { width:50px; height:50px; flex:0 0 50px; border-radius:50%; border:none; background:#4a8af4; color:#fff; font-size:30px; font-weight:700; line-height:1; cursor:pointer; touch-action:manipulation; }
   .tuneB:active { transform:scale(.94); }
   .tuneCut { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:6px 0 0; }
-  #cornBox > summary { cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:700; }
+  #cornBox > summary { cursor:pointer; list-style:none; display:block; font-weight:700; overflow:hidden; }   /* (not flex: old iPads' Safari won't open a card whose title is flex) */
+  #cornBox > summary > small { float:right; margin-top:2px; }
   #cornBox > summary::-webkit-details-marker { display:none; }
   #cornBox > summary small { font-weight:400; opacity:.75; font-size:13px; }
   #cornBox[open] > summary { margin:0 0 10px; }
