@@ -9489,12 +9489,17 @@ def make_handler(ctl, feed):
                             except Exception:
                                 pass
                         else:
+                            was = SPOTIFY.cfg.get("mode")
                             SPOTIFY.cfg["mode"] = m if m in ("jukebox", "pikaraoke", "bluetooth") else "karaoke"
                             SPOTIFY.cfg["music_on"] = True
                             if m == "bluetooth":                              # the phone plays: the ticker reads it, starts nothing
                                 SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.singer = False, False, None
                                 KARAOKE.act("stop")
-                            if m == "pikaraoke":                              # PiKaraoke plays the music now: Spotify goes quiet
+                            if m == "pikaraoke" and was != "pikaraoke":       # PiKaraoke plays the music now: Spotify goes quiet
+                                # (only when COMING from another mode. Karaoke on the TV -> Karaoke on the ticker is
+                                #  pikaraoke -> pikaraoke: stopping here took the song's words off the LEDs and the
+                                #  follow loop never put them back until the next song. Andrew, Dec 15: "karaoke TV to
+                                #  karaoke ticker not working ... it's just its normal cycle")
                                 SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.singer = False, False, None
                                 KARAOKE.act("stop")
                                 try:
