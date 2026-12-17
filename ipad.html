@@ -1338,6 +1338,23 @@
 function nn(a, b) {
   return a === null || a === void 0 ? b : a;
 }
+function pressHold(b, down, up) {
+  b.onpointerdown = down;
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function(ev) {
+    b.addEventListener(ev, up);
+  });
+  if (!window.PointerEvent) {
+    b.addEventListener("touchstart", function(e) {
+      down(e);
+    }, { passive: false });
+    ["touchend", "touchcancel"].forEach(function(ev) {
+      b.addEventListener(ev, up);
+    });
+    b.addEventListener("mousedown", down);
+    b.addEventListener("mouseup", up);
+    b.addEventListener("mouseleave", up);
+  }
+}
 document.addEventListener("touchstart", function() {
 }, { passive: true });
 document.addEventListener("click", function(e) {
@@ -7014,15 +7031,14 @@ $("#panelCheckBtn").onclick = async () => {
       clearInterval(volHold);
       volHold = null;
     };
-    b.onpointerdown = (e) => {
+    pressHold(b, (e) => {
       e.preventDefault();
       volTap(d);
       stop();
       volHold = setTimeout(() => {
         volHold = setInterval(() => volTap(d), volW === "tv" ? 400 : 90);
       }, 450);
-    };
-    ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, stop));
+    }, stop);
     b.oncontextmenu = (e) => e.preventDefault();
   });
   $("#volSl").oninput = (e) => {
@@ -7117,15 +7133,14 @@ $("#panelCheckBtn").onclick = async () => {
         clearInterval(paHold);
         paHold = null;
       };
-      b.onpointerdown = (e) => {
+      pressHold(b, (e) => {
         e.preventDefault();
         paTap(d);
         stop();
         paHold = setTimeout(() => {
           paHold = setInterval(() => paTap(d), 90);
         }, 450);
-      };
-      ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, stop));
+      }, stop);
       b.oncontextmenu = (e) => e.preventDefault();
     });
     $("#paSl").oninput = (e) => {
