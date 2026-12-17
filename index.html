@@ -91,7 +91,9 @@
   .volHead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px; }
   .volSw { padding:6px 12px; border-radius:999px; border:1px solid #ffffff22; background:none; color:inherit; font:inherit; font-size:13px; cursor:pointer; }
   .volRow { display:flex; align-items:center; gap:12px; }
-  .volB { width:64px; height:64px; flex:0 0 64px; border-radius:50%; border:none; background:#4a8af4; color:#fff; font-size:38px; font-weight:700; line-height:1; cursor:pointer; }
+  .volB { width:64px; height:64px; min-width:64px; flex:0 0 64px; box-sizing:border-box; padding:0; margin:0; -webkit-appearance:none; appearance:none;
+          display:flex; align-items:center; justify-content:center; border-radius:50%; border:none; background:#4a8af4; color:#fff;
+          font-size:38px; font-weight:700; line-height:1; cursor:pointer; }   /* (old iPad Safari padded buttons: they came out as ovals, − sat low) */
   .volB:active { transform:scale(.94); }
   /* every button shows the tap at once (Andrew, Dec 16 on Karaoke Go: "always a delay ... I have to double click": the
      slow little PC answers later, and with no sign the tap landed, a second tap undid the first) */
@@ -5116,7 +5118,7 @@ $("#panelCheckBtn").onclick = async () => {
   // switch a PC on its own has in "This PC's own volume"; here for the basement (Andrew, Dec 14: "Build an 3.5 and
   // hdmi sounds changer on music tab"). Painted from the same answer the sound tune reads. ----
   const OUT_ICON = {hdmi: "📺 HDMI (through the TV)", jack: "🎧 3.5 mm jack (straight to the amp)", bt: "🔵 Bluetooth", usb: "🔌 USB sound"};
-  const outPaint = a => {
+  const outPaint = window.outPaint = a => {
     if (!a) return;
     const devs = a.devices || [], cur = devs.find(d => d.on);
     window.pcOut = cur ? cur.kind : "";                   // (the volume box: the PC's volume only matters out the 3.5 mm jack)
@@ -5703,12 +5705,16 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
       if (sc === "jukepc" || sc === "pikaraoke" || sc === "karatick") post("/api/karaoke", {action: "pc_jukebox", on: sc === "jukepc"}).catch(() => {});
       try { await post("/api/karaoke", {action: "mode", mode: sc === "jukepc" ? "jukebox" : sc});
         if (sc === "jukebox" || sc === "jukepc") warn = (await post("/api/karaoke", {action: "juke_on", where: sc === "jukepc" ? "pc" : "tv"})).warn || ""; } catch (x) {}
+      if (kar) {                                 // Karaoke on the ticker: the PC's sound out the 3.5 mm jack first thing (Andrew, Dec 17),
+        post("/api/karaoke", {action: "pc_out", kind: "jack"})     // not behind the Fire TV switch; the card shows it at once
+          .then(j => { if (j && j.audio && window.outPaint) window.outPaint(j.audio); }).catch(() => {});
+      }
       if (sc === "pikaraoke") {
         // Karaoke on the TV: video + words on the TV (and the LEDs), TV switched to the PC.
         // Karaoke on the ticker: the PC's sound through the amp, words only on the LEDs, the TV stays on the game.
         await post("/api/karaoke", {action: "pk_where", where: kar ? "ticker" : "both"}).catch(() => {});
         if (!kar || tvOnPc) await post("/api/karaoke", {action: "tv_test", to: kar ? "home" : "pc"}).catch(() => {});
-        await post("/api/karaoke", {action: "pc_out", kind: kar ? "jack" : "hdmi"}).catch(() => {});   // TV on the game: the PC's sound has to go out the jack
+        if (!kar) await post("/api/karaoke", {action: "pc_out", kind: "hdmi"}).then(j => { if (j && j.audio && window.outPaint) window.outPaint(j.audio); }).catch(() => {});
         if (KV) KV.pikaraoke = {...(KV.pikaraoke || {}), where: kar ? "ticker" : "both"};
       }
       if (KV) { KV.spotify = {...(KV.spotify || {}), mode: sc === "jukepc" ? "jukebox" : sc, music_on: true, ...(sc === "jukepc" ? {juke_on: "pc"} : sc === "jukebox" ? {juke_on: "tv"} : {})}; paint(); }
