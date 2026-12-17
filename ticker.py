@@ -9510,13 +9510,17 @@ def make_handler(ctl, feed):
                             # Pause only if Spotify is actually playing. Sending "pause" to the Fire TV while Spotify sits
                             # idle there wakes the Spotify app on the TV and pulls it off the game (Andrew, Dec 15: "No music
                             # also changes back fire tv home even if I am on it").
-                            try:
-                                pl = SPOTIFY.api("GET", "/me/player") or {}
-                                dev = (pl.get("device") or {}).get("id")
-                                if dev and pl.get("is_playing"):
-                                    SPOTIFY.api("PUT", "/me/player/pause", {"device_id": dev})
-                            except Exception:
-                                pass
+                            def _pause_now():
+                                try:
+                                    pl = SPOTIFY.api("GET", "/me/player") or {}
+                                    dev = (pl.get("device") or {}).get("id")
+                                    if dev and pl.get("is_playing"):
+                                        SPOTIFY.api("PUT", "/me/player/pause", {"device_id": dev})
+                                except Exception:
+                                    pass
+                            # (on its own: when Spotify says "slow down" these calls wait, and the app's tap waited with
+                            #  them. Andrew, Dec 16 9:26 pm: No music "worked, just slow")
+                            threading.Thread(target=_pause_now, daemon=True).start()
                         else:
                             was = SPOTIFY.cfg.get("mode")
                             SPOTIFY.cfg["mode"] = m if m in ("jukebox", "pikaraoke", "bluetooth") else "karaoke"
@@ -9534,16 +9538,18 @@ def make_handler(ctl, feed):
                                 # Pause whatever Spotify is playing on: the account's ACTIVE player first (no device
                                 # named). Before, only the saved jukebox device was paused, so with the jukebox on the
                                 # PC's Spotify app the music played on under the karaoke (Andrew, Dec 16 8:25 pm).
-                                try:
-                                    SPOTIFY.api("PUT", "/me/player/pause")
-                                except Exception:
-                                    pass
-                                try:
-                                    dev = SPOTIFY.device()
-                                    if dev:
-                                        SPOTIFY.api("PUT", "/me/player/pause", {"device_id": dev})
-                                except Exception:
-                                    pass
+                                def _pause_all():
+                                    try:
+                                        SPOTIFY.api("PUT", "/me/player/pause")
+                                    except Exception:
+                                        pass
+                                    try:
+                                        dev = SPOTIFY.device()
+                                        if dev:
+                                            SPOTIFY.api("PUT", "/me/player/pause", {"device_id": dev})
+                                    except Exception:
+                                        pass
+                                threading.Thread(target=_pause_all, daemon=True).start()   # (the tap doesn't wait for Spotify)
                             if m == "karaoke":
                                 SPOTIFY.cfg["auto"] = True           # words come up whenever music plays
                                 p = SPOTIFY.now
