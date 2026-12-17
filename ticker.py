@@ -9531,6 +9531,13 @@ def make_handler(ctl, feed):
                                 #  karaoke ticker not working ... it's just its normal cycle")
                                 SPOTIFY.follow, SPOTIFY.auto_on, SPOTIFY.singer = False, False, None
                                 KARAOKE.act("stop")
+                                # Pause whatever Spotify is playing on: the account's ACTIVE player first (no device
+                                # named). Before, only the saved jukebox device was paused, so with the jukebox on the
+                                # PC's Spotify app the music played on under the karaoke (Andrew, Dec 16 8:25 pm).
+                                try:
+                                    SPOTIFY.api("PUT", "/me/player/pause")
+                                except Exception:
+                                    pass
                                 try:
                                     dev = SPOTIFY.device()
                                     if dev:
