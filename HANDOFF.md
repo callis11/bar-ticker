@@ -3,6 +3,10 @@
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
 
+## Dec 18, 12:50 am -- standings: place number no longer on the logo
+standings_frame: the place number (9, 10, 11...) gets its own column at the box's left; the logo starts after it.
+Before, it was drawn at x0+3 on top of the logo (Andrew's photo: Iowa / Oregon / Washington).
+
 ## Dec 18, 12:30 am -- ticker health line on Home
 iPad showed "server stopped responding" / slow. New GET /api/health (health_view in ticker.py): load/CPU %, temp,
 MemAvailable, swap, app RSS, threads, uptime, Wi-Fi dBm (/proc/net/wireless), vcgencmd get_throttled (once a minute),

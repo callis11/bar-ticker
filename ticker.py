@@ -8750,7 +8750,10 @@ def standings_frame(data):
         y0, y1 = 17, ROWS - 2
         col = GOLD if r["mine"] else r["color"] if _lum(r["color"]) >= 45 else (120, 120, 120)   # too dark to see on LEDs
         d.rounded_rectangle([x0, y0, x1, y1], radius=4, outline=col, width=2)
-        x = x0 + 6
+        # the place number gets its own little column on the left, so it never sits on the logo (Andrew, Dec 18)
+        place, fr = str(first + i + 1), font(10)
+        d.text((x0 + 4, y0 + 4), place, font=fr, fill=GRAY)
+        x = x0 + 4 + int(fr.getlength(place)) + 3
         sz = y1 - y0 - 8
         lg = team_logo({"league": r["league"], "alogo": r["logo"], "away": r["abbr"], "aid": r["id"]}, "away", sz) if r["logo"] else None
         if lg:
@@ -8761,7 +8764,6 @@ def standings_frame(data):
         d.text((x + avail / 2, y0 + 12), r["abbr"], font=f1, fill=GOLD if r["mine"] else WHITE, anchor="mm")
         f2 = font(fit_size(r["rec"], avail, 20))
         d.text((x + avail / 2, y1 - 12), r["rec"], font=f2, fill=WHITE, anchor="mm")
-        d.text((x0 + 3, y0 + 2), str(first + i + 1), font=font(10), fill=GRAY)
     return img
 
 def countdown_frame(g, t):
