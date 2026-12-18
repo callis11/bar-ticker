@@ -520,6 +520,7 @@
 <div class="card panel" data-panel="home" id="homeNow">
   <div class="nowhead"><span class="nowico" id="nowIco">📺</span><div><div class="nowlbl">On the ticker right now</div><div class="nowtxt" id="nowTxt">…</div></div></div>
   <div class="nowchips" id="nowChips"></div>
+  <div class="hint" id="healthLine" style="margin:8px 0 0;font-size:13px">Ticker health: checking…</div>
 </div>
 
 <div class="card panel" data-panel="home">
@@ -8370,6 +8371,66 @@ setInterval(() => {
   }, 1e3);
   setInterval(poll2, 3e3);
   poll2();
+})();
+(() => {
+  const el = document.getElementById("healthLine");
+  if (!el) return;
+  const mins = (m) => m >= 1440 ? Math.round(m / 1440) + " d" : m >= 60 ? Math.round(m / 60) + " h" : m + " min";
+  const wifiWord = (d) => d >= -60 ? "strong" : d >= -70 ? "OK" : d >= -78 ? "weak" : "very weak";
+  let fails = 0;
+  async function go() {
+    const home = document.getElementById("homeNow");
+    if (document.hidden || !home || !home.classList.contains("on")) return;
+    const t0 = Date.now();
+    let h;
+    try {
+      const ctl = window.AbortController ? new AbortController() : null;
+      const tm = setTimeout(() => {
+        if (ctl) ctl.abort();
+      }, 8e3);
+      h = await fetch("/api/health", ctl ? { signal: ctl.signal } : {}).then((r) => r.json());
+      clearTimeout(tm);
+    } catch (e) {
+      fails++;
+      el.style.color = "#ff8a80";
+      el.textContent = "🔴 Ticker health: no answer" + (fails > 1 ? " (" + fails + " tries in a row)" : "") + ". If this stays, the ticker may be restarting or the Wi-Fi dropped.";
+      return;
+    }
+    fails = 0;
+    const rt = Date.now() - t0, why = [];
+    if ((h.busy_pct || 0) >= 85) why.push("working hard (" + h.busy_pct + "%)");
+    if ((h.temp_c || 0) >= 80) why.push("hot (" + h.temp_c + "°C)");
+    if (h.slowed_now) why.push("slowing itself down (heat or power)");
+    if (h.power_low_now) why.push("power supply too weak right now");
+    if ((h.mem_free_mb || 9999) < 100) why.push("low on memory");
+    if ((h.answer_ms || 0) >= 800) why.push("slow to answer (" + (h.answer_ms / 1e3).toFixed(1) + " s)");
+    let head;
+    if (why.length) {
+      head = "🟠 Ticker is busy: " + why.join(", ");
+      el.style.color = "#ffcc80";
+    } else if (rt >= 1500) {
+      head = "🟠 The ticker is fine; this device's connection is slow (" + (rt / 1e3).toFixed(1) + " s)";
+      el.style.color = "#ffcc80";
+    } else {
+      head = "🟢 Ticker is fine";
+      el.style.color = "";
+    }
+    const bits = [];
+    if (h.busy_pct != null) bits.push("CPU " + h.busy_pct + "%");
+    if (h.temp_c != null) bits.push(h.temp_c + "°C");
+    if (h.mem_free_mb != null) bits.push(h.mem_free_mb + " MB free");
+    if (h.wifi_dbm != null) bits.push("Wi-Fi " + wifiWord(h.wifi_dbm));
+    if (h.answer_ms != null) bits.push("answers in " + h.answer_ms + " ms");
+    bits.push("this device " + rt + " ms");
+    if (h.app_up_min != null) bits.push("running " + mins(h.app_up_min));
+    const slow = (h.slow || []).slice(-2).map((x) => (x.what === "/" ? "the app page" : x.what) + " " + (x.ms / 1e3).toFixed(1) + " s, " + mins(Math.max(1, Math.round(x.ago_s / 60))) + " ago");
+    el.textContent = head + " · " + bits.join(" · ") + (slow.length ? " · slow lately: " + slow.join("; ") : "") + (h.power_low_since_boot && !h.power_low_now ? " · (power dipped since it started: check the Pi's power supply)" : "");
+  }
+  setInterval(go, 15e3);
+  setTimeout(go, 1500);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) go();
+  });
 })();
 (() => {
   let view = "simple";

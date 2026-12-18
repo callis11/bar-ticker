@@ -3,6 +3,13 @@
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
 
+## Dec 18, 12:30 am -- ticker health line on Home
+iPad showed "server stopped responding" / slow. New GET /api/health (health_view in ticker.py): load/CPU %, temp,
+MemAvailable, swap, app RSS, threads, uptime, Wi-Fi dBm (/proc/net/wireless), vcgencmd get_throttled (once a minute),
+median/max answer time over the last minute and the last slow (>1.5 s) answers. Every request is timed in
+H.handle_one_request (health_note). Home's "On the ticker right now" card shows one line: 🟢 fine / 🟠 busy (why) /
+🟠 ticker fine but this device's connection slow (round trip >= 1.5 s) / 🔴 no answer. Polls every 15 s on Home only.
+
 ## Dec 17, 10:30 am -- volume buttons round again; Karaoke on the ticker switches to 3.5 mm at once
 - .volB: padding 0, border-box, no appearance, flex-centred. Old iPad Safari padded the buttons into ovals with the − low.
 - Karaoke on the ticker sends pc_out jack first (not after the Fire TV switch) and paints the "comes out of" card from the

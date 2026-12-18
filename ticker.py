@@ -9003,10 +9003,102 @@ STATIC_FILES = {"fonts/BarlowCondensed-Bold.ttf": "font/ttf", "fonts/Oswald-Semi
                 "play-manifest.json": "application/manifest+json",
                 "ipad-manifest.json": "application/manifest+json", "ipad-play-manifest.json": "application/manifest+json"}
 
+# ---- the app's health line (Andrew, Dec 18: the iPad said "server stopped responding" and it felt slow): how busy the
+# Pi is, how hot, memory, Wi-Fi, and how long the ticker takes to answer the app. Cheap reads from /proc only. ----
+HEALTH = {"t0": time.time(), "req": [], "slow": [], "thr": (0, "")}
+HEALTH_LOCK = threading.Lock()
+
+
+def health_note(path, ms):
+    with HEALTH_LOCK:
+        now = time.time()
+        HEALTH["req"] = [r for r in HEALTH["req"] if now - r[0] < 120][-400:] + [(now, ms)]
+        if ms > 1500:
+            HEALTH["slow"] = (HEALTH["slow"] + [(now, path.split("?")[0][:40], round(ms))])[-8:]
+
+
+def _readf(p, default=""):
+    try:
+        with open(p) as f:
+            return f.read()
+    except Exception:
+        return default
+
+
+def health_view():
+    out = {"ok": True}
+    try:
+        l1, l5, l15 = os.getloadavg()
+        cpus = os.cpu_count() or 1
+        out.update(load=[round(l1, 2), round(l5, 2), round(l15, 2)], cpus=cpus, busy_pct=min(100, round(l1 / cpus * 100)))
+    except Exception:
+        pass
+    t = _readf("/sys/class/thermal/thermal_zone0/temp").strip()
+    if t.isdigit():
+        out["temp_c"] = round(int(t) / 1000)
+    mem = {}
+    for line in _readf("/proc/meminfo").splitlines():
+        k, _, v = line.partition(":")
+        if v.strip().split()[:1] and v.strip().split()[0].isdigit():
+            mem[k] = int(v.split()[0]) // 1024
+    if mem:
+        out.update(mem_total_mb=mem.get("MemTotal"), mem_free_mb=mem.get("MemAvailable"),
+                   swap_used_mb=(mem.get("SwapTotal", 0) - mem.get("SwapFree", 0)))
+    rss = re.search(r"VmRSS:\s+(\d+)", _readf("/proc/self/status"))
+    if rss:
+        out["app_mb"] = int(rss.group(1)) // 1024
+    out["threads"] = threading.active_count()
+    out["app_up_min"] = round((time.time() - HEALTH["t0"]) / 60)
+    up = _readf("/proc/uptime").split()
+    if up:
+        out["pi_up_min"] = round(float(up[0]) / 60)
+    for line in _readf("/proc/net/wireless").splitlines()[2:]:
+        parts = line.split()
+        if len(parts) > 3:
+            try:
+                out["wifi_dbm"] = round(float(parts[3].rstrip(".")))
+            except Exception:
+                pass
+            break
+    now = time.time()
+    if now - HEALTH["thr"][0] > 60:                     # the Pi slowing itself down (heat / weak power supply): once a minute
+        try:
+            r = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True, timeout=3)
+            HEALTH["thr"] = (now, (r.stdout or "").strip().split("=")[-1])
+        except Exception:
+            HEALTH["thr"] = (now, "")
+    thr = HEALTH["thr"][1]
+    if thr:
+        try:
+            v = int(thr, 16)
+            out["power_low_now"], out["slowed_now"] = bool(v & 0x1), bool(v & 0x4 or v & 0x2)
+            out["power_low_since_boot"] = bool(v & 0x10000)
+        except Exception:
+            pass
+    with HEALTH_LOCK:
+        reqs = [r[1] for r in HEALTH["req"] if now - r[0] < 60]
+        slow = [s for s in HEALTH["slow"] if now - s[0] < 600]
+    if reqs:
+        reqs.sort()
+        out.update(answers_min=len(reqs), answer_ms=round(reqs[len(reqs) // 2]), answer_max_ms=round(reqs[-1]))
+    out["slow"] = [{"ago_s": round(now - a), "what": w, "ms": m} for a, w, m in slow]
+    return out
+
+
+
 def make_handler(ctl, feed):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
+
+        def handle_one_request(self):                     # how long each answer took, for the health line
+            t = time.time()
+            try:
+                BaseHTTPRequestHandler.handle_one_request(self)
+            finally:
+                p = getattr(self, "path", "") or ""
+                if p and not p.startswith("/api/health"):
+                    health_note(p, (time.time() - t) * 1000)
 
         def is_admin(self):
             """Did this phone give the admin PIN (a travelling player's admin page)?"""
@@ -9085,6 +9177,8 @@ def make_handler(ctl, feed):
                 except Exception as e:
                     SPOTIFY.err, msg = "Spotify login: " + str(e)[:80], "spotify=fail"
                 self.send_response(302); self.send_header("Location", "/?" + msg); self.end_headers()
+            elif path == "/api/health":                  # the app's health line (health_view)
+                self.send(200, health_view())
             elif path == "/api/party":                   # keg, countdowns, goal horn, now playing
                 h = PARTY.get("horn") or {}
                 self.send(200, {"keg": keg_view(), "sizes": {k: v[0] for k, v in KEG_SIZES.items()},
