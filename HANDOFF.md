@@ -3,6 +3,12 @@
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
 
+## Dec 21 -- 5 replacement panels ordered
+Andrew ordered 5 new P2.5 128x64 320x160 1/32-scan SMD2121 HUB75 panels from HUARUIMIN TECHNOLOGY Official Store
+(AliExpress item 3256806426238643, ~$17.79 each, 1 + 4 in two orders), due ~Jan 13-19. Driver chip not stated on the
+listing (their small panel lists FM6124, Pi-friendly). Plan: swap panel 1 only, check picture and clip/insert fit, then
+the rest; keep the old panels until all 5 work. If bands/wrong colors: try led-panel-type FM6126A / multiplexing settings.
+
 ## Dec 18, 12:50 am -- standings: place number no longer on the logo
 standings_frame: the place number (9, 10, 11...) gets its own column at the box's left; the logo starts after it.
 Before, it was drawn at x0+3 on top of the logo (Andrew's photo: Iowa / Oregon / Washington).
