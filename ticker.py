@@ -7647,6 +7647,16 @@ def pikaraoke_loop():
             n = PIKARAOKE.poll(with_queue=(tick % 3 == 0))
             tick += 1
             name = (n or {}).get("now_playing")
+            if n and name and n.get("now_playing_position") is not None and not n.get("open_mic"):
+                # count it for the Top 10 / faves (both versions = one song; the open mic's songs nobody picked don't
+                # count). Before the words check: a stand-in (Karaoke Go) has no words to line up, and skipped this,
+                # so its Top 10 never filled (Andrew, Dec 25).
+                try:
+                    tr, ar, _ = pk_split(name)
+                    PLAYS.seen({"id": "pk:" + re.sub(r"\W+", "", (tr + "|" + ar).lower()), "track": tr, "artist": ar,
+                                "playing": not n.get("is_paused"), "pos": float(n["now_playing_position"])}, n.get("now_playing_user"))
+                except Exception:
+                    pass
             if n is None or not name or not PIKARAOKE.words_on():
                 gone = n is not None or time.time() - PIKARAOKE.seen_at > 15       # (a short wifi hiccup keeps the words up)
                 if PIKARAOKE.driving and gone:
@@ -7708,13 +7718,6 @@ def pikaraoke_loop():
                 w = PIKARAOKE.pc_words(name)
                 if w and w.get("status") == "ready" and w.get("lines"):
                     pc_wait, pc_next = True, 0.0
-            if n.get("now_playing_position") is not None and not n.get("open_mic"):   # count it for the Basement Top 10 (both versions = one song; the open mic's songs nobody picked don't count)
-                try:
-                    tr, ar, _ = pk_split(name)
-                    PLAYS.seen({"id": "pk:" + re.sub(r"\W+", "", (tr + "|" + ar).lower()), "track": tr, "artist": ar,
-                                "playing": not n.get("is_paused"), "pos": float(n["now_playing_position"])}, n.get("now_playing_user"))
-                except Exception:
-                    pass
             if PIKARAOKE.driving:
                 now, playing, pos = time.time(), not n.get("is_paused"), n.get("now_playing_position")
                 est = None

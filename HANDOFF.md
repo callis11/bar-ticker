@@ -3,6 +3,11 @@
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
 
+## Dec 25 -- Karaoke Go's Top 10 / More faves never filled
+The PikaraokeFollow loop counted plays (PLAYS.seen) only after its "words on?" check; a stand-in has no LED words
+(words_on() False), so it always continued first and nothing was counted. The count now runs before that check.
+Karaoke Go gets it through the PC update (barkaoke 169 re-applies, which copies the stand-in's ticker.py).
+
 ## Dec 24 -- trivia: music videos behind the questions (stand-in / Karaoke Go)
 Trivia card: new switch "🎬 Music videos behind the questions" (#trivVid, stand-in only). It rides the open-mic
 call (action "om", trivia_video passed through to the PC's /api/open_mic). Needs PC version 167.
