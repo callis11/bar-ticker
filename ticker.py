@@ -5183,9 +5183,12 @@ class Plays:
         return sorted(out, key=lambda x: (-x[count], -x["last"]))
 
     def faves(self, n=25):
+        """The Top 10 / More faves: the songs picked the most climb the chart (Andrew, Dec 25: "if it's continued to
+        be selected, move up the chart"); plays break ties, so songs nobody picked only fill in below."""
         with self.lock:
+            m = sorted(self.merged(), key=lambda x: (-x["sung"], -x["n"], -x["last"]))
             return [{"uri": "spotify:track:" + x["key"], "track": x["track"], "artist": x["artist"], "n": x["n"], "sung": x["sung"]}
-                    for x in self.merged()[:n]]
+                    for x in m[:n]]
 
     def hits(self, n=75, least=30):
         """The basement's hits, for the karaoke PC's open mic ("Basement hits"): the songs played most here. A song

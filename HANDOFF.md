@@ -3,6 +3,11 @@
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
 
+## Dec 25 -- Top 10 ranks by picks, no counts shown
+Andrew: no play counts on the chart; a song that keeps getting picked moves up. PLAYS.faves() sorts by sung (guest
+picks), then plays, then last played. play.html's Top 10 / More faves rows show no "played N× · sung N×" line; the
+note says "picked the most ... keep picking one and it climbs". hits() (open mic "Basement hits") unchanged.
+
 ## Dec 25 -- Karaoke Go's Top 10 / More faves never filled
 The PikaraokeFollow loop counted plays (PLAYS.seen) only after its "words on?" check; a stand-in has no LED words
 (words_on() False), so it always continued first and nothing was counted. The count now runs before that check.
