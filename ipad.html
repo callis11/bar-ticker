@@ -75,7 +75,7 @@
   body.standin #gameCard { display:block !important; }
   body.standin #gameType { grid-template-columns:repeat(2,1fr) !important; }
   body.standin #gameType button[data-gt="tune"] { display:none; }     /* name that tune plays through Spotify on the ticker */
-  .standinOnly { display:none; } body.standin .standinOnly { display:block; } body.standin span.standinOnly { display:inline !important; }
+  .standinOnly { display:none; } body.standin .standinOnly { display:block; } body.standin .switch.standinOnly { display:flex; } body.standin span.standinOnly { display:inline !important; }
   body.standin #volSw { display:none !important; }                      /* no Fire TV to turn up from a PC on its own */
   .awayOnly { display:none; } body.traveller .awayOnly { display:block; }   /* a travelling player ("Karaoke Go"): the admin page */
   body.standin.traveller #favEdit { display:block !important; }        /* its own Top 10: the admin can take songs off it */
@@ -796,6 +796,7 @@
   <h2>🧠 Trivia game</h2>
   <p class="hint noStandin" style="margin:0 0 10px">Everyone plays on their phone: they scan the code on the ticker or go to <b>ticker.local/play</b>.</p>
   <p class="hint standinOnly" style="margin:0 0 10px">Everyone plays on their phone: they scan the code on the TV and tap <b>🧠 Trivia</b>. The questions and the scores show on the TV between songs.</p>
+  <div class="switch standinOnly" style="margin:0 0 10px"><span>🎬 Music videos behind the questions <small class="dim">(sing-alongs play quietly on the TV, no words)</small></span><input type="checkbox" id="trivVid"></div>
   <div id="gameSetup">
     <div class="ptiles" id="gameType" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
       <button data-gt="reg"><span class="ico">🧠</span><b>Trivia</b><i>Grown-ups</i></button>
@@ -7487,6 +7488,7 @@ $("#panelCheckBtn").onclick = async () => {
     }
     omSt = o;
     $("#omOn").checked = !!o.on;
+    if ($("#trivVid")) $("#trivVid").checked = !!o.trivia_video;
     const picked = o.picked || [], cnt = {};
     (o.genres || []).forEach((g) => cnt[g.k] = g.songs);
     document.querySelectorAll("#omKinds button").forEach((b) => {
@@ -7513,6 +7515,7 @@ $("#panelCheckBtn").onclick = async () => {
     }
   };
   $("#omOn").onchange = (e) => omGo({ on: e.target.checked });
+  if ($("#trivVid")) $("#trivVid").onchange = (e) => omGo({ trivia_video: e.target.checked });
   document.querySelectorAll("#omKinds button").forEach((b) => b.onclick = () => {
     const k = b.dataset.k, cur = new Set(omSt && omSt.picked || []);
     if (!k) cur.clear();
@@ -7521,6 +7524,12 @@ $("#panelCheckBtn").onclick = async () => {
     omGo({ genres: [...cur] });
   });
   window.omLoad = () => omGo();
+  if ($("#trivVid")) $("#trivVid").onfocus = () => {
+    if (!omSt) omGo();
+  };
+  setTimeout(() => {
+    if (document.body.classList.contains("standin") && !omSt) omGo();
+  }, 2500);
   $("#pkJump").onclick = () => {
     if (document.body.classList.contains("simple")) $("#viewBtn").click();
     const box = $("#pkBox");

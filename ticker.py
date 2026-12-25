@@ -9758,7 +9758,7 @@ def make_handler(ctl, feed):
                         return self.send(200, v)
                     if j.get("action") == "om":                      # the karaoke PC's open mic: on/off and genres
                         try:
-                            body = {k: j[k] for k in ("on", "genres") if k in j}
+                            body = {k: j[k] for k in ("on", "genres", "trivia_video") if k in j}
                             body["hits"] = PLAYS.hits()              # the basement's most played, for "Basement hits"
                             raw = PIKARAOKE.send("/api/open_mic", json.dumps(body).encode(), "application/json", timeout=8)
                             om = json.loads(raw or b"{}")

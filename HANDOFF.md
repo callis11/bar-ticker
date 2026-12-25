@@ -3,6 +3,10 @@
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
 
+## Dec 24 -- trivia: music videos behind the questions (stand-in / Karaoke Go)
+Trivia card: new switch "🎬 Music videos behind the questions" (#trivVid, stand-in only). It rides the open-mic
+call (action "om", trivia_video passed through to the PC's /api/open_mic). Needs PC version 167.
+
 ## Dec 21 -- 5 replacement panels ordered
 Andrew ordered 5 new P2.5 128x64 320x160 1/32-scan SMD2121 HUB75 panels from HUARUIMIN TECHNOLOGY Official Store
 (AliExpress item 3256806426238643, ~$17.79 each, 1 + 4 in two orders), due ~Jan 13-19. Driver chip not stated on the
