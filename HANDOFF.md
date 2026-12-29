@@ -3,6 +3,37 @@
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
 
+## Dec 29 -- ticker off at home: the PC's version of the app gets Karaoke / Jukebox on the PC / No music
+Andrew, with the ticker off and the karaoke PC standing in: "need more Access for when ticker is down for Karaoke or
+jubebox control or no music". The stand-in's Music card hid all six "What's playing tonight?" tiles. Now a stand-in
+AT HOME shows three (Karaoke Go still shows none: `body.standin.traveller #spMode` is hidden):
+- **Karaoke on the TV**: `pc_jukebox off` (Spotify's app muted and minimised, TV page in front), `mode pikaraoke`,
+  PC sound out HDMI.
+- **Jukebox on the PC**: `mode jukebox`, `pc_jukebox on` (open mic's song ends, Spotify's app comes up, un-muted),
+  PC sound out the 3.5 mm jack. There is NO Spotify connection on a stand-in (the tokens live on the Pi), so nothing
+  here can search, queue, skip or pause Spotify: he picks the music from Spotify on his phone (the PC as the speaker)
+  or with the PC remote. Guests' jukebox requests need the ticker.
+- **No music**: `mode off`, `pc_jukebox off` (mutes Spotify's app: it can't be paused from here), `pc_quiet`.
+- Not shown, because they need the ticker itself: Karaoke on the ticker (LEDs), Jukebox on the TV (the Pi's Spotify
+  connection), Bluetooth. The Fire TV input switch is the Pi's too (adb): with the ticker off the TV's input is
+  changed with the TV's remote; the toast and the note under the tiles say so.
+- index.html: the tiles' handler has its own stand-in branch (it does not go through the Home tab's handler, which
+  needs the Home poll); `#spBox`, `#songBox`, `#fillBox` stay hidden on a stand-in; the one volume control on a
+  stand-in is always the PC's own (`volMusic`, and `vol` with no "what" in ticker.py); `window.paPaint`.
+- ticker.py: a stand-in starts with `juke_on = "pc"`; `standin_mode_keep/load/forget` keep the choice in
+  `standin-mode.json` beside ticker.py, because every PC update restarts the stand-in and it starts as karaoke
+  ("No music" would undo itself and the open mic would start). Forgotten when the ticker is back (the stand-in's
+  own bow-out, and barkaoke's standin_loop deletes the file) and after 24 h. `/api/songs` on a stand-in that isn't
+  on karaoke answers `ok: false` with `off: [headline, line]`, which play.html shows in place of "Song requests
+  aren't set up yet".
+- status "music_on" is false by design in pikaraoke mode (SPOTIFY.music_on()); the tiles' lit state already allows
+  for it. "No music" from the jukebox leaves mode "jukebox" with music_on false; from karaoke it becomes "karaoke".
+- Tested (sandbox, Dec 29): real ticker.py --standin + real barkaoke.py, Chrome at iPad and phone size: three tiles
+  show, each lights, note and toast right, no page errors; No music survives a stand-in restart; the file is gone
+  after the ticker returns; pages parse as ES2019 (acorn), iPad copies rebuilt. NOT tested on the real PC: the
+  Spotify app coming up / being muted there (that part is barkaoke's jukebox_pc, in use since v132-v151).
+- The app at one address that follows the ticker on/off is barkaoke v176 (its front door): see barkaoke/HANDOFF.md.
+
 ## Dec 25 -- Top 10 ranks by picks, no counts shown
 Andrew: no play counts on the chart; a song that keeps getting picked moves up. PLAYS.faves() sorts by sung (guest
 picks), then plays, then last played. play.html's Top 10 / More faves rows show no "played N× · sung N×" line; the

@@ -654,6 +654,9 @@ function singPaint() {
   $("#sgName").hidden = named;
   $("#sgMain").hidden = !named || SG && !SG.ok;
   $("#sgOff").hidden = !(SG && !SG.ok);
+  const offTxt = SG && !SG.ok && SG.off || ["Song requests aren't set up yet", "The ticker's owner connects Spotify on the Music tab first."];
+  $("#sgOff .big").textContent = offTxt[0];
+  $("#sgOff p").textContent = offTxt[1];
   if (!named || !SG) return;
   const n = SG.now;
   $("#sgNow").innerHTML = n ? '<div class="cat">Now playing</div><div style="font-size:19px;font-weight:700;margin-top:4px">'.concat(esc(n.track), '</div>\n      <div class="dim">').concat(esc(n.artist)).concat(SG.singer ? "".concat(n.artist ? " · " : "", '<b style="color:var(--gold)">').concat(esc(SG.singer), "</b> ").concat(SG.mode === "jukebox" ? "picked it" : "is singing") : "", "</div>\n      ").concat(SG.mode === "jukebox" ? '<button class="vskip" id="sgSkipVote">👎 Vote to skip <small>'.concat(SG.skip_votes || 0, "/").concat(SG.skip_need || 3, "</small></button>") : "") : '<div class="cat">Now playing</div><div class="dim" style="margin-top:4px">Nothing yet. Pick a song!</div>';

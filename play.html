@@ -453,6 +453,9 @@ const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 function singPaint() {
   const named = !!name;
   $("#sgName").hidden = named; $("#sgMain").hidden = !named || (SG && !SG.ok); $("#sgOff").hidden = !(SG && !SG.ok);
+  // (a karaoke PC on its own, set to the jukebox or no music, says so in its own words)
+  const offTxt = (SG && !SG.ok && SG.off) || ["Song requests aren't set up yet", "The ticker's owner connects Spotify on the Music tab first."];
+  $("#sgOff .big").textContent = offTxt[0]; $("#sgOff p").textContent = offTxt[1];
   if (!named || !SG) return;
   const n = SG.now;
   $("#sgNow").innerHTML = n ? `<div class="cat">Now playing</div><div style="font-size:19px;font-weight:700;margin-top:4px">${esc(n.track)}</div>

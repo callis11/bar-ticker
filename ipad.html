@@ -70,7 +70,13 @@
   #standinBar { display:none; margin:0 0 10px; padding:10px 12px; border-radius:12px; background:#f59e0b22; border:1px solid #f59e0b66; font-size:14px; line-height:1.35; }
   body.standin #standinBar { display:block; }
   body.standin #tabs, body.standin #viewBtn, body.standin #refreshBtn, body.standin #dot, body.standin .screen,
-  body.standin .noStandin, body.standin #spMode, body.standin #pkTick, body.standin #favEdit { display:none !important; }
+  body.standin .noStandin, body.standin #pkTick, body.standin #favEdit { display:none !important; }
+  /* the ticker is off at home: Karaoke, Jukebox on the PC and No music still work, from the PC itself (Andrew, Dec 29:
+     "need more access for when ticker is down for Karaoke or jukebox control or no music"). The other three need the
+     ticker (its LEDs, its Spotify connection, its switch for the Fire TV). Karaoke Go keeps karaoke only. */
+  body.standin.traveller #spMode, body.standin.traveller .homeOnly { display:none !important; }
+  body.standin #spMode button[data-sc="karatick"], body.standin #spMode button[data-sc="jukebox"], body.standin #spMode button[data-sc="bluetooth"] { display:none; }
+  body.standin #spMode button[data-sc="nomusic"] { grid-column:1 / -1; }
   /* ...and trivia: the game card sits under the Music card (there are no tabs), the questions and scores show on the PC's TV */
   body.standin #gameCard { display:block !important; }
   body.standin #gameType { grid-template-columns:repeat(2,1fr) !important; }
@@ -500,7 +506,7 @@
 <div class="screen"><img id="frame" alt="What the ticker is showing now"><canvas id="sim" width="640" height="64" hidden></canvas></div>
 <div class="warn" id="warn"></div>
 
-<div id="standinBar"><span id="standinTxt">🎤 <b>No ticker here.</b> Music, karaoke and trivia are running from the karaoke PC, and guests use the code on its TV. At home, everything else comes back by itself when the ticker is plugged in again.</span>
+<div id="standinBar"><span id="standinTxt">🎤 <b>No ticker here.</b> Music, karaoke and trivia are running from the karaoke PC, and guests use the code on its TV. At home, everything else comes back by itself when the ticker is on again.</span>
   <div id="admBar" class="awayOnly" style="margin-top:8px;display:none;gap:8px"><a href="/ipad-play">← Guest page</a><button id="admLock">🔒 Lock</button></div>
   <details class="awayOnly" id="pinEdit"><summary>Change the admin PIN</summary>
     <div style="display:grid;gap:6px;margin:8px 0 0"><input id="pinOld" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN now">
@@ -840,7 +846,7 @@
 
 <div class="card panel" data-panel="sing" id="karaCard">
   <h2>🎵 Music</h2>
-  <div class="lbl noStandin" style="margin:0 0 6px">What's playing tonight? <small class="dim">(pick one)</small></div>
+  <div class="lbl homeOnly" style="margin:0 0 6px">What's playing tonight? <small class="dim">(pick one)</small></div>
   <div class="ptiles" id="spMode" style="margin-bottom:8px;grid-template-columns:repeat(2,1fr)">
     <button data-sc="pikaraoke"><span class="ico">🎤</span><b>Karaoke on the TV</b><i>Video and words on the TV</i></button>
     <button data-sc="karatick"><span class="ico">🎙️</span><b>Karaoke on the ticker</b><i>Words on the LEDs, game on the TV</i></button>
@@ -6646,10 +6652,14 @@ $("#panelCheckBtn").onclick = async () => {
       setInterval(() => !document.hidden && window.omLoad(), 6e4);
     }
     const PKON = sp.mode === "pikaraoke", BT = sp.mode === "bluetooth";
-    $("#spBox").hidden = PKON || BT;
+    const SI = document.body.classList.contains("standin");
+    $("#spBox").hidden = PKON || BT || SI;
     $("#pkBox").hidden = !PKON;
-    $("#songBox").hidden = PKON || !shown;
-    $("#spModeNote").textContent = {
+    $("#songBox").hidden = PKON || !shown || SI;
+    $("#spModeNote").textContent = SI ? (!sp.music_on && shown !== "pikaraoke" ? null : {
+      jukebox: "Jukebox on the PC: Spotify is open on the karaoke PC. Pick the music from Spotify on your phone (choose the karaoke PC as the speaker), or with the PC remote below. Guests' song requests need the ticker.",
+      pikaraoke: "Karaoke: the karaoke PC plays, guests add songs with the code on its TV. With the ticker off, put the TV on the PC with the TV's own remote."
+    }[shown]) || "No music: the karaoke PC is quiet. Pick Karaoke or Jukebox to start again." : {
       jukebox: "Jukebox: Spotify plays what guests add at ticker.local/play, what you pick here, or random songs. No words. On the PC, the TV stays free for the game.",
       bluetooth: "Bluetooth: play Spotify (or anything) from a phone paired to the amp. The ticker just shows the song.",
       pikaraoke: "Karaoke: the karaoke PC plays karaoke (the music, the singer leads) or sing along (the real song with the words on screen). The video always goes out the PC's HDMI to the TV."
@@ -6666,7 +6676,7 @@ $("#panelCheckBtn").onclick = async () => {
     $("#spSing").hidden = shown !== "jukebox" || !(sp.now && sp.now.track);
     if (PKON) pkPaint();
     $("#jukeOn").hidden = true;
-    $("#fillBox").hidden = shown !== "jukebox";
+    $("#fillBox").hidden = shown !== "jukebox" || SI;
     document.querySelectorAll("#jukeOn button").forEach((b) => b.classList.toggle("on", b.dataset.on === (sp.juke_on || "tv")));
     const lit = !sp.music_on && shown !== "pikaraoke" ? "nomusic" : shown === "pikaraoke" ? (kv.pikaraoke || {}).where === "ticker" ? "karatick" : "pikaraoke" : shown === "jukebox" ? sp.juke_on === "pc" ? "jukepc" : "jukebox" : shown;
     document.querySelectorAll("#spMode button").forEach((b) => b.classList.toggle("on", b.dataset.sc === lit));
@@ -6950,6 +6960,36 @@ $("#panelCheckBtn").onclick = async () => {
     b.classList.remove("flash");
     void b.offsetWidth;
     b.classList.add("flash");
+    if (document.body.classList.contains("standin")) {
+      const sc = b.dataset.sc;
+      const pc = (body) => fetch("/api/karaoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => ({}));
+      const out = (kind) => pc({ action: "pc_out", kind }).then((j) => {
+        if (j && j.audio && window.paPaint) window.paPaint(j.audio);
+      });
+      document.querySelectorAll("#spMode button").forEach((x) => x.classList.toggle("on", x === b));
+      if (sc === "pikaraoke") {
+        await pc({ action: "pc_jukebox", on: false });
+        await pc({ action: "mode", mode: "pikaraoke" });
+        out("hdmi");
+        toast("🎤 Karaoke on the TV. The ticker is off, so put the TV on the PC with the TV's remote.");
+      } else if (sc === "jukepc") {
+        await pc({ action: "mode", mode: "jukebox" });
+        const r = await pc({ action: "pc_jukebox", on: true });
+        out("jack");
+        toast(r && r.ok === false ? "⚠️ The karaoke PC didn't open Spotify: " + (r.error || "no answer") : r && r.singer_on ? "💻 Jukebox on the PC: the singer's song finishes first" : "💻 Jukebox on the PC: pick the music from Spotify on your phone");
+      } else if (sc === "nomusic") {
+        await pc({ action: "mode", mode: "off" });
+        await pc({ action: "pc_jukebox", on: false });
+        const r = await pc({ action: "pc_quiet" });
+        toast(r && r.singer_on ? "🔇 Music off after this singer's song" : "🔇 Music off");
+      } else return;
+      try {
+        kv = await kcall();
+        kpaint();
+      } catch (x) {
+      }
+      return;
+    }
     const home = document.querySelector('#scenes button[data-sc="'.concat(b.dataset.sc, '"]'));
     if (home) {
       home.click();
@@ -7018,7 +7058,7 @@ $("#panelCheckBtn").onclick = async () => {
     } catch (e) {
     }
   };
-  const volMusic = () => volMode === "pikaraoke" ? "karaoke" : volMode === "jukebox" ? "spotify" : "tv";
+  const volMusic = () => volMode === "pikaraoke" || document.body.classList.contains("standin") ? "karaoke" : volMode === "jukebox" ? "spotify" : "tv";
   let volT = null, volHold = null;
   const volTap = (d) => {
     if (volW === "tv" || $("#volSl").hidden) return volGo({ step: d });
@@ -7057,7 +7097,7 @@ $("#panelCheckBtn").onclick = async () => {
   };
   window.volShow = () => {
     const viaTv = volMode === "pikaraoke" && !volTV && window.pcOut === "hdmi" && !document.body.classList.contains("standin");
-    $("#volBox").hidden = volMode === "" && !volTV || viaTv;
+    $("#volBox").hidden = (volMode === "" && !volTV || viaTv) && !document.body.classList.contains("standin");
   };
   window.volFollow = (mode) => {
     volMode = mode === "bluetooth" ? "" : mode;
@@ -7115,6 +7155,7 @@ $("#panelCheckBtn").onclick = async () => {
       const one = (a.devices || []).filter((d) => d.plugged !== false).length === 1;
       $("#paMsg").textContent = a.error || (one ? "Windows only offers this one output right now, so there's nothing to switch: the sound goes wherever it's plugged in (on small PCs the TV's HDMI sound comes out of this same one)." : "HDMI sends the sound to the TV. The 3.5 mm jack sends it to a speaker or sound system plugged into the PC.");
     };
+    window.paPaint = paPaint;
     const paGo = async (body) => {
       try {
         const j = await kcall(Object.assign({ action: "pc_audio" }, body || {}));

@@ -8544,6 +8544,40 @@ def tv_no_reach(out):
     return "Couldn't reach the TV: " + o[:80]
 
 
+STANDIN_MODE = os.path.join(HERE, "standin-mode.json")
+
+
+def standin_mode_keep():
+    """A karaoke PC standing in for the ticker: which music it was set to (Karaoke / Jukebox on the PC / No music),
+    kept in a small file beside this one. The stand-in is restarted by every PC update, and it starts as karaoke:
+    without this, "No music" came undone by itself and the open mic started playing (Andrew, Dec 29: the three
+    buttons now show on the PC's version of the app). The player deletes the file when the real ticker is back."""
+    if not STANDIN[0]:
+        return
+    try:
+        with open(STANDIN_MODE, "w") as fh:
+            json.dump({"mode": SPOTIFY.cfg.get("mode"), "music_on": bool(SPOTIFY.cfg.get("music_on", True)), "at": time.time()}, fh)
+    except OSError:
+        pass
+
+
+def standin_mode_load():
+    try:
+        with open(STANDIN_MODE) as fh:
+            d = json.load(fh)
+        if time.time() - float(d.get("at", 0)) < 24 * 3600 and d.get("mode") in ("pikaraoke", "jukebox", "karaoke"):
+            SPOTIFY.cfg["mode"], SPOTIFY.cfg["music_on"] = d["mode"], bool(d.get("music_on", True))
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def standin_mode_forget():
+    try:
+        os.remove(STANDIN_MODE)
+    except OSError:
+        pass
+
+
 def tv_input(where):
     """Fire TV over Wi-Fi (ADB): 'pc' = the karaoke PC's HDMI port, 'home' = back to the Fire TV screen. Runs in the background."""
     addr = str(SPOTIFY.cfg.get("tv_addr", "")).strip()
@@ -9232,6 +9266,12 @@ def make_handler(ctl, feed):
                         return self.send(200, {"results": SPOTIFY.search(urllib.parse.unquote_plus(q["q"]))})
                     except Exception as e:
                         return self.send(400, {"error": str(e)})
+                if STANDIN[0]:                           # a karaoke PC on its own, set to Jukebox on the PC or No music: there is
+                    juke = SPOTIFY.cfg.get("mode") == "jukebox" and SPOTIFY.cfg.get("music_on", True)   # no Spotify here to take requests
+                    return self.send(200, {"ok": False, "requests": [], "now": None, "singer": None, "each": REQUESTS_EACH, "spq": [],
+                                           "mode": "jukebox" if juke else "off", "music_on": bool(juke),
+                                           "off": ["The jukebox is playing tonight", "Karaoke is off right now. Ask the host to turn it on."] if juke
+                                           else ["The music is off right now", "Ask the host to turn karaoke on."]})
                 SPOTIFY.peek_until = time.time() + 30
                 st = SPOTIFY.status()
                 self.send(200, {"ok": st["connected"] and st["can_queue"], "requests": st["requests"],
@@ -9658,6 +9698,7 @@ def make_handler(ctl, feed):
                                 if p and p.get("playing"):
                                     SPOTIFY.follow = True
                         SPOTIFY.save()
+                        standin_mode_keep()                          # (a stand-in keeps nothing else: see SPOTIFY.save there)
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "fill":
                         if "on" in j:
@@ -9773,7 +9814,7 @@ def make_handler(ctl, feed):
                         v = KARAOKE.view(); v["om"] = om
                         return self.send(200, v)
                     if j.get("action") == "vol":                     # the one volume control on the Music tab
-                        w = j.get("what") or ("karaoke" if SPOTIFY.cfg.get("mode") == "pikaraoke" else "spotify")
+                        w = j.get("what") or ("karaoke" if SPOTIFY.cfg.get("mode") == "pikaraoke" or STANDIN[0] else "spotify")
                         try:
                             res = volume(w if w in ("karaoke", "spotify", "tv") else "karaoke", int(j.get("step") or 0),
                                          j.get("level"))
@@ -10688,7 +10729,8 @@ if __name__ == "__main__":
         # carries on. Started and stopped by the PC's player (barkaoke.py) as the real ticker goes away and comes back.
         STANDIN[0] = True
         PIKARAOKE.cfg["url"] = "http://127.0.0.1:5555"         # the player on this same PC
-        SPOTIFY.cfg["mode"], SPOTIFY.cfg["music_on"] = "pikaraoke", True
+        SPOTIFY.cfg["mode"], SPOTIFY.cfg["music_on"], SPOTIFY.cfg["juke_on"] = "pikaraoke", True, "pc"
+        standin_mode_load()                                    # ...or Jukebox on the PC / No music, if that was picked here
         SPOTIFY.save = lambda *a, **k: None                    # nothing of the real ticker's setup is kept or changed here
         ctl = Control()
         feed = Feed(ctl, demo=True)
@@ -10701,6 +10743,7 @@ if __name__ == "__main__":
                 with urllib.request.urlopen("http://127.0.0.1:5555/api/standin", timeout=5) as r:
                     quiet = 0
                     if json.loads(r.read() or b"{}").get("ticker_up"):
+                        standin_mode_forget()                  # the ticker decides again; next time starts as karaoke
                         os._exit(0)
             except Exception:
                 quiet += 1
