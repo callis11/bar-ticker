@@ -48,6 +48,34 @@ Karaoke Go gets it through the PC update (barkaoke 169 re-applies, which copies 
 Trivia card: new switch "🎬 Music videos behind the questions" (#trivVid, stand-in only). It rides the open-mic
 call (action "om", trivia_video passed through to the PC's /api/open_mic). Needs PC version 167.
 
+## Dec 29 -- new printed bracket set drawn (NOT printed yet)
+Andrew: "need to redo brackets for holding P2.5 screen together want them to exact using mini ticker dimension and lower the
+height of power and pi and even placement"; "would like shorter like 3.5" (frame depth, inches; it is 4 1/2 now, with a 1/4
+back); "Want the bracket that hold screen together to be stronger and not with those big washer".
+- It is a 3D Builds design, not `hardware/seam_parts.py`: **"Bar ticker brackets"**, https://claude.ai/artifact/TVktTfNPPc8dm9a7nUwRgc
+  (print files, screw list and steps are in its Build it tab). `seam_parts.py` and `hardware/print-beds/` are still the OLD set.
+- The set (16 prints): 4 ribbed seam straps (solid), 8 seam clips that bridge each seam on the long edges and screw to the
+  1x4, 2 end brackets (switch notch), one flat Pi 4 + fuse-block plate lying directly on panel 4 (Pi turned across the panel
+  to clear the power plug; fits one way, "PLUG" mark), one supply cradle on panel 2 whose two stands rest on the bottom
+  board ("BOTTOM" mark; panel screws in upright slots so they carry none of the supply's weight). One screw size, M4 x 8
+  button head, no washers, no legs. About 890 g PLA.
+- Heights above the panel backs: supply top 61 mm (limit 66 = 3.5 in boards, 14.5 mm panel, 1/4 in back, 2 mm air), fuse
+  block 44, Pi stack about 40, clips 34, straps 14.
+- Screw points measured from his Dec 21 photo of the panel's back and checked against his calipers (63 between the middle
+  pair, 137 across) to about 1 mm: end pairs 10.7 mm in from the panel end and 85.6 apart (old notes: ~15 and 84); outer
+  long-edge points 36.8 mm in from the ends. Holes that are still estimates are slotted.
+- GUESSES, never measured, to check before printing: supply height (43 mm) and its bottom hole positions, the panel power
+  plug's height with wires (16 mm), fuse block holes (70.1 x 72.6), switch position, M4 x 8 reach through 4 mm of plastic.
+- Tests in the design, all estimates: lift the bare row by its ends 2.2 against 2; 100 N knock on a clip 3.9 against 2; hang
+  ten years at 35 C 4.1 against 3; supply on the cradle ten years at 45 C 6.6 against 3 (the first cradle scored 0.67 and
+  was reshaped). Nothing above 45 C is tested; PLA softens near 55 to 60 C.
+- Safety check done Dec 29, flags only, nothing changed for them: mains supply on PLA in a closed box (offered: metal angle
+  brackets, vents by the supply, a brightness cap); mains wiring has no cord clamp, earth, insulated switch tabs or
+  separation from the ribbons (now written into the Build it steps, with "unplug at the wall" and a thermometer check at
+  45 C); wall fixing is not part of the set; one 14 AWG feed at 30 A; five panels can ask for more than 30 A at full white.
+- The project's `claude/PRINT-LIST.md` now leads with this set and keeps the old one below it.
+- The replacement panels (below) are a different listing: check their screw points against this set before printing all of it.
+
 ## Dec 21 -- 5 replacement panels ordered
 Andrew ordered 5 new P2.5 128x64 320x160 1/32-scan SMD2121 HUB75 panels from HUARUIMIN TECHNOLOGY Official Store
 (AliExpress item 3256806426238643, ~$17.79 each, 1 + 4 in two orders), due ~Jan 13-19. Driver chip not stated on the
