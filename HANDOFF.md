@@ -3,6 +3,20 @@
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
 
+## Dec 31 -- a stand-in's music choice no longer expires after 24 h
+
+`standin_mode_load()` ignored a kept choice older than 24 h. The ticker has been off since Dec 29 and Andrew was away
+with Karaoke Go. At 1:27 am on Dec 31 the bar PC was quiet (idle screen, no song, open mic switched on: so its
+stand-in was not on karaoke). barkaoke 178 restarted the stand-in at about 1:45 am; by 1:52 it was on karaoke and
+the open mic was playing in the empty basement, and it played until 8:44 am. The choice had been dropped for its
+age. Now there is no age limit: it is forgotten only when the ticker is back (as before) or when he picks another.
+- Andrew said yes to both at 8:43 am: the bar PC was put back on No music at 8:44 am through its own copy of the
+  app (the same three calls the No music button makes: `mode off`, `pc_jukebox off`, `pc_quiet`; "Chris Stapleton -
+  Joy Of My Life" stopped, nothing playing 30 s later), and this fix was sent.
+- Tested: a stand-in started beside a 3-day-old kept "No music" comes up on No music (and the guest page says
+  "The music is off right now"); beside a 9-day-old Jukebox, on Jukebox; with no kept choice, on karaoke.
+- The bar PC's copy of ticker.py is refreshed by barkaoke's apply.ps1: sent with pc-version 180.
+
 ## Dec 29 -- ticker off at home: the PC's version of the app gets Karaoke / Jukebox on the PC / No music
 Andrew, with the ticker off and the karaoke PC standing in: "need more Access for when ticker is down for Karaoke or
 jubebox control or no music". The stand-in's Music card hid all six "What's playing tonight?" tiles. Now a stand-in
@@ -23,7 +37,7 @@ AT HOME shows three (Karaoke Go still shows none: `body.standin.traveller #spMod
 - ticker.py: a stand-in starts with `juke_on = "pc"`; `standin_mode_keep/load/forget` keep the choice in
   `standin-mode.json` beside ticker.py, because every PC update restarts the stand-in and it starts as karaoke
   ("No music" would undo itself and the open mic would start). Forgotten when the ticker is back (the stand-in's
-  own bow-out, and barkaoke's standin_loop deletes the file) and after 24 h. `/api/songs` on a stand-in that isn't
+  own bow-out, and barkaoke's standin_loop deletes the file). (Until Dec 31 also after 24 h: see the entry above.) `/api/songs` on a stand-in that isn't
   on karaoke answers `ok: false` with `off: [headline, line]`, which play.html shows in place of "Song requests
   aren't set up yet".
 - status "music_on" is false by design in pikaraoke mode (SPOTIFY.music_on()); the tiles' lit state already allows

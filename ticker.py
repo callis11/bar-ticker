@@ -8565,7 +8565,10 @@ def standin_mode_load():
     try:
         with open(STANDIN_MODE) as fh:
             d = json.load(fh)
-        if time.time() - float(d.get("at", 0)) < 24 * 3600 and d.get("mode") in ("pikaraoke", "jukebox", "karaoke"):
+        # No age limit (there was one of 24 h until Dec 31): the ticker can be off for days, and a choice older than a
+        # day was dropped at the stand-in's next restart, so "No music" turned back into karaoke and the open mic
+        # started in an empty basement at 1:45 am when an update restarted it. It is forgotten when the ticker is back.
+        if d.get("mode") in ("pikaraoke", "jukebox", "karaoke"):
             SPOTIFY.cfg["mode"], SPOTIFY.cfg["music_on"] = d["mode"], bool(d.get("music_on", True))
     except (OSError, ValueError, TypeError):
         pass
