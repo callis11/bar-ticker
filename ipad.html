@@ -870,7 +870,10 @@
       <button class="volB" id="volUp" aria-label="Louder">+</button></div>
     <p class="hint" id="volMsg" style="margin:6px 0 0"></p>
   </div>
-  <p id="goHealth" class="hint standinOnly" style="margin:0 0 10px"></p>
+  <div class="standinOnly"><div style="display:flex;align-items:center;gap:10px;margin:0 0 10px">
+    <p id="goHealth" class="hint" style="margin:0;flex:1"></p>
+    <button class="btn ghost" id="goUpd" style="width:auto;margin:0;flex:none;white-space:nowrap">🔄 Update</button></div>
+    <p id="goUpdMsg" class="hint" style="margin:-4px 0 10px" hidden></p></div>
   <div id="pcAudio" class="volBox standinOnly">
     <div class="volRow" style="display:none"><button class="volB" id="paDn" aria-label="PC quieter">−</button>
       <div class="volMid"><b id="paN">🔊</b><input type="range" id="paSl" min="0" max="100" step="1"></div>
@@ -7439,12 +7442,61 @@ $("#panelCheckBtn").onclick = async () => {
       const memTxt = m.free_mb ? " · memory free ".concat((m.free_mb / 1e3).toFixed(1), " GB") + (m.free_mb < 600 ? " ⚠️ low (turn the game off if it stutters)" : "") : "";
       const home = t.home ? t.ok ? " · home ✅" : " · home ⚠️ not reachable (new songs can't come)" : "";
       const fixes = (i.tv_fixes || {}).count ? " · screen restarted ".concat(i.tv_fixes.count, "× (last ").concat(i.tv_fixes.last, ")") : "";
-      $("#goHealth").textContent = "💻 Karaoke Go v".concat(i.version, " · ").concat(i.songs || 0, " songs").concat(memTxt).concat(home).concat(fixes);
+      $("#goHealth").textContent = "💻 ".concat(t.home ? "Karaoke Go" : "Karaoke PC", " v").concat(i.version, " · ").concat(i.songs || 0, " songs").concat(memTxt).concat(home).concat(fixes);
     } catch (e) {
     }
   };
   goHealth();
   setInterval(goHealth, 2e4);
+  $("#goUpd").onclick = async () => {
+    const b = $("#goUpd"), msg = $("#goUpdMsg"), say = (t) => {
+      msg.hidden = false;
+      msg.textContent = t;
+    };
+    const ask = (body) => fetch("/api/karaoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+    b.disabled = true;
+    b.classList.add("busy");
+    const done = () => {
+      b.disabled = false;
+      b.classList.remove("busy");
+    };
+    say("Looking for a newer version…");
+    let u;
+    try {
+      u = (await ask({ action: "pc_update" })).update || {};
+    } catch (e) {
+      say("⚠️ This PC didn't answer. Try again in a minute.");
+      return done();
+    }
+    if (u.same) {
+      say("✅ Already on the newest version (" + u.have + ").");
+      return done();
+    }
+    if (!u.ok) {
+      say("⚠️ " + (u.error || "The update couldn't be started."));
+      return done();
+    }
+    say((u.latest ? "Installing version " + u.latest : "Updating") + (u.started ? " now" : " at the PC's next check (within 15 minutes)") + ". The TV's karaoke page closes and comes back by itself, and the music stops for a minute or two.");
+    const t0 = Date.now(), from = u.have;
+    const look = async () => {
+      let v = "";
+      try {
+        v = String(((await ask({ action: "pc_info" })).info || {}).version || "");
+      } catch (e) {
+      }
+      if (v && v !== from && (!u.latest || v === u.latest)) {
+        say("✅ Done: now on version " + v + ". Reload this page to get its new buttons.");
+        goHealth();
+        return done();
+      }
+      if (Date.now() - t0 > (u.started ? 8 : 20) * 6e4) {
+        say("⚠️ Not finished yet (still on " + (v || from) + "). It may still be installing: look again in a few minutes.");
+        return done();
+      }
+      setTimeout(look, 5e3);
+    };
+    setTimeout(look, 1e4);
+  };
   $("#remoteBox").addEventListener("toggle", () => {
     const f = $("#remoteFrame");
     const standin = document.body.classList.contains("standin");

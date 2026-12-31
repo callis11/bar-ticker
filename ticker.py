@@ -7599,6 +7599,41 @@ def pc_update_due():
         return False
 
 
+def pc_update_ask():
+    """The 🔄 Update button on the karaoke PC's own admin page (Andrew, Dec 31: "Add update button to admin tab"): what
+    the Update Karaoke shortcut on its desktop does, from the phone. Looks up the newest version (from the exact
+    commit GitHub's main is at: the plain address can be 5 minutes behind a push), and when the PC isn't on it, asks
+    the PC to install it now. {"ok", "have", "latest", "same", "started", "error"}."""
+    out = {"ok": False, "have": "", "latest": "", "same": False, "started": False, "error": ""}
+    try:
+        out["have"] = str(json.loads(PIKARAOKE.call("/api/info", timeout=6) or b"{}").get("version") or "").strip()
+    except Exception:
+        return dict(out, error="The karaoke PC's player didn't answer")
+    url = PC_VERSION_URL
+    try:
+        req = urllib.request.Request("https://api.github.com/repos/callis11/barkaoke/git/ref/heads/main", headers={"User-Agent": "bar-ticker"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            sha = str((json.loads(r.read()).get("object") or {}).get("sha") or "")
+        if re.fullmatch(r"[0-9a-f]{40}", sha):
+            url = "https://raw.githubusercontent.com/callis11/barkaoke/%s/karaoke-pc/pc-version.txt" % sha
+    except Exception:
+        pass
+    try:
+        with urllib.request.urlopen(url + "?t=%d" % time.time(), timeout=8) as r:
+            latest = r.read(32).decode("utf-8", "replace").strip()
+        out["latest"] = latest if latest.isdigit() else ""
+    except Exception:
+        pass
+    if out["latest"] and out["latest"] == out["have"]:
+        return dict(out, ok=True, same=True)
+    try:                                                   # not the newest, or the newest couldn't be looked up: ask anyway
+        r = json.loads(PIKARAOKE.send("/api/update_now", b"{}", "application/json", timeout=40) or b"{}")
+        out.update(ok=bool(r.get("ok")), started=bool(r.get("started")), error=str(r.get("error") or "")[:160])
+    except Exception as e:
+        out["error"] = "The karaoke PC didn't take it: " + str(e)[:80]
+    return out
+
+
 def prep_loop():
     """Keep the karaoke PC stocked so few songs ever have to be worked out on the spot (Andrew, Dec 12: the wait
     between songs is what matters). At 4 am, and at 9 am, 2 pm, 7 pm and 11 pm whenever nobody is singing: send it the
@@ -9753,6 +9788,8 @@ def make_handler(ctl, feed):
                             return self.send(200, {"info": json.loads(PIKARAOKE.call("/api/info", timeout=6) or b"{}")})
                         except Exception as e:
                             return self.send(200, {"info": {}, "error": str(e)[:80]})
+                    if j.get("action") == "pc_update":               # the 🔄 Update button: install the PC's newest version now
+                        return self.send(200, {"update": pc_update_ask()})
                     if j.get("action") == "pc_quiet":                # music off: the karaoke PC's open mic stops now (PC 151+)
                         try:
                             raw = PIKARAOKE.send("/api/quiet", b"{}", "application/json", timeout=10)

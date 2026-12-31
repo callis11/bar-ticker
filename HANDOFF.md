@@ -3,6 +3,28 @@
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
 
+## Dec 31 -- 🔄 Update button on the karaoke PC's own admin page
+
+Andrew, 9:17 am: "Add update button to admin tab" (Karaoke Go's 🔒 Admin tab on the guest page opens this page).
+- index.html: `#goUpd` beside the health line (`#goHealth`, stand-in pages only), `#goUpdMsg` under it. It posts
+  `{action: "pc_update"}`, then asks `pc_info` every 5 s until the version changes (this page's own server restarts
+  during the update, so failed asks in between are expected; gives up after 8 min, 20 if the PC could only queue
+  it). Says: "Already on the newest version (N)" / "Installing version N now…" / "Done: now on version N. Reload
+  this page to get its new buttons." / the PC's own error.
+- ticker.py: `pc_update_ask()` looks up the newest `pc-version.txt` (from the exact commit main is at, via
+  api.github.com, since the plain address can be 5 minutes behind a push) and, unless the PC is already on it,
+  posts the player's `/api/update_now` (barkaoke: leaves `update-now.txt` and tries to start the "Karaoke PC sync"
+  task). Action `pc_update` in `/api/karaoke`. On a travelling player that POST is behind the admin PIN like the
+  rest (checked: without the PIN it answers 403).
+- **If Windows won't let the player start the task itself** the PC answers `started: false`: the note is still
+  there, so the update comes at the PC's next 15-minute check without waiting for singers, and the page says "at
+  the PC's next check (within 15 minutes)". Which of the two happens on the real PCs is NOT known yet.
+- The health line said "Karaoke Go" on the bar PC's stand-in too: now "Karaoke PC" there.
+- Tested (sandbox): real ticker.py --standin with a pretend player: old version -> "Installing version 182 now"
+  -> "Done" 21 s later when the pretend player's version changed; already newest; the PC refusing. Chrome at phone
+  size, no page errors; ES2019 check passed; iPad copy rebuilt. NOT tested on a real PC.
+- Reaches the PCs' copies with barkaoke pc-version 183.
+
 ## Dec 31 -- a stand-in's music choice no longer expires after 24 h
 
 `standin_mode_load()` ignored a kept choice older than 24 h. The ticker has been off since Dec 29 and Andrew was away
