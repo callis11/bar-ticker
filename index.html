@@ -972,6 +972,7 @@
       <button class="linkBtn" id="pkWrong" hidden style="text-align:center;padding-top:8px">🔁 Wrong version of this song</button>
       <div style="display:none;align-items:center;gap:10px;margin-top:10px"><span>🔉</span><input type="range" id="pkVol" min="0" max="100" step="5" style="flex:1"><span>🔊</span><b id="pkVolN" style="min-width:3.2em;text-align:right"></b></div>
     </div>
+    <details class="help" id="rpBox" hidden><summary>👎 Words were off: <span id="rpSum"></span></summary><div id="rpBody" class="hint"></div></details>
     <details class="help" id="pkCards"><summary>📊 Song report cards</summary><div id="pkCardsBody" class="hint">Loading…</div></details>
     <details class="help" id="favEdit"><summary>🏆 <span class="placeName">Basement</span> Top 10: remove songs</summary><div id="favEditBody" class="hint">Loading…</div></details>
     <div class="switch" id="pkWordsRow" hidden style="margin:0 0 6px"><span>📝 Words on the ticker <small class="dim">(sing along on the LEDs; the video always goes to the TV)</small></span><input type="checkbox" id="pkWords"></div>
@@ -4493,8 +4494,11 @@ $("#panelCheckBtn").onclick = async () => {
   }
   $("#pkOff").onclick = async () => {
     if (!gradeFile) return toast("Can't find this song on the karaoke PC");
-    try { await fetch(`${WF()}/redo?file=` + encodeURIComponent(gradeFile)); toast("Thanks: the karaoke PC will redo this song's words next"); gradeFor = null; }
-    catch (e) { toast("Couldn't reach the karaoke PC"); }
+    try {
+      const j = await wfGet("redo=" + encodeURIComponent(gradeFile));
+      toast(j && j.ok === false ? "The karaoke PC doesn't know that song" : "👎 On the list: its words get redone next");
+      gradeFor = null; rpLoad();
+    } catch (e) { toast("Couldn't reach the karaoke PC"); }
   };
   // The word finder, asked through the ticker first (the phone can always reach the ticker; it can't always reach the
   // PC), then straight from the phone as before. Neither is waited on for ever.
@@ -4510,7 +4514,8 @@ $("#panelCheckBtn").onclick = async () => {
   const wfGet = async what => {
     try { return await wfAsk(`/api/wf?${what}`, 25000); }
     catch (e) {
-      try { return await wfAsk(`${WF()}/${what.startsWith("redo=") ? "redo?file=" + what.slice(5) : "status?grades=1"}`, 12000); }
+      const direct = what.startsWith("redo=") ? "redo?file=" + what.slice(5) + "&from=Basement" : what.startsWith("reports=") ? "reports" : what.startsWith("mark=") ? "reports?" + what : "status?grades=1";
+      try { return await wfAsk(`${WF()}/${direct}`, 12000); }
       catch (e2) { throw new Error(`Through the ticker: ${e.message}. Straight from this phone: ${e2.message}.`); }
     }
   };
@@ -4571,8 +4576,33 @@ $("#panelCheckBtn").onclick = async () => {
     const b = e.target.closest("button[data-redo]"); if (!b) return;
     try { await wfGet("redo=" + encodeURIComponent(b.dataset.redo)); b.textContent = "Queued"; b.disabled = true; } catch (x) {}
   };
+  // ---- 👎 "Words were off": the list of reported songs, kept by the karaoke PC's word finder (PC version 186 on).
+  //      Each song's words are redone (a sing-along's voice timing by the arcade PC when its helper is on), then
+  //      the row waits here for a person: 👍 Fixed closes it, 👎 Still off sends it round once more the slow,
+  //      careful way. Karaoke Go's reports land on the same list. A PC older than 186 has no list: nothing shows. ----
+  let rpAt = 0;
+  const rpPaint = j => {
+    const rows = (j && j.rows) || [];
+    $("#rpBox").hidden = !rows.length;
+    const need = rows.filter(r => r.needs_you).length, busy = rows.filter(r => r.state === "redoing" || r.state === "timing" || r.state === "again").length;
+    $("#rpSum").textContent = [need ? `${need} to check` : "", busy ? `${busy} being redone` : ""].filter(Boolean).join(" · ") || "all done";
+    $("#rpBody").innerHTML = rows.map(r => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="color:var(--text);font-size:15px">${r.video ? "🎶" : "🎤"} ${esc(r.title || r.file)}${r.count > 1 ? ` <small class="dim">(reported ${r.count} times)</small>` : ""}</div>
+        <div>${esc(r.say || "")}${(r.from || []).length ? " · from " + esc(r.from.join(", ")) : ""}</div>` +
+        (r.needs_you ? `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost" data-rp="ok" data-f="${esc(r.file)}" style="margin:0;padding:10px">👍 Fixed</button><button class="btn ghost" data-rp="off" data-f="${esc(r.file)}" style="margin:0;padding:10px">👎 Still off</button></div>`
+          : r.state === "closed" ? "" : `<div style="margin-top:6px"><button class="btn ghost" data-rp="drop" data-f="${esc(r.file)}" style="width:auto;margin:0;padding:6px 12px">✕ Take it off the list</button></div>`) + "</div>").join("");
+  };
+  const rpLoad = async () => { rpAt = Date.now(); try { rpPaint(await wfGet("reports=1")); } catch (e) {} };
+  $("#rpBody").onclick = async e => {
+    const b = e.target.closest("button[data-rp]"); if (!b) return;
+    b.disabled = true;
+    try {
+      rpPaint(await wfGet(`mark=${b.dataset.rp}&file=` + encodeURIComponent(b.dataset.f)));
+      toast({ok: "👍 Marked fixed", off: "👎 One more try, the slow and careful way", drop: "Taken off the list"}[b.dataset.rp]);
+    } catch (x) { toast("Couldn't reach the karaoke PC"); b.disabled = false; }
+  };
   const pkPaint = () => {
     const pk = kv.pikaraoke || {};
+    if (pk.up && pk.app === "barkaoke" && !document.hidden && Date.now() - rpAt > 55000) rpLoad();      // (only while the karaoke PC is there: about once a minute)
     $("#pkStat").textContent = !pk.up ? `⚠️ Can't reach the karaoke PC at ${pk.url || "?"}. Is it on and the player running?` : (pk.app === "barkaoke" ? "✅ Connected to the karaoke PC" : "✅ Connected to PiKaraoke");
     const n = pk.now;
     $("#pkNow").hidden = !n;

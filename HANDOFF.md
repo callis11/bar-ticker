@@ -1,7 +1,31 @@
-# Handoff: bar ticker + karaoke PC (updated Dec 15, 2026)
+# Handoff: bar ticker + karaoke PC (updated Jan 1, 2027)
 
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
+
+## Jan 1, 2027 -- the "Words were off" list on the ticker's app; the karaoke PCs no longer use this project's files
+
+Andrew, Jan 1: "Karaoke go should have nothing to do with bar night ticker", and on "Words were off": it "becomes a
+real list that also works from Karaoke Go and get sent back to arcade pc and redone and reviewed". The karaoke side
+is `callis11/barkaoke` PC version 186 (its HANDOFF has the whole story). Here:
+- **The karaoke PCs no longer download anything from this repository for their phone app.** Until PC version 186
+  a PC's app was this `ticker.py` run with `--standin` and this `index.html` / `play.html`. They now have their own
+  app (`barkaoke/karaoke-pc/app/`: `app.py`, cut from ticker.py as it was at 659cb17, and cut-down pages). So a
+  change to the phone pages here reaches the TICKER only; the same change for the PCs is made in barkaoke.
+  `ticker.py --standin` and the stand-in branches of the pages are still here, unused by an updated PC. The old
+  copy on each PC's disk is its safety net (the player falls back to it if its own app can't start twice), and that
+  copy is no longer refreshed, so the stand-in code here can be removed in a later clean-up. Not done now.
+- **The list on this app** (Music tab, under the playing song, Simple and Everything view): `#rpBox`. The word
+  finder on the karaoke PC keeps the list (PC version 186); this page only shows it and sends a person's word.
+  - `ticker.py` `PiKaraoke.wf()`: `redo=<file>` now adds `&from=Basement`; new `reports=1` (the list) and
+    `mark=ok|off|drop&file=` (👍 Fixed / 👎 Still off / ✕), all passed to the PC's port 5556.
+  - `index.html`: 👎 Words were off goes through the ticker (`/api/wf`) instead of straight from the phone, says
+    "On the list: its words get redone next", and the list loads then and about once a minute while the karaoke
+    PC is reachable (from `pkPaint`, never when the PC is off). A PC older than 186 has no list: nothing shows, and
+    the button still makes that PC redo the words as before.
+  - iPad copies rebuilt (`tools/ipad/build.py --check`: up to date).
+- **Tested (sandbox, `tools/words-list-test/`):** 12 of 12 in Chrome against the real player and the real list
+  code. NOT tested on the Pi, and not with the real arcade PC doing the timing.
 
 ## Dec 31, 11 pm -- the app no longer mistakes a busy karaoke PC for a plain PiKaraoke
 

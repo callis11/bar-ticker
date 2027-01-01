@@ -7013,11 +7013,21 @@ class PiKaraoke:
             return None
 
     def wf(self, q):
-        """The karaoke PC's word finder, asked on the phone app's behalf (report cards, "redo this song"): the phone
-        then only has to reach the ticker, which it always can, not the PC itself. q = the request's own
-        ?name=value pairs, values still as sent. Raises when the PC doesn't answer within 20 s."""
+        """The karaoke PC's word finder, asked on the phone app's behalf: the phone then only has to reach the ticker,
+        which it always can, not the PC itself. q = the request's own ?name=value pairs, values still as sent:
+          redo=<file>      "words were off": the song goes on the PC's list and is done again
+          reports=1        that list;   mark=ok|off|drop&file=<file>   a person's word on one of its songs
+          (nothing)        the report cards
+        Raises when the PC doesn't answer within 20 s."""
         host = re.sub(r":\d+$", "", self.base())
-        path = "/redo?file=" + q["redo"] if q.get("redo") else "/status?grades=1"
+        if q.get("redo"):
+            path = "/redo?file=" + q["redo"] + "&from=Basement"
+        elif q.get("mark") and q.get("file"):
+            path = "/reports?mark=%s&file=%s" % (re.sub(r"\W", "", q["mark"]), q["file"])
+        elif q.get("reports"):
+            path = "/reports"
+        else:
+            path = "/status?grades=1"
         url = "%s:%d%s" % (host, int(self.cfg.get("words_port", 5556)), path)
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "bar-ticker"}), timeout=20) as r:
             return json.loads(r.read() or b"null")
