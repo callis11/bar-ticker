@@ -69,14 +69,11 @@ NEXT_PERSON = """<style>
 def pages():
     return {
         "ipad.html": build("index.html", [
-            ('href="/play"', 'href="/ipad-play"'),
-            ('location.href = "/play?admin=1"', 'location.href = "/ipad-play?admin=1"'),
             ('<title>Bar Ticker</title>', '<title>Ticker iPad</title>'),
             ('<link rel="manifest" href="manifest.json">', '<link rel="manifest" href="/ipad-manifest.json">'),
             ('apple-mobile-web-app-title" content="Bar Ticker"', 'apple-mobile-web-app-title" content="Ticker iPad"'),
         ]),
         "ipad-play.html": build("play.html", [
-            ('location.href = "/"', 'location.href = "/ipad"'),
             ('<link rel="manifest" href="/play-manifest.json">', '<link rel="manifest" href="/ipad-play-manifest.json">'),
             # iPad only: one shared iPad, guests take turns, so a big "Next person" button that forgets the name
             ('<div class="pill" id="me" hidden></div></div>',

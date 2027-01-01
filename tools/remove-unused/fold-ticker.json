@@ -1,0 +1,16 @@
+{
+ "false": [
+  "document.body.classList.contains(\"standin\")",
+  "document.body.classList.contains(\"traveller\")",
+  "PLACE !== \"Basement\""
+ ],
+ "trueRe": [
+  "^\\w+(\\.\\w+)*\\.app === \"barkaoke\"$"
+ ],
+ "falseRe": [
+  "^\\w+(\\.\\w+)*\\.app !== \"barkaoke\"$"
+ ],
+ "true": [
+  "PLACE === \"Basement\""
+ ]
+}

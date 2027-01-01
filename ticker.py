@@ -74,7 +74,6 @@ FAST_SEC      = 5          # leagues where my team (or the game you picked) is l
 ALERT_SECONDS = 10         # how long an alert takes over the ticker
 WEB_PORT      = 80         # control page: http://ticker.local (set hostname "ticker" in Pi Imager)
 GPIO_SLOWDOWN = 6          # higher = slower, cleaner signal to the panels (Pi 4: 4-6). Raise it if you see sparkles/noise
-PWM_BITS      = 8          # color depth 1-11. Lower = faster refresh, so no smear/flicker when your eyes or a camera move
 BONNET        = "triple"   # "triple" = Adafruit Triple LED Matrix Bonnet #6358, "single" = RGB Matrix Bonnet #3211
 # Which Bonnet output drives each panel, left to right as you face the ticker:
 #   (output 1-3, place in that output's chain starting at 0, mounted upside down?)
@@ -104,7 +103,7 @@ def tfmt(t, fmt):
 
 
 FONT_PATH     = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-if not os.path.exists(FONT_PATH):                    # not the Pi (the karaoke PC standing in, a laptop): any bold face will do,
+if not os.path.exists(FONT_PATH):                    # not the Pi (a laptop, or the karaoke PC running the words engine): any bold face will do,
     FONT_PATH = next((f for f in (                   # nothing is drawn on LEDs there, but the program must still start
         os.path.join(HERE, "fonts", "Oswald-SemiBold.ttf"), os.path.join(HERE, "fonts", "BarlowCondensed-Bold.ttf"),
         os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "arialbd.ttf"),
@@ -976,7 +975,6 @@ LIGHT, RAIN_BLUE, SNOW_BLUE, STORM = (200, 200, 200), (70, 150, 255), (170, 225,
 WX_PARTS = ("now", "forecast")
 WX_MAX_PLACES = 4
 STOCK_SETS = ("big", "mine", "movers", "penny", "crypto")   # what the stock part shows (any mix)
-SHOW_MODES = ("scroll", "screen", "both")          # in the scroll, held on screen for a few seconds, or both
 SCREEN_SECS = (4, 6, 8, 12, 20)                    # how long each screen stays
 SCREEN_EVERY = (-1, 2, 5, 10)                      # how often screens pop up: after each lap / every N minutes
 EXTRA_EVERY = (-1, 2, 5, 10, 15, 30)               # each extra (trivia, standings…) can have its own
@@ -1835,7 +1833,6 @@ def _any_font(size):
             return ImageFont.load_default(size)
         except TypeError:                                # an older Pillow: its one small built-in face
             return ImageFont.load_default()
-FONT = _any_font(FONT_SIZE)
 
 def fit_font(text, max_w=W - 8, start=28 * K):
     for size in range(start, 9, -1):
@@ -2755,17 +2752,6 @@ def sub_block(text, color, h=ROWS):
 def seg_kind(sg):
     return sg[2] if len(sg) > 2 else None
 
-def seg_width(sg):
-    k = seg_kind(sg)
-    if k == "game":
-        return game_piece(sg[3], sg[4]).width
-    if k == "hdr":
-        return hdr_block(sg[0], sg[1]).width
-    if k == "sub":
-        return sub_block(sg[0], sg[1]).width
-    if k == "wx":
-        return wx_piece(sg[3]).width
-    return int(font(FONT_SIZE).getlength(sg[0]))
 
 def text_strip(segs, stamp=True, hide_msg=False, h=ROWS):
     """Draws segments onto one long 64-tall image; we scroll a window across it.
@@ -2927,9 +2913,6 @@ def card_layout(card):
                     return size, lines
     return None, [toks]
 
-def card_size(card):
-    """Font size that fits (one or two lines), or None if it has to crawl across."""
-    return card_layout(card)[0]
 
 def card_length(card, ctl):
     if card.get("game"):
@@ -4884,7 +4867,7 @@ class Karaoke:
                     "next_line": (lambda j: (clean_words if SPOTIFY.cfg.get("clean") else str)(self.lines[j][1]) if j is not None else "")(self.next_index(p) if p is not None else None),
                     "offset": round(self.offset, 2), "mismatch": self.mismatch, "start_delay": self.start_delay, "holding": round(self.hold, 1),
                     "spotify": SPOTIFY.status(), "pikaraoke": PIKARAOKE.status(),
-                    "mic": (ENGINE.mic or MIC.status()) if ENGINE.live() else MIC.status(), "engine": ENGINE.status(), "ver": CODE_VER, "standin": STANDIN[0]}
+                    "mic": (ENGINE.mic or MIC.status()) if ENGINE.live() else MIC.status(), "engine": ENGINE.status(), "ver": CODE_VER}
 
     def next_index(self, p):
         """The line about to be sung (or the one that just started, within 1.5 s)."""
@@ -5147,9 +5130,6 @@ class Plays:
         a = re.split(r"[;,&]|\bfeat\b|\bft\b|\band\b", str(v.get("artist") or "").lower())[0]
         return re.sub(r"\W+", "", t) + "|" + re.sub(r"\W+", "", a)
 
-    def hidden_count(self):
-        with self.lock:
-            return sum(1 for v in self.d["songs"].values() if v.get("hidden"))
 
     @classmethod
     def copies(cls, a, b):
@@ -5662,14 +5642,6 @@ class Spotify:
         last one sent is the song that's on, not someone waiting.)"""
         return self.fair(self.sent["who"] if self.sent else self.singer)
 
-    def pump(self):
-        """Hand Spotify one request at a time (Spotify's queue can't be reordered, so ours does the ordering)."""
-        if self.sent or not self.requests:
-            return
-        nxt = self.fair(self.singer)[0]
-        self.api("POST", "/me/player/queue", {"uri": nxt["uri"]})
-        self.requests.remove(nxt)
-        self.sent = dict(nxt, sent_at=time.time())
 
     def jukebox(self):
         """Jukebox mode: requests just play, one after another; no countdown, no words, the ticker keeps its scores."""
@@ -6457,8 +6429,6 @@ def songmem_loop():
             time.sleep(5)
 
 
-
-
 def mic_align_loop():
     """During a song: compare when singing starts (what the mic hears) with when each line is due, and nudge the
     words a little sooner or later. Only when the match is clear; a steady beat with no clear vocals changes nothing."""
@@ -6612,118 +6582,6 @@ def pk_find_words(name, secs):
     return None, track, artist
 
 
-STANDIN = [False]                                        # True on the karaoke PC while it stands in for a ticker that's off
-PLACE = {"at": 0.0, "name": "Basement", "traveller": False}
-
-
-def standin_place():
-    """Where these pages are running. On the ticker, or on the karaoke PC at home standing in for it: "Basement".
-    On a travelling player (the PC's player has a travel.json: "Karaoke Go"): its own name, its own Top 10 (this
-    copy's plays.json only ever holds what was played on this PC) and an admin page behind a PIN. Asked from the
-    player on this same PC, once a minute."""
-    if STANDIN[0] and time.time() - PLACE["at"] > 60:
-        PLACE["at"] = time.time()
-        try:
-            t = json.loads(PIKARAOKE.call("/api/info", timeout=3) or b"{}").get("travel")
-            if t:
-                nm = re.sub(r"[-_ ]+", " ", str(t.get("name") or "")).strip().title()
-                PLACE.update(name=nm or "Karaoke Go", traveller=True)
-            else:
-                PLACE.update(name="Basement", traveller=False)
-        except Exception:
-            PLACE["at"] = time.time() - 50                     # the player isn't answering yet: ask again in 10 s
-    return PLACE
-
-
-class Admin:
-    """The admin page's PIN on a travelling player (Andrew, Dec 14: "an admin tab that I can log into with the
-    password"). Guests get the song page; the phone app (volume, what plays when nobody sings, the PC's sound) opens
-    only for a phone that gave the PIN, for 12 hours. Only a scrambled copy of the PIN is kept (here as the starting
-    one Andrew chose, then in admin.json beside this file once he changes it). Forgotten: delete admin.json on that
-    PC and the starting PIN is back. Five wrong tries from one phone: a minute's wait."""
-    FILE = os.path.join(HERE, "admin.json")
-    START = {"salt": "02fcba465b59719f", "hash": "da0722efc668e7a14163ef1b3b376f333a08c917103fa358681d5e1d0fdbcf02"}
-    HOURS = 12
-
-    def __init__(self):
-        try:
-            with open(self.FILE) as fh:
-                self.d = json.load(fh)
-        except (OSError, ValueError):
-            self.d = {}
-        self.bad = {}                                          # phone address -> [wrong tries, locked until]
-        if not self.d.get("secret"):
-            self.d["secret"] = os.urandom(16).hex()            # signs the "this phone is the admin" cookie
-            self.save()
-
-    def save(self):
-        try:
-            with open(self.FILE, "w") as fh:
-                json.dump(self.d, fh)
-        except OSError:
-            pass
-
-    @staticmethod
-    def scramble(salt, pin):
-        import hashlib
-        return hashlib.sha256((salt + str(pin)).encode()).hexdigest()
-
-    def check(self, pin, who=""):
-        """True / False, or raises ValueError while this phone has to wait."""
-        import hmac
-        n, until = self.bad.get(who, [0, 0])
-        if time.time() < until:
-            raise ValueError("Too many wrong tries. Wait a minute and try again.")
-        cur = self.d if self.d.get("hash") else self.START
-        ok = hmac.compare_digest(self.scramble(cur["salt"], str(pin or "").strip()), cur["hash"])
-        if ok:
-            self.bad.pop(who, None)
-        else:
-            n += 1
-            self.bad[who] = [0, time.time() + 60] if n >= 5 else [n, 0]
-        return ok
-
-    def change(self, new):
-        new = str(new or "").strip()
-        if not re.fullmatch(r"\d{4,8}", new):
-            raise ValueError("The new PIN has to be 4 to 8 numbers")
-        self.d["salt"] = os.urandom(8).hex()
-        self.d["hash"] = self.scramble(self.d["salt"], new)
-        self.d["secret"] = os.urandom(16).hex()                # every phone that was let in has to give the new PIN
-        self.save()
-
-    def _sig(self, exp):
-        import hashlib, hmac
-        return hmac.new(self.d["secret"].encode(), str(exp).encode(), hashlib.sha256).hexdigest()[:32]
-
-    def token(self):
-        exp = int(time.time()) + self.HOURS * 3600
-        return "%d.%s" % (exp, self._sig(exp))
-
-    def valid(self, token):
-        import hmac
-        try:
-            exp, sig = str(token or "").split(".", 1)
-            return int(exp) > time.time() and hmac.compare_digest(sig, self._sig(int(exp)))
-        except ValueError:
-            return False
-
-
-ADMIN = None
-
-
-def admin():
-    global ADMIN
-    if ADMIN is None:
-        ADMIN = Admin()
-    return ADMIN
-
-
-def admin_gate():
-    """Is the admin PIN in force here? Only on a travelling player."""
-    return bool(STANDIN[0] and standin_place()["traveller"])
-
-
 class PiKaraoke:
     FILE = os.path.join(HERE, "pikaraoke.json")          # the address and the words switch: kept between restarts and updates
 
@@ -6734,7 +6592,7 @@ class PiKaraoke:
         except (OSError, ValueError):
             self.cfg = {}
         self.now, self.queue, self.up, self.err, self.note = None, [], False, "", ""
-        self.seen_at, self.driving, self.source, self.app = 0.0, False, "", ""
+        self.seen_at, self.driving, self.source = 0.0, False, ""
 
     def active(self):
         return SPOTIFY.cfg.get("mode") == "pikaraoke"
@@ -6841,8 +6699,6 @@ class PiKaraoke:
         return "ticker" if self.cfg.get("where") == "ticker" else ("both" if self.cfg.get("words", True) is not False else "tv")
 
     def words_on(self):
-        if STANDIN[0]:                                # a karaoke PC standing in has no LED sign: no words to line up
-            return False                              # (Karaoke Go's Atom spent time on lyric lookups for nothing)
         return self.where() != "tv"
 
     def offset(self):
@@ -6879,17 +6735,12 @@ class PiKaraoke:
             return r.read()
 
     def search(self, q, kind="video"):
-        """Songs for a guest (or the owner). Our player: karaoke version or music video, songs already on the PC
-        first. PiKaraoke: what's on the PC, then YouTube karaoke versions."""
-        if self.app == "barkaoke":
-            j = json.loads(self.call("/api/search?kind=%s&q=%s" % ("video" if kind == "video" else "karaoke", urllib.parse.quote(q)), timeout=60) or b"{}")
-            return self.rows(j)
-        return self.search_pk(q)
+        """Songs for a guest (or the owner): the karaoke version or the music video, songs already on the PC first."""
+        j = json.loads(self.call("/api/search?kind=%s&q=%s" % ("video" if kind == "video" else "karaoke", urllib.parse.quote(q)), timeout=60) or b"{}")
+        return self.rows(j)
 
     def alts(self, qid):
         """The owner tapped "wrong version" on a song in line: the other uploads of it, from the karaoke PC."""
-        if self.app != "barkaoke":
-            raise ValueError("The karaoke PC isn't running our player")
         try:
             j = json.loads(self.call("/api/alts?id=" + urllib.parse.quote(str(qid or "")), timeout=75) or b"{}")
         except urllib.error.HTTPError as e:
@@ -6903,41 +6754,6 @@ class PiKaraoke:
                  "ready": bool(r.get("have")), "kind": r.get("kind"), "channel": r.get("channel", ""),
                  "ready_in": r.get("ready_in"), "score": r.get("score"), "words": r.get("words"), "other": bool(r.get("other")), "chosen": bool(r.get("chosen"))} for r in j.get("results", [])]
 
-    def search_pk(self, q):
-        out, seen = [], set()
-        try:
-            page = self.call("/browse?partial=1&q=" + urllib.parse.quote(q), timeout=8).decode("utf-8", "replace")
-            for name, song in re.findall(r"title=\"Add '(.*?)' to queue\"[^>]*?data-song=\"([^\"]+)\"", page, re.S)[:8]:
-                name = html.unescape(name)
-                if song not in seen:
-                    seen.add(song)
-                    out.append({"pk_song": song, "track": name, "artist": "", "ready": True})
-        except Exception:
-            pass
-        try:
-            page = self.call("/search?search_string=" + urllib.parse.quote(q), timeout=30).decode("utf-8", "replace")
-            for li in re.findall(r"<li data-ytID=.*?</li>", page, re.S)[:10]:
-                vid = re.search(r'data-ytID="([^"]+)"', li)
-                ttl = re.search(r'data-ytTitle="([^"]*)"', li)
-                url = re.search(r'value="([^"]+)"', li)
-                song = re.search(r'data-song="([^"]+)"', li)
-                dur = re.search(r'duration-badge">([^<]+)<', li)
-                if not (vid and url):
-                    continue
-                item = {"track": html.unescape(ttl.group(1)) if ttl else "", "artist": "", "art": "https://img.youtube.com/vi/%s/mqdefault.jpg" % vid.group(1),
-                        "dur": dur.group(1).strip() if dur else ""}
-                if song:
-                    if song.group(1) in seen:
-                        continue
-                    seen.add(song.group(1))
-                    item.update(pk_song=song.group(1), ready=True)
-                else:
-                    item.update(pk_url=html.unescape(url.group(1)), ready=False)
-                out.append(item)
-        except Exception as e:
-            if not out:
-                raise ValueError("Couldn't search the karaoke PC (" + str(e)[:60] + ")")
-        return out
 
     def left(self, v):
         """A countdown from the PC (seconds when we last asked), counted down to now."""
@@ -6946,22 +6762,12 @@ class PiKaraoke:
         return max(0, int(round(float(v) - (time.time() - (self.seen_at or time.time())))))
 
     def guest_line(self):
-        """Who's up next on PiKaraoke, plus songs still downloading, for the guests' page."""
-        if self.app == "barkaoke":                            # our player lists songs still downloading in its line
-            return [{"who": str(q.get("user") or ""), "track": str(q.get("song") or q.get("title") or ""), "uri": "",
-                     "id": q.get("id"), "getting": q.get("status") == "getting", "kind": q.get("kind"),
-                     "ready_in": self.left(q.get("ready_in")), "starts_in": self.left(q.get("starts_in")),
-                     "progress": q.get("progress") or 0, "words_in": self.left(q.get("words_in")), "failed": q.get("status") == "failed"}
-                    for q in self.queue if isinstance(q, dict)]
-        line = [{"who": str(q.get("user") or ""), "track": str(q.get("title") or os.path.basename(str(q.get("file", "")))), "uri": ""}
-                for q in self.queue if isinstance(q, dict)]
-        try:
-            d = json.loads(self.call("/queue/downloads", timeout=3) or b"{}")
-            for x in ([d.get("active")] if d.get("active") else []) + list(d.get("pending") or []):
-                line.append({"who": str(x.get("user") or ""), "track": str(x.get("title") or "a new song"), "uri": "", "getting": True})
-        except Exception:
-            pass
-        return line
+        """Who's up next on the karaoke PC, songs still downloading included, for the guests' page."""
+        return [{"who": str(q.get("user") or ""), "track": str(q.get("song") or q.get("title") or ""), "uri": "",
+             "id": q.get("id"), "getting": q.get("status") == "getting", "kind": q.get("kind"),
+             "ready_in": self.left(q.get("ready_in")), "starts_in": self.left(q.get("starts_in")),
+             "progress": q.get("progress") or 0, "words_in": self.left(q.get("words_in")), "failed": q.get("status") == "failed"}
+            for q in self.queue if isinstance(q, dict)]
 
     def request(self, who, j):
         who = str(who or "").strip()[:30]
@@ -6970,21 +6776,14 @@ class PiKaraoke:
         mine = sum(1 for r in self.guest_line() if r["who"].lower() == who.lower())
         if mine >= REQUESTS_EACH:
             raise ValueError(f"You already have {mine} songs in line. Wait till one comes up.")
-        if self.app == "barkaoke" and j.get("yt"):            # our player: it fetches it if it doesn't have it yet
-            body = {"who": who, "yt": j["yt"], "title": str(j.get("title") or j.get("track") or "")[:160],
-                    "kind": "video" if j.get("kind") == "video" else "karaoke", "channel": j.get("channel", ""), "dur": int(j.get("secs") or 0)}
-            try:
-                self.send("/api/add", json.dumps(body).encode(), "application/json")
-            except urllib.error.HTTPError as e:
-                raise ValueError(json.loads(e.read() or b"{}").get("error") or "The karaoke PC said no")
-        elif j.get("pk_song"):                               # already on the PC: straight into the line
-            body = "song_to_add=" + str(j["pk_song"]) + "&song_added_by=" + urllib.parse.quote(who)
-            self.send("/enqueue", body.encode(), "application/x-www-form-urlencoded")
-        elif j.get("pk_url"):                                # new: the PC downloads it, then puts it in line
-            body = {"song_url": j["pk_url"], "song_added_by": who, "song_title": str(j.get("track") or "")[:120], "queue": True}
-            self.send("/download", json.dumps(body).encode(), "application/json")
-        else:
+        if not j.get("yt"):
             raise ValueError("Pick a song")
+        body = {"who": who, "yt": j["yt"], "title": str(j.get("title") or j.get("track") or "")[:160],
+                "kind": "video" if j.get("kind") == "video" else "karaoke", "channel": j.get("channel", ""), "dur": int(j.get("secs") or 0)}
+        try:
+            self.send("/api/add", json.dumps(body).encode(), "application/json")
+        except urllib.error.HTTPError as e:
+            raise ValueError(json.loads(e.read() or b"{}").get("error") or "The karaoke PC said no")
 
     def unpick(self, who, qid):
         """A guest takes back a song they put in line themselves (the Bar Night page's ✕ Remove)."""
@@ -7076,34 +6875,23 @@ class PiKaraoke:
                 except Exception:
                     pass
             self.now, self.up, self.err, self.seen_at = n, True, "", time.time()
-            # WHICH PLAYER IS IT (Dec 31, 2026). Our player's own answer above gives it away: only it sends
-            # "holding_file" (nothing playing) or "alt_ready" (a song playing), so every answer says "barkaoke" again.
-            # Before, the only way to know was /api/info once a minute with a 2 s limit, and ANY failure there was
-            # taken for "a plain PiKaraoke" for the next minute. That page is heavy (it counts every song's file and
-            # every browser's memory), so a busy PC missed the 2 s and the whole app fell back to the old PiKaraoke
-            # view: the old white "Find & add songs" box, no Add a song / Karaoke-Sing along switch / Wrong version /
-            # ⬆ 🔁 ✕, and the guests' page lost its karaoke / sing-along choice and its line. Now a slow or failed ask
-            # changes nothing: only a real answer does (the player's own, or "no such page" = a plain PiKaraoke).
-            ours = "holding_file" in n or "alt_ready" in n
-            if ours:
-                self.app = "barkaoke"
+            # Once a minute: is this really the PC at home? A travelling player ("Karaoke Go") that answers to the
+            # karaoke PC's name is not: the ticker has nothing to do with it. A slow or failed look changes nothing.
+            # (Until Jan 2027 this look also decided "our player or a plain PiKaraoke", and a busy PC that missed its
+            # 2 s was taken for a plain PiKaraoke: the app fell back to an old view on New Year's Eve. There is only
+            # our player now, so nothing asks.)
             if time.time() - getattr(self, "_app_at", 0) > 60:
                 self._app_at = time.time()
                 traveller = False
                 try:
                     info = json.loads(self.call("/api/info", timeout=2) or b"{}")
-                    self.app = info.get("app") or "pikaraoke"
-                    traveller = bool(info.get("travel")) and not STANDIN[0] and self.base() != self.named()   # (found by name, not set by number)
-                except Exception as e:
-                    if isinstance(e, urllib.error.HTTPError) and e.code == 404 and not ours:
-                        self.app = "pikaraoke"                  # no such page, and the answer above wasn't our player's: a plain PiKaraoke
-                    elif not self.app:
-                        self._app_at = time.time() - 55         # never heard which player it is: ask again in 5 s, not a minute
+                    traveller = bool(info.get("travel")) and self.base() != self.named()   # (found by name, not set by number)
+                except Exception:
+                    pass
                 if traveller:                                   # that's Karaoke Go answering to the karaoke PC's name
                     self.not_home()
                     raise ValueError("a travelling player answered")
-            if self.app == "barkaoke":
-                self.push_hits()
+            self.push_hits()
             return n
         except Exception as e:
             self.up = False
@@ -7114,7 +6902,7 @@ class PiKaraoke:
         n = self.now or {}
         return {"on": self.active(), "url": self.named(), "addr": self.base(), "up": self.up, "err": self.err if self.active() else "",
                 "words": self.words_on(), "where": self.where(), "driving": self.driving, "note": self.note, "source": self.source, "offset": round(self.pc_offset() if self.pc_timed() else self.offset(), 2), "volume": round(float(self.cfg.get("vol", 0.8)) * 100),
-                "app": self.app,
+                "app": "barkaoke",                                # (a page left open since before Jan 2027 still asks which player this is)
                 "now": ({"title": n.get("now_playing"), "user": n.get("now_playing_user"), "pos": n.get("now_playing_position"),
                          "secs": n.get("now_playing_duration"), "paused": bool(n.get("is_paused")), "kind": n.get("kind") or "karaoke",
                          "alt_ready": bool(n.get("alt_ready")), "switching": bool(n.get("switching")), "id": n.get("id")} if n.get("now_playing") else None),
@@ -7137,7 +6925,7 @@ class PiKaraoke:
             self.cfg["url"] = u
             self.cfg.pop("ip", None)                                    # a new address: look its name up afresh
             self._ip, self._name_failed = None, False
-            self._app_at = 0                                            # ...and ask the player there which one it is at once
+            self._app_at = 0                                            # ...and look at once whether it is a travelling player
             self.save()
             self.now, self.queue, self.up = None, [], False
         elif a == "pk_words":
@@ -7624,41 +7412,6 @@ def pc_update_due():
         return False
 
 
-def pc_update_ask():
-    """The 🔄 Update button on the karaoke PC's own admin page (Andrew, Dec 31: "Add update button to admin tab"): what
-    the Update Karaoke shortcut on its desktop does, from the phone. Looks up the newest version (from the exact
-    commit GitHub's main is at: the plain address can be 5 minutes behind a push), and when the PC isn't on it, asks
-    the PC to install it now. {"ok", "have", "latest", "same", "started", "error"}."""
-    out = {"ok": False, "have": "", "latest": "", "same": False, "started": False, "error": ""}
-    try:
-        out["have"] = str(json.loads(PIKARAOKE.call("/api/info", timeout=6) or b"{}").get("version") or "").strip()
-    except Exception:
-        return dict(out, error="The karaoke PC's player didn't answer")
-    url = PC_VERSION_URL
-    try:
-        req = urllib.request.Request("https://api.github.com/repos/callis11/barkaoke/git/ref/heads/main", headers={"User-Agent": "bar-ticker"})
-        with urllib.request.urlopen(req, timeout=8) as r:
-            sha = str((json.loads(r.read()).get("object") or {}).get("sha") or "")
-        if re.fullmatch(r"[0-9a-f]{40}", sha):
-            url = "https://raw.githubusercontent.com/callis11/barkaoke/%s/karaoke-pc/pc-version.txt" % sha
-    except Exception:
-        pass
-    try:
-        with urllib.request.urlopen(url + "?t=%d" % time.time(), timeout=8) as r:
-            latest = r.read(32).decode("utf-8", "replace").strip()
-        out["latest"] = latest if latest.isdigit() else ""
-    except Exception:
-        pass
-    if out["latest"] and out["latest"] == out["have"]:
-        return dict(out, ok=True, same=True)
-    try:                                                   # not the newest, or the newest couldn't be looked up: ask anyway
-        r = json.loads(PIKARAOKE.send("/api/update_now", b"{}", "application/json", timeout=40) or b"{}")
-        out.update(ok=bool(r.get("ok")), started=bool(r.get("started")), error=str(r.get("error") or "")[:160])
-    except Exception as e:
-        out["error"] = "The karaoke PC didn't take it: " + str(e)[:80]
-    return out
-
-
 def prep_loop():
     """Keep the karaoke PC stocked so few songs ever have to be worked out on the spot (Andrew, Dec 12: the wait
     between songs is what matters). At 4 am, and at 9 am, 2 pm, 7 pm and 11 pm whenever nobody is singing: send it the
@@ -7712,8 +7465,7 @@ def pikaraoke_loop():
             name = (n or {}).get("now_playing")
             if n and name and n.get("now_playing_position") is not None and not n.get("open_mic"):
                 # count it for the Top 10 / faves (both versions = one song; the open mic's songs nobody picked don't
-                # count). Before the words check: a stand-in (Karaoke Go) has no words to line up, and skipped this,
-                # so its Top 10 never filled (Andrew, Dec 25).
+                # count)
                 try:
                     tr, ar, _ = pk_split(name)
                     PLAYS.seen({"id": "pk:" + re.sub(r"\W+", "", (tr + "|" + ar).lower()), "track": tr, "artist": ar,
@@ -7728,7 +7480,7 @@ def pikaraoke_loop():
                     key = None                                               # ...and when the song is seen again, load its words again
                 if n is not None and not name:                              # (before: the words stayed off for the rest of that song)
                     key = None
-                time.sleep((2.5 if STANDIN[0] else 1) if n is not None else 3)
+                time.sleep(1 if n is not None else 3)
                 continue
             k = (name, n.get("now_playing_url"))
             if k != key:                                                     # a new song: ask the karaoke PC for its words
@@ -8604,43 +8356,6 @@ def tv_no_reach(out):
     return "Couldn't reach the TV: " + o[:80]
 
 
-STANDIN_MODE = os.path.join(HERE, "standin-mode.json")
-
-
-def standin_mode_keep():
-    """A karaoke PC standing in for the ticker: which music it was set to (Karaoke / Jukebox on the PC / No music),
-    kept in a small file beside this one. The stand-in is restarted by every PC update, and it starts as karaoke:
-    without this, "No music" came undone by itself and the open mic started playing (Andrew, Dec 29: the three
-    buttons now show on the PC's version of the app). The player deletes the file when the real ticker is back."""
-    if not STANDIN[0]:
-        return
-    try:
-        with open(STANDIN_MODE, "w") as fh:
-            json.dump({"mode": SPOTIFY.cfg.get("mode"), "music_on": bool(SPOTIFY.cfg.get("music_on", True)), "at": time.time()}, fh)
-    except OSError:
-        pass
-
-
-def standin_mode_load():
-    try:
-        with open(STANDIN_MODE) as fh:
-            d = json.load(fh)
-        # No age limit (there was one of 24 h until Dec 31): the ticker can be off for days, and a choice older than a
-        # day was dropped at the stand-in's next restart, so "No music" turned back into karaoke and the open mic
-        # started in an empty basement at 1:45 am when an update restarted it. It is forgotten when the ticker is back.
-        if d.get("mode") in ("pikaraoke", "jukebox", "karaoke"):
-            SPOTIFY.cfg["mode"], SPOTIFY.cfg["music_on"] = d["mode"], bool(d.get("music_on", True))
-    except (OSError, ValueError, TypeError):
-        pass
-
-
-def standin_mode_forget():
-    try:
-        os.remove(STANDIN_MODE)
-    except OSError:
-        pass
-
-
 def tv_input(where):
     """Fire TV over Wi-Fi (ADB): 'pc' = the karaoke PC's HDMI port, 'home' = back to the Fire TV screen. Runs in the background."""
     addr = str(SPOTIFY.cfg.get("tv_addr", "")).strip()
@@ -8780,24 +8495,18 @@ def sing_this(track, artist):
     q = (str(track) + " " + str(artist)).strip()
     if not q:
         raise ValueError("Nothing is playing right now")
-    if PIKARAOKE.app != "barkaoke":
-        PIKARAOKE.poll(with_queue=False)
-    kind = "video" if PIKARAOKE.app == "barkaoke" else "karaoke"    # Sing along first; karaoke if there's no good one
-    res = [r for r in PIKARAOKE.search(q, kind) if (r.get("yt") or r.get("pk_song") or r.get("pk_url")) and (kind == "karaoke" or (r.get("score") or 0) >= 1)]
-    if not res and kind == "video":
+    kind = "video"                                                  # Sing along first; karaoke if there's no good one
+    res = [r for r in PIKARAOKE.search(q, kind) if r.get("yt") and (r.get("score") or 0) >= 1]
+    if not res:
         kind = "karaoke"
-        res = [r for r in PIKARAOKE.search(q, kind) if r.get("yt") or r.get("pk_song") or r.get("pk_url")]
+        res = [r for r in PIKARAOKE.search(q, kind) if r.get("yt")]
     if not res:
         raise ValueError("Couldn't find a version of that one to sing")
     pick = res[0]
-    if PIKARAOKE.app == "barkaoke" and pick.get("yt"):
-        body = {"who": "The bar", "yt": pick["yt"], "title": str(pick.get("title") or pick.get("track") or q)[:160],
-                "kind": kind, "channel": pick.get("channel", ""), "dur": int(pick.get("secs") or 0)}
-        out = json.loads(PIKARAOKE.send("/api/add", json.dumps(body).encode(), "application/json") or b"{}")
-        eid = (out.get("entry") or {}).get("id")
-    else:
-        PIKARAOKE.request("The bar", pick)
-        eid = None
+    body = {"who": "The bar", "yt": pick["yt"], "title": str(pick.get("title") or pick.get("track") or q)[:160],
+            "kind": kind, "channel": pick.get("channel", ""), "dur": int(pick.get("secs") or 0)}
+    out = json.loads(PIKARAOKE.send("/api/add", json.dumps(body).encode(), "application/json") or b"{}")
+    eid = (out.get("entry") or {}).get("id")
     def go():
         try:
             if eid is not None:                                   # move it to the front of the line
@@ -8822,7 +8531,9 @@ def sing_this(track, artist):
 def nowplaying_segments():
     if PIKARAOKE.active():                                 # karaoke PC night: "On the ticker: Song name"
         n = PIKARAOKE.now or {}
-        if PARTY.get("nowplaying") and not PIKARAOKE.driving and n.get("now_playing"):
+        # "Song name" is picked, or "Words" is and this song has none on the sign (none found, or not yet): the
+        # ticker always says the words or what song is on (Andrew, Jan 1, 2027). "Just scores" shows neither.
+        if (PARTY.get("nowplaying") or PIKARAOKE.words_on()) and not PIKARAOKE.driving and n.get("now_playing"):
             tr, ar, _ = pk_split(n["now_playing"])
             who = f"  ·  {str(n.get('now_playing_user')).upper()} IS SINGING" if n.get("now_playing_user") else ""
             return [(f"   NOW SINGING:  {tr}{'  ·  ' + ar if ar else ''}{who}   ", (236, 72, 153)), DOT]
@@ -9190,7 +8901,6 @@ def health_view():
     return out
 
 
-
 def make_handler(ctl, feed):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -9204,17 +8914,6 @@ def make_handler(ctl, feed):
                 p = getattr(self, "path", "") or ""
                 if p and not p.startswith("/api/health"):
                     health_note(p, (time.time() - t) * 1000)
-
-        def is_admin(self):
-            """Did this phone give the admin PIN (a travelling player's admin page)?"""
-            m = re.search(r"(?:^|;\s*)adm=([\w.]+)", self.headers.get("Cookie") or "")
-            return bool(m) and admin().valid(m.group(1))
-
-        def page_body(self, page):
-            """A stand-in's pages say where they are: <body class="standin [traveller]" data-place="Karaoke Go">."""
-            pl = standin_place()
-            tag = '<body class="standin%s" data-place="%s">' % (" traveller" if pl["traveller"] else "", html.escape(pl["name"], quote=True))
-            return page.replace(b"<body>", tag.encode(), 1)
 
         def send(self, code, body, ctype="application/json", extra=None):
             if isinstance(body, (dict, list)):
@@ -9235,14 +8934,10 @@ def make_handler(ctl, feed):
         def do_GET(self):
             path = self.path.split("?")[0]
             if path in ("/", "/index.html"):
-                if admin_gate() and not self.is_admin():        # a travelling player: the app is the admin page, PIN first
-                    return self.send(302, b"", "text/plain", {"Location": "/play?admin=1"})
                 # the Pi's copy says "Bar Ticker Pi" on the home screen and tab; the shared demo page keeps "Bar Ticker"
                 page = open(os.path.join(HERE, "index.html"), "rb").read()
                 for tag in (b'apple-mobile-web-app-title" content="Bar Ticker"', b'application-name" content="Bar Ticker"', b"<title>Bar Ticker</title>"):
                     page = page.replace(tag, tag.replace(b"Bar Ticker", b"Bar Ticker Pi"))
-                if STANDIN[0]:                             # the karaoke PC standing in: the app shows its Music part only
-                    page = self.page_body(page)
                 self.send(200, page, "text/html; charset=utf-8")
             elif path.lstrip("/") in STATIC_FILES:                # icon + home-screen bookmark files
                 name = path.lstrip("/")
@@ -9250,27 +8945,14 @@ def make_handler(ctl, feed):
                 if name == "manifest.json":
                     body = body.replace(b'"Bar Ticker"', b'"Bar Ticker Pi"')
                 self.send(200, body, STATIC_FILES[name])
-            elif path == "/remote" and STANDIN[0]:        # Karaoke Go: its PC remote, only past the admin PIN (the PC
-                if admin_gate() and not self.is_admin():      # itself now refuses it from anyone but this app)
-                    return self.send(302, b"", "text/plain", {"Location": "/play?admin=1"})
-                try:
-                    self.send(200, PIKARAOKE.call("/remote", timeout=8), "text/html; charset=utf-8")
-                except Exception as e:
-                    self.send(502, ("The karaoke PC's remote didn't answer: %s" % e).encode(), "text/plain")
             elif path in ("/ipad", "/ipad-play"):         # old-iPad copies (iOS 12), made by tools/ipad/build.py
-                if path == "/ipad" and admin_gate() and not self.is_admin():
-                    return self.send(302, b"", "text/plain", {"Location": "/ipad-play?admin=1"})
                 try:
                     page = open(os.path.join(HERE, path.lstrip("/") + ".html"), "rb").read()
                 except OSError:
                     return self.send(404, b"The iPad pages aren't built yet (tools/ipad/build.py)", "text/plain")
-                if STANDIN[0]:
-                    page = self.page_body(page)
                 self.send(200, page, "text/html; charset=utf-8")
             elif path == "/play":                         # the trivia game page for everyone's phones
                 page = open(os.path.join(HERE, "play.html"), "rb").read()
-                if STANDIN[0]:                             # the karaoke PC standing in: guests get the Music part only
-                    page = self.page_body(page)
                 self.send(200, page, "text/html; charset=utf-8")
             elif path == "/spotify/callback":            # back from Spotify's login (via the GitHub Pages hop)
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
@@ -9315,11 +8997,11 @@ def make_handler(ctl, feed):
                     if q.get("q"):
                         try:
                             return self.send(200, {"results": PIKARAOKE.search(urllib.parse.unquote_plus(q["q"]), q.get("kind", "video")),
-                                                   "pk": True, "app": PIKARAOKE.app})
+                                                   "pk": True, "app": "barkaoke"})
                         except Exception as e:
                             return self.send(400, {"error": str(e)})
                     n = (PIKARAOKE.now or {}) if PIKARAOKE.up else {}
-                    return self.send(200, {"ok": PIKARAOKE.up, "pk": True, "app": PIKARAOKE.app, "mode": "pikaraoke", "music_on": True,
+                    return self.send(200, {"ok": PIKARAOKE.up, "pk": True, "app": "barkaoke", "mode": "pikaraoke", "music_on": True,
                                            "requests": PIKARAOKE.guest_line() if PIKARAOKE.up else [],
                                            "now": {"track": n.get("now_playing"), "artist": "", "playing": not n.get("is_paused")} if n.get("now_playing") else None,
                                            "singer": n.get("now_playing_user") or None, "each": REQUESTS_EACH, "spq": [],
@@ -9329,12 +9011,6 @@ def make_handler(ctl, feed):
                         return self.send(200, {"results": SPOTIFY.search(urllib.parse.unquote_plus(q["q"]))})
                     except Exception as e:
                         return self.send(400, {"error": str(e)})
-                if STANDIN[0]:                           # a karaoke PC on its own, set to Jukebox on the PC or No music: there is
-                    juke = SPOTIFY.cfg.get("mode") == "jukebox" and SPOTIFY.cfg.get("music_on", True)   # no Spotify here to take requests
-                    return self.send(200, {"ok": False, "requests": [], "now": None, "singer": None, "each": REQUESTS_EACH, "spq": [],
-                                           "mode": "jukebox" if juke else "off", "music_on": bool(juke),
-                                           "off": ["The jukebox is playing tonight", "Karaoke is off right now. Ask the host to turn it on."] if juke
-                                           else ["The music is off right now", "Ask the host to turn karaoke on."]})
                 SPOTIFY.peek_until = time.time() + 30
                 st = SPOTIFY.status()
                 self.send(200, {"ok": st["connected"] and st["can_queue"], "requests": st["requests"],
@@ -9376,8 +9052,6 @@ def make_handler(ctl, feed):
                 if v.get("spotify", {}).get("connected"):
                     v["spotify"]["spq"] = SPOTIFY.spotify_queue()
                 self.send(200, v)
-            elif path == "/api/admin":                    # is there an admin PIN here, and has this phone given it?
-                self.send(200, {"gate": admin_gate(), "in": admin_gate() and self.is_admin(), "place": standin_place()["name"]})
             elif path == "/api/game":
                 q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[1].split("&") if "=" in kv) if "?" in self.path else {}
                 self.send(200, GAME.view(q.get("pid")))
@@ -9521,36 +9195,6 @@ def make_handler(ctl, feed):
             if n > 2_000_000:
                 return self.send(413, {"error": "too big"})
             body = self.rfile.read(n)
-            if path == "/api/admin":                          # {"pin"} let this phone in / {"pin", "new"} change it / {"lock": true}
-                try:
-                    j = json.loads(body or b"{}")
-                except ValueError:
-                    j = {}
-                if j.get("lock"):
-                    return self.send(200, {"ok": True}, extra={"Set-Cookie": "adm=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"})
-                try:
-                    if not admin().check(j.get("pin"), self.client_address[0]):
-                        return self.send(403, {"error": "That's not the PIN"})
-                    if "new" in j:
-                        admin().change(j.get("new"))
-                except ValueError as e:
-                    return self.send(429 if "wait" in str(e).lower() else 400, {"error": str(e)})
-                return self.send(200, {"ok": True}, extra={"Set-Cookie": "adm=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax"
-                                                                         % (admin().token(), Admin.HOURS * 3600)})
-            if admin_gate() and not self.is_admin():          # a travelling player: guests pick songs and play trivia, the
-                guest = path in ("/api/songs", "/api/pickem")  # rest (volume, the line, settings, the game's host buttons) is the admin's
-                if path == "/api/game":
-                    try:
-                        guest = json.loads(body or b"{}").get("action") in ("join", "answer", "team")
-                    except ValueError:
-                        guest = False
-                if not guest:
-                    return self.send(403, {"error": "Admin PIN needed", "admin": True})
-            if path == "/api/input" and STANDIN[0]:           # the PC remote's mouse / keys / typing (admin, see above)
-                try:
-                    return self.send(200, json.loads(PIKARAOKE.send("/api/input", body or b"{}", "application/json", timeout=6) or b"{}"))
-                except Exception as e:
-                    return self.send(200, {"ok": False, "error": str(e)[:80]})
             try:
                 if path == "/api/state":
                     ctl.update(json.loads(body or b"{}"))
@@ -9761,7 +9405,6 @@ def make_handler(ctl, feed):
                                 if p and p.get("playing"):
                                     SPOTIFY.follow = True
                         SPOTIFY.save()
-                        standin_mode_keep()                          # (a stand-in keeps nothing else: see SPOTIFY.save there)
                         return self.send(200, KARAOKE.view())
                     if j.get("action") == "fill":
                         if "on" in j:
@@ -9808,13 +9451,6 @@ def make_handler(ctl, feed):
                             au = {"ok": False, "error": "This PC's player is too old for this (it needs version 120): " + str(e)[:60], "devices": []}
                         v = KARAOKE.view(); v["audio"] = au
                         return self.send(200, v)
-                    if j.get("action") == "pc_info":                 # the karaoke PC's /api/info (Karaoke Go's health line)
-                        try:
-                            return self.send(200, {"info": json.loads(PIKARAOKE.call("/api/info", timeout=6) or b"{}")})
-                        except Exception as e:
-                            return self.send(200, {"info": {}, "error": str(e)[:80]})
-                    if j.get("action") == "pc_update":               # the 🔄 Update button: install the PC's newest version now
-                        return self.send(200, {"update": pc_update_ask()})
                     if j.get("action") == "pc_quiet":                # music off: the karaoke PC's open mic stops now (PC 151+)
                         try:
                             raw = PIKARAOKE.send("/api/quiet", b"{}", "application/json", timeout=10)
@@ -9834,16 +9470,6 @@ def make_handler(ctl, feed):
                             return self.send(200, json.loads(raw or b"{}"))
                         except Exception as e:
                             return self.send(200, {"ok": False, "error": str(e)[:80]})
-                    if j.get("action") == "pc_wifi":                 # Karaoke Go's Wi-Fi: look, scan, join (barkaoke 142+; admin PIN on a traveller)
-                        try:
-                            body2 = {k: j[k] for k in ("join", "password", "scan") if k in j}
-                            raw = PIKARAOKE.send("/api/wifi", json.dumps(body2).encode(), "application/json", timeout=25)
-                            return self.send(200, json.loads(raw or b"{}"))
-                        except Exception as e:
-                            msg = str(e)
-                            if "404" in msg:
-                                msg = "Karaoke Go needs its update for this (version 142)"
-                            return self.send(200, {"ok": False, "error": msg[:120]})
                     if j.get("action") == "pc_corner":               # the game in a corner of the karaoke PC's screen (PC 126+)
                         try:
                             body2 = {k: j[k] for k in ("on", "site", "url", "spot", "size", "sound", "big", "fav_add", "fav_del") if k in j}
@@ -9879,7 +9505,7 @@ def make_handler(ctl, feed):
                         v = KARAOKE.view(); v["om"] = om
                         return self.send(200, v)
                     if j.get("action") == "vol":                     # the one volume control on the Music tab
-                        w = j.get("what") or ("karaoke" if SPOTIFY.cfg.get("mode") == "pikaraoke" or STANDIN[0] else "spotify")
+                        w = j.get("what") or ("karaoke" if SPOTIFY.cfg.get("mode") == "pikaraoke" else "spotify")
                         try:
                             res = volume(w if w in ("karaoke", "spotify", "tv") else "karaoke", int(j.get("step") or 0),
                                          j.get("level"))
@@ -10783,38 +10409,11 @@ if __name__ == "__main__":
     ap.add_argument("--test-panels", action="store_true", help="number each panel 1-5 to check the wiring")
     ap.add_argument("--engine", action="store_true", help="karaoke PC: run the Spotify words engine (hears the TV), no LEDs")
     ap.add_argument("--ffmpeg", help="karaoke PC: path to ffmpeg.exe")
-    ap.add_argument("--standin", action="store_true", help="karaoke PC: stand in for a ticker that's switched off (the apps and karaoke only, no LEDs)")
     args = ap.parse_args()
     if args.ffmpeg:
         ENGINE_FFMPEG = args.ffmpeg
     if args.engine:
         run_engine(args.port or ENGINE_PORT)
-    elif args.standin:
-        # The ticker is unplugged or off: the karaoke PC serves the phone app and the guest page itself, so karaoke
-        # carries on. Started and stopped by the PC's player (barkaoke.py) as the real ticker goes away and comes back.
-        STANDIN[0] = True
-        PIKARAOKE.cfg["url"] = "http://127.0.0.1:5555"         # the player on this same PC
-        PIKARAOKE.app = "barkaoke"                             # ...which is always ours: it is the one that started this
-        SPOTIFY.cfg["mode"], SPOTIFY.cfg["music_on"], SPOTIFY.cfg["juke_on"] = "pikaraoke", True, "pc"
-        standin_mode_load()                                    # ...or Jukebox on the PC / No music, if that was picked here
-        SPOTIFY.save = lambda *a, **k: None                    # nothing of the real ticker's setup is kept or changed here
-        ctl = Control()
-        feed = Feed(ctl, demo=True)
-        threading.Thread(target=pikaraoke_loop, daemon=True).start()
-        start_web(ctl, feed, args.port or 8080)
-        quiet = 0
-        while True:                                            # bow out by itself once the real ticker is back, or the player is gone
-            time.sleep(30)
-            try:
-                with urllib.request.urlopen("http://127.0.0.1:5555/api/standin", timeout=5) as r:
-                    quiet = 0
-                    if json.loads(r.read() or b"{}").get("ticker_up"):
-                        standin_mode_forget()                  # the ticker decides again; next time starts as karaoke
-                        os._exit(0)
-            except Exception:
-                quiet += 1
-                if quiet >= 6:
-                    os._exit(0)
     elif args.test_panels:
         run_test_panels(Control())
     elif args.test_alert:

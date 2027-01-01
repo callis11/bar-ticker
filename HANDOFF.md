@@ -3,6 +3,78 @@
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
 
+## Jan 1, 2027, 3:30 pm -- unused code removed; the sign always says the words or what song is on
+
+Andrew, Jan 1, 1:30 pm: "Any unused code can be remove. Ticker needs to play words or what song is on".
+
+### 1. The sign while the karaoke PC plays (one change in behaviour)
+- The three choices under "On the ticker while they sing" (Music tab) are as they were: **Words** (the words, the
+  song's name and time left above them), **Song name** ("NOW SINGING: song · WHO IS SINGING" in the scrolling
+  line), **Just scores**.
+- **The gap found and closed:** with Words picked, a song that had no words ("No words found for this one", or
+  not found yet) showed neither the words nor the song, only scores. Now it shows the NOW SINGING line for that
+  song, and goes back to words by itself on the next song that has them. One line, in `nowplaying_segments()`:
+  `if (PARTY.get("nowplaying") or PIKARAOKE.words_on()) and not PIKARAOKE.driving and n.get("now_playing")`.
+  **To undo:** take `or PIKARAOKE.words_on()` back out. "Just scores" still shows neither.
+- **Tested by reading the pretend LED sign itself** (`tools/ticker-karaoke-test/`, tesseract on `/api/frame.png`,
+  real player and real list code): the ticker as it was, 12 of 14 (the two misses were this gap); now 14 of 14,
+  run again on the final files against the karaoke project's version 187 player.
+
+### 2. What was removed (`tools/remove-unused/` has the scripts; the three files are exactly what they produce)
+| File | Lines before | Now |
+|---|---|---|
+| `ticker.py` | 10,847 | 10,446 |
+| `index.html` | 6,162 | 5,885 |
+| `play.html` | 928 | 879 |
+
+- **The stand-in mode** (`ticker.py --standin`): this program run ON a karaoke PC to serve its phone app, with the
+  admin PIN (`Admin`, `/api/admin`, `/remote`, `/api/input`), the place name, and the PC-only boxes on the pages
+  (the "No ticker here" bar, PC health and 🔄 Update, PC sound-out, Wi-Fi, the PIN box on the guests' page).
+  The PCs have had their own app since PC version 186 (`callis11/barkaoke`, `karaoke-pc/app/`). Actions
+  `pc_info`, `pc_update`, `pc_wifi` went with it: only the PC's own pages sent them.
+- **Plain-PiKaraoke support**: its search page in a frame ("Find & add songs"), its own search / enqueue /
+  download calls, and every "which player is this?" check. Both karaoke PCs run our player, and a slow answer
+  read as "a plain PiKaraoke" is what broke the app on New Year's Eve. The ticker no longer asks.
+- **Names nothing referred to**: `PWM_BITS`, `SHOW_MODES`, `FONT`, `seg_width`, `card_size`, `Plays.hidden_count`,
+  `Spotify.pump`; 17 in the pages (`drop_unused2.js` lists them); 62 style rules that could no longer match;
+  and six older leftovers in `index.html` the page checker pointed at (`ticker_page3.py`: two counters and a note in
+  the sign preview that were set and never read, three lines looking for `#fit` and `#homeBright` buttons the page
+  doesn't have). The checker (`lint.js` in the karaoke project) now reports nothing on either page except `el`,
+  `buf`, `blob`, which are named on purpose to leave them out of a copy.
+- `tools/which-player-test/` (the Dec 31 test of the stand-in and of telling the two players apart): both are gone.
+- `tools/ipad/build.py`: three swaps that only served the admin pages. iPad copies rebuilt (`--check`: up to date).
+
+**Kept on purpose:** everything that puts the PC's words or the song on the LEDs (`pikaraoke_loop`, `Karaoke`,
+`nowplaying_segments`, `pk_next_segments`); `karaoke-pc/` (the frozen hand-over files); `--engine` (the bar PC's
+Spotify-words engine downloads this `ticker.py` and runs it that way when `engine\on.txt` exists); the demo,
+pick'em, `--preview`, `--test-alert`; `"app": "barkaoke"` in the answers (a page left open on a phone reads it);
+the once-a-minute look at the player's `/api/info`, now only to notice a travelling player answering to the PC's
+name (`not_home()`).
+
+**Two things look different on the ticker's app, both on the Trivia card (Game tab):**
+- The switch "🎬 Music videos behind the questions" is gone. It was meant for a karaoke PC's own page and showed
+  here only by a style accident (`.switch` outranked `.standinOnly`). It did nothing for a game run from the
+  ticker: the PC's TV shows trivia only when the PC's own app runs the game, and that app still has the switch.
+- An empty "ⓘ How this works" that opened to nothing is gone.
+
+### 3. Checked, old files against new (sandbox; `tools/ticker-karaoke-test/rig/`)
+- The karaoke project's 85-step evening through this program: 81 steps the same; the 4 that differ are the three
+  removed addresses/actions (`/api/admin`, `pc_info`, `pc_wifi`) and a time stamp.
+- Every tab of the app, Simple and Everything view, in Chrome: the same elements, boxes and colours except the two
+  Trivia-card items above. No page errors.
+- Every control on every tab pressed (what the page would send is written down, not sent): 278 presses before, 274
+  after; the only difference is that switch and that empty expander.
+- After the six last leftovers went, both checks again, page before that step against after: every tab identical,
+  274 presses each, the same 237 things sent in the same order (leaving out three status asks that go on a timer).
+- Guests' page: identical (48 elements); a guest added a song through it and it played.
+- The "Words were off" list (`tools/words-list-test/`): 12 of 12 on the final files.
+- `--preview`, `--test-alert td`, `--engine` (also started the PC's way, through `runpy` with `--ffmpeg`: the same
+  answers as the old program), and the REAL start-up path with a pretend LED library (`rig/fakergb`): same panel
+  options as before (rows 64, cols 128, chain 2, parallel 3), page and `/api/state` answer, no errors.
+- **NOT tested:** on the Pi or the real LEDs; with a real karaoke PC; the real word finder; the engine on Windows.
+  The Pi takes this within 2 minutes of the push and restarts the ticker. If the sign stays dark after that:
+  `sudo journalctl -u ticker -n 50` on the Pi, and the last good commit is `55b484f`.
+
 ## Jan 1, 2027 -- the "Words were off" list on the ticker's app; the karaoke PCs no longer use this project's files
 
 Andrew, Jan 1: "Karaoke go should have nothing to do with bar night ticker", and on "Words were off": it "becomes a
@@ -14,7 +86,8 @@ is `callis11/barkaoke` PC version 186 (its HANDOFF has the whole story). Here:
   change to the phone pages here reaches the TICKER only; the same change for the PCs is made in barkaoke.
   `ticker.py --standin` and the stand-in branches of the pages are still here, unused by an updated PC. The old
   copy on each PC's disk is its safety net (the player falls back to it if its own app can't start twice), and that
-  copy is no longer refreshed, so the stand-in code here can be removed in a later clean-up. Not done now.
+  copy is no longer refreshed, so the stand-in code here can be removed in a later clean-up. (Removed the same afternoon: the
+  section above.)
 - **The list on this app** (Music tab, under the playing song, Simple and Everything view): `#rpBox`. The word
   finder on the karaoke PC keeps the list (PC version 186); this page only shows it and sends a person's word.
   - `ticker.py` `PiKaraoke.wf()`: `redo=<file>` now adds `&from=Basement`; new `reports=1` (the list) and

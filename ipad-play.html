@@ -58,16 +58,6 @@
   .names { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:12px; }
   .names span { background:#0b0d12; border:1px solid var(--line); border-radius:14px; padding:4px 10px; font-size:15px; }
   .sw { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin:-4px 0 14px; }   /* the tabs that show share the whole width */
-  #swAdmin { display:none; } body.traveller #swAdmin { display:block; }
-  #pinBox { position:fixed; inset:0; z-index:50; background:#000c; display:flex; align-items:center; justify-content:center; padding:20px; }
-  #pinBox[hidden] { display:none; }
-  #pinBox .in { width:100%; max-width:340px; background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; text-align:center; }
-  #pinBox h3 { margin:0 0 4px; font-size:20px; }
-  #pinBox input { width:100%; box-sizing:border-box; font:inherit; font-size:30px; letter-spacing:10px; text-align:center; padding:12px; margin:12px 0 6px; border-radius:12px; border:1px solid var(--line); background:#0008; color:inherit; }
-  #pinBox .pinRow { display:flex; gap:8px; margin-top:10px; }
-  #pinBox .pinRow button { flex:1; margin:0; font:inherit; font-size:17px; font-weight:700; padding:13px; border-radius:12px; border:1px solid var(--line); background:none; color:inherit; }
-  #pinBox .pinRow button.pinOk { background:var(--gold); color:#000; border-color:var(--gold); }
-  #pinErr { min-height:20px; margin:0; color:#ff8a8a; font-size:14px; }
   .sw button { font:inherit; font-weight:700; padding:10px 4px; white-space:nowrap; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--dim); }
   .sw button.on { background:var(--gold); color:#000; border-color:var(--gold); }
   .song { display:flex; gap:10px; align-items:center; width:100%; text-align:left; font:inherit; color:#fff; background:#0b0d12;
@@ -131,10 +121,7 @@
 </head>
 <body>
 <div class="top"><h1>BAR <b>NIGHT</b></h1><span id="ttl" hidden></span><div class="pill" id="me" hidden></div><button id="ipadNext" type="button">&#128100; Next person</button></div>
-<div class="sw" id="sw"><button data-v="trivia">🧠 Trivia</button><button data-v="sing">🎵 Music</button><button data-v="pick">🏈 Pick'em</button><button data-v="admin" id="swAdmin">🔒 Admin</button></div>
-<div id="pinBox" hidden><div class="in"><h3>🔒 Admin</h3><p class="hint" style="margin:0">Volume, what plays when nobody's singing, and this PC's sound.</p>
-  <input id="pinIn" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
-  <p id="pinErr"></p><div class="pinRow"><button id="pinNo">Cancel</button><button class="pinOk" id="pinGo">Open</button></div></div></div>
+<div class="sw" id="sw"><button data-v="trivia">🧠 Trivia</button><button data-v="sing">🎵 Music</button><button data-v="pick">🏈 Pick'em</button></div>
 <div id="app"><div class="card center dim">Loading…</div></div>
 <div id="pick" hidden>
   <div class="card" id="pkName" hidden>
@@ -605,48 +592,7 @@ function setView(v) {
 $("#sw").onclick = (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.dataset.v === "admin") adminOpen();
-  else setView(b.dataset.v);
-};
-async function adminOpen() {
-  try {
-    const a = await (await fetch("/api/admin")).json();
-    if (a.in) {
-      location.href = "/ipad";
-      return;
-    }
-  } catch (e) {
-  }
-  $("#pinErr").textContent = "";
-  $("#pinIn").value = "";
-  $("#pinBox").hidden = false;
-  setTimeout(() => $("#pinIn").focus(), 50);
-}
-async function adminGo() {
-  const pin = $("#pinIn").value.trim();
-  if (!pin) return;
-  $("#pinGo").disabled = true;
-  try {
-    const r = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pin }) });
-    const j = await r.json().catch(() => ({}));
-    if (r.ok && j.ok) {
-      location.href = "/ipad";
-      return;
-    }
-    $("#pinErr").textContent = j.error || "That didn't work. Try again.";
-    $("#pinIn").value = "";
-    $("#pinIn").focus();
-  } catch (e) {
-    $("#pinErr").textContent = "Can't reach the karaoke PC right now.";
-  }
-  $("#pinGo").disabled = false;
-}
-$("#pinGo").onclick = adminGo;
-$("#pinIn").onkeydown = (e) => {
-  if (e.key === "Enter") adminGo();
-};
-$("#pinNo").onclick = () => {
-  $("#pinBox").hidden = true;
+  setView(b.dataset.v);
 };
 const fmt = (s) => "".concat(Math.floor(s / 60), ":").concat(String(s % 60).padStart(2, "0"));
 function singPaint() {
@@ -776,26 +722,6 @@ function addedMsg(pick2, a) {
   const heads = SG && SG.pk && pick2.ready && pick2.words === 0 ? "<small>Its words aren't checked yet, so the PC gets them right first: up to about 5 minutes. Songs marked Ready now go ahead of it.</small>" : "";
   return "✓ ".concat(esc(pick2.track || "Your song"), " is in<small>").concat(where, "</small>").concat(heads);
 }
-function tapTwice(btn, label, ms) {
-  if (btn.dataset.armed === "1") {
-    btn.dataset.armed = "";
-    clearTimeout(btn._arm);
-    return true;
-  }
-  document.querySelectorAll("[data-armed='1']").forEach((x) => {
-    x.dataset.armed = "";
-    if (x._label != null) x.innerHTML = x._label;
-  });
-  btn._label = btn.innerHTML;
-  btn.dataset.armed = "1";
-  btn.innerHTML = label || "✓ Tap again";
-  btn._arm = setTimeout(() => {
-    btn.dataset.armed = "";
-    btn.innerHTML = btn._label;
-  }, ms || 4e3);
-  if (navigator.vibrate) navigator.vibrate(15);
-  return false;
-}
 async function singFind() {
   const q = $("#sgQ").value.trim();
   if (!q) return;
@@ -845,7 +771,7 @@ try {
 } catch (e) {
 }
 function kindPaint() {
-  const pc = !!(SG && SG.pk && SG.app === "barkaoke");
+  const pc = !!(SG && SG.pk);
   $("#sgKind").style.display = pc ? "flex" : "none";
   const tab = document.querySelector('#sw button[data-v="sing"]');
   if (tab) tab.textContent = pc ? "🎤 Karaoke" : "🎵 Music";
@@ -868,10 +794,9 @@ $("#sgFind").onclick = singFind;
 $("#sgQ").onkeydown = (e) => {
   if (e.key === "Enter") singFind();
 };
-const PLACE = document.body.dataset.place || "Basement";
-const AWAY = PLACE !== "Basement";
+const PLACE = "Basement";
 const IDEAS = {
-  home: { label: "🏆 ".concat(PLACE, " Top 10"), note: AWAY ? "The 10 songs picked the most on ".concat(PLACE, ": keep picking one and it climbs") : "The 10 songs picked the most down here: keep picking one and it climbs" },
+  home: { label: "🏆 ".concat(PLACE, " Top 10"), note: "The 10 songs picked the most down here: keep picking one and it climbs" },
   top: { label: "🇺🇸 USA Top 100", note: "Most-sung karaoke songs in the US this year (Singa, 2026)", songs: [["Sweet Caroline", "Neil Diamond"], ["Lose Control", "Teddy Swims"], ["Tennessee Whiskey", "Chris Stapleton"], ["Creep", "Radiohead"], ["Take On Me", "a-ha"], ["Pink Pony Club", "Chappell Roan"], ["Before He Cheats", "Carrie Underwood"], ["Golden", "HUNTR/X"], ["Take Me Home, Country Roads", "John Denver"], ["I Want It That Way", "Backstreet Boys"], ["I Will Survive", "Gloria Gaynor"], ["Party in the U.S.A.", "Miley Cyrus"], ["In the End", "Linkin Park"], ["WAP", "Cardi B, Megan Thee Stallion"], ["Neon Moon", "Brooks & Dunn"], ["Dancing Queen", "ABBA"], ["Baby", "Justin Bieber"], ["Santeria", "Sublime"], ["Picture", "Kid Rock, Sheryl Crow"], ["What's Up?", "4 Non Blondes"], ["Valerie", "Mark Ronson, Amy Winehouse"], ["Friends in Low Places", "Garth Brooks"], ["Love", "Keyshia Cole"], ["Love Shack", "The B-52's"], ["Dreams", "Fleetwood Mac"], ["Can't Help Falling in Love", "Elvis Presley"], ["Zombie", "The Cranberries"], ["Last Christmas", "Wham!"], ["Piano Man", "Billy Joel"], ["You Oughta Know", "Alanis Morissette"], ["A Million Dreams", "The Greatest Showman Cast"], ["Mr. Brightside", "The Killers"], ["Let It Go", "Idina Menzel"], ["Fly Me to the Moon", "Frank Sinatra"], ["Teenage Dirtbag", "Wheatus"], ["Crazy", "Patsy Cline"], ["I Write Sins Not Tragedies", "Panic! At The Disco"], ["Bring Me to Life", "Evanescence"], ["No Scrubs", "TLC"], ["I Wanna Dance with Somebody (Who Loves Me)", "Whitney Houston"], ["Unwritten", "Natasha Bedingfield"], ["My Way", "Frank Sinatra"], ["(Sittin' On) The Dock of the Bay", "Otis Redding"], ["Rolling in the Deep", "Adele"], ["Wonderwall", "Oasis"], ["Ring of Fire", "Johnny Cash"], ["Something In The Orange", "Zach Bryan"], ["Choosin' Texas", "Treaty Oak Revival"], ["Wagon Wheel", "Darius Rucker"], ["Baby Got Back", "Sir Mix-a-Lot"], ["Jolene", "Dolly Parton"], ["Livin' on a Prayer", "Bon Jovi"], ["Misery Business", "Paramore"], ["Your Man", "Josh Turner"], ["Careless Whisper", "George Michael"], ["Landslide", "Fleetwood Mac"], ["Iris", "Goo Goo Dolls"], ["Man I Need", "Olivia Dean"], ["Strawberry Wine", "Deana Carter"], ["...Baby One More Time", "Britney Spears"], ["If I Ain't Got You", "Alicia Keys"], ["Stay", "Rihanna, Mikky Ekko"], ["Kryptonite", "3 Doors Down"], ["Bohemian Rhapsody", "Queen"], ["All of Me", "John Legend"], ["Shallow", "Lady Gaga, Bradley Cooper"], ["Don't Stop Believin'", "Journey"], ["Santa Baby", "Eartha Kitt"], ["Mama's Broken Heart", "Miranda Lambert"], ["Under the Bridge", "Red Hot Chili Peppers"], ["Since U Been Gone", "Kelly Clarkson"], ["White Christmas", "Bing Crosby"], ["Tequila", "The Champs"], ["Need You Now", "Lady A"], ["Have You Ever Seen the Rain?", "Creedence Clearwater Revival"], ["From The Start", "Laufey"], ["A Whole New World", "Lea Salonga, Brad Kane"], ["Hallelujah", "Jeff Buckley"], ["Goodbye Earl", "The Chicks"], ["New York, New York", "Frank Sinatra"], ["Back to Black", "Amy Winehouse"], ["When I Was Your Man", "Bruno Mars"], ["Feeling Good", "Michael Bublé"], ["Crazy Rap", "Afroman"], ["Ain't No Mountain High Enough", "Marvin Gaye, Tammi Terrell"], ["Bad Romance", "Lady Gaga"], ["Take It Easy", "Eagles"], ["When We Were Young", "Adele"], ["At Last", "Etta James"], ["My Own Worst Enemy", "Lit"], ["All the Small Things", "blink-182"], ["Ironic", "Alanis Morissette"], ["Como La Flor", "Selena"], ["Lips of an Angel", "Hinder"], ["The Climb", "Miley Cyrus"], ["Let Me Love You", "Mario"], ["Ain't It Fun", "Paramore"], ["Closing Time", "Semisonic"], ["A Thousand Miles", "Vanessa Carlton"], ["Still Into You", "Paramore"]] },
   taylor: { label: "✨ Taylor Swift", note: "Every Taylor Swift song, the big ones first", songs: [
     ["Love Story", "Taylor Swift"],
@@ -1219,7 +1144,7 @@ const IDEAS = {
   ] },
   random: { label: "🎲 Surprise me", note: "Five random picks. Tap again for more" },
   // jukebox mode: songs to just play
-  asked: { label: "🙋 Most requested", note: AWAY ? "What guests ask for the most on ".concat(PLACE) : "What guests ask for the most down here", juke: true },
+  asked: { label: "🙋 Most requested", note: "What guests ask for the most down here", juke: true },
   g_country: { label: "🤠 Country", note: "Popular country on Spotify", genre: "country", juke: true },
   g_newcountry: { label: "🆕 New country", note: "Country from the last few years", genre: "newcountry", juke: true },
   g_rock: { label: "🎸 Rock", note: "Popular rock on Spotify", genre: "rock", juke: true },
@@ -1343,7 +1268,7 @@ function ideasPaint() {
   const from = ideaPage < 0 ? 0 : ideaPage * PER;
   const L2 = ALL.slice(from, ideaPage < 0 ? 10 : from + PER);
   const gk = IDEAS[ideaTab].genre || (ideaTab === "jrandom" ? ideaRandomGenre : null);
-  const empty = gk ? GEN[gk] === "err" ? "Couldn't load these from Spotify right now. Try another tab or search above." : "Loading songs from Spotify…" : ideaTab === "asked" ? "Nothing requested yet. Once guests start asking for songs, the favorites show here." : ideaTab === "home" ? AWAY ? "Nothing yet. Every song sung on ".concat(PLACE, " gets counted, so this fills up as you go.") : "Nothing yet. Every song played down here gets counted on the ticker, so this fills up as you go." : ideaTab === "faves" ? "Not enough songs yet. Once more than 10 have been played, the rest show here." : ideaTab === "tonight" ? "Nothing played yet tonight." : "Nothing here.";
+  const empty = gk ? GEN[gk] === "err" ? "Couldn't load these from Spotify right now. Try another tab or search above." : "Loading songs from Spotify…" : ideaTab === "asked" ? "Nothing requested yet. Once guests start asking for songs, the favorites show here." : ideaTab === "home" ? "Nothing yet. Every song played down here gets counted on the ticker, so this fills up as you go." : ideaTab === "faves" ? "Not enough songs yet. Once more than 10 have been played, the rest show here." : ideaTab === "tonight" ? "Nothing played yet tonight." : "Nothing here.";
   $("#sgIdeas").innerHTML = L2.length ? L2.map((s, i) => {
     const w = waiting.has(norm(s.track)), done = ideaTab !== "tonight" && sung.has(norm(s.track)), juke = SG.mode === "jukebox";
     const rd = SG.pk && !juke ? readyMark(s) : null, justAdded = Date.now() - (ADDED[norm(s.track)] || 0) < 6e3;
@@ -1490,18 +1415,7 @@ $("#pkGames").onclick = async (e) => {
   if (navigator.vibrate) navigator.vibrate(20);
   pickPoll();
 };
-if (document.body.classList.contains("standin")) {
-  const pk = document.querySelector('#sw button[data-v="pick"]');
-  if (pk) pk.style.display = "none";
-  let saved = null;
-  try {
-    saved = localStorage.getItem("play_view");
-  } catch (e) {
-  }
-  if (saved !== "trivia") view = "sing";
-}
 setView(view);
-if (/[?&]admin=1/.test(location.search) && document.body.classList.contains("traveller")) adminOpen();
 let pageLen = 0;
 setInterval(async () => {
   try {

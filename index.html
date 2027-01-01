@@ -35,8 +35,7 @@
   .screen img, .screen canvas { width:100%; display:block; image-rendering:pixelated; aspect-ratio:10/1; }
   .demo { display:none; background:#10233f; border:1px solid #24497a; color:#bcd6ff; border-radius:10px;
           padding:10px 12px; font-size:14px; margin-bottom:10px; }
-  .demo.on, .demoOnly.on { display:block; }
-  .demoOnly { display:none; }
+  .demo.on { display:block; }
   .row3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
   .row3 .btn { margin:0; padding:11px 4px; font-size:14px; }
   .tabs { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; margin:14px 0; }
@@ -56,43 +55,13 @@
     border-color:#2ecc71; padding-top:13px; }
   #bottomBox details.item[open], #displayCard details.item[open], #musicTvCard details.item[open], #advCard details.item[open] { background:none; margin:0; padding:0 0 10px; }
   /* Simple view: what you'd hand to anyone. One-tap buttons, your teams, messages, and the music that's playing. */
-  .viewPick { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
-  .viewPick button { display:flex; align-items:center; gap:10px; background:var(--card); border:2px solid var(--line, #2a2f3a); border-radius:14px; color:var(--dim); font:inherit; padding:10px 12px; text-align:left; }
-  .viewPick button span { font-size:24px; filter:grayscale(1); opacity:.6; }
-  .viewPick button b { display:block; font-size:15px; } .viewPick button small { display:block; font-size:11.5px; grid-column:2; }
-  .viewPick button { display:grid; grid-template-columns:auto 1fr; column-gap:10px; } .viewPick button span { grid-row:1 / span 2; }
-  .viewPick button.on { border-color:#2ecc71; background:#2ecc7118; color:inherit; } .viewPick button.on span { filter:none; opacity:1; }
   body.simple #tabs button[data-mode="scroll"], body.simple #tabs button[data-mode="setup"] { display:none; }
   body.simple .tabs { grid-template-columns:repeat(3,1fr); }
-  /* the ticker is off and the karaoke PC is standing in: music and karaoke only */
-  #standinBar { display:none; margin:0 0 10px; padding:10px 12px; border-radius:12px; background:#f59e0b22; border:1px solid #f59e0b66; font-size:14px; line-height:1.35; }
-  body.standin #standinBar { display:block; }
-  body.standin #tabs, body.standin #viewBtn, body.standin #refreshBtn, body.standin #dot, body.standin .screen,
-  body.standin .noStandin, body.standin #pkTick, body.standin #favEdit { display:none !important; }
-  /* the ticker is off at home: Karaoke, Jukebox on the PC and No music still work, from the PC itself (Andrew, Dec 29:
-     "need more access for when ticker is down for Karaoke or jukebox control or no music"). The other three need the
-     ticker (its LEDs, its Spotify connection, its switch for the Fire TV). Karaoke Go keeps karaoke only. */
-  body.standin.traveller #spMode, body.standin.traveller .homeOnly { display:none !important; }
-  body.standin #spMode button[data-sc="karatick"], body.standin #spMode button[data-sc="jukebox"], body.standin #spMode button[data-sc="bluetooth"] { display:none; }
-  body.standin #spMode button[data-sc="nomusic"] { grid-column:1 / -1; }
   /* ...and trivia: the game card sits under the Music card (there are no tabs), the questions and scores show on the PC's TV */
-  body.standin #gameCard { display:block !important; }
-  body.standin #gameType { grid-template-columns:repeat(2,1fr) !important; }
-  body.standin #gameType button[data-gt="tune"] { display:none; }     /* name that tune plays through Spotify on the ticker */
-  .standinOnly { display:none; } body.standin .standinOnly { display:block; } body.standin .switch.standinOnly { display:flex; } body.standin span.standinOnly { display:inline !important; }
-  body.standin #volSw { display:none !important; }                      /* no Fire TV to turn up from a PC on its own */
-  .awayOnly { display:none; } body.traveller .awayOnly { display:block; }   /* a travelling player ("Karaoke Go"): the admin page */
-  body.standin.traveller #favEdit { display:block !important; }        /* its own Top 10: the admin can take songs off it */
-  body.traveller #ampNote { display:none !important; }                  /* (the amp switch is the basement's) */
-  body.standin #pkLed, body.standin #pkWordsRow { display:none !important; }   /* (no ticker on a PC on its own: Andrew, Dec 15) */
-  body.standin #takeBar { display:none !important; }                    /* ("on the ticker / back to ticker": there is no ticker; the Trivia card has End game) */
-  #pinEdit { margin-top:8px; } #pinEdit summary { cursor:pointer; font-weight:700; }
-  #pinEdit input { font:inherit; padding:10px; border-radius:10px; border:1px solid #ffffff33; background:#0006; color:inherit; }
   .paOut { display:grid; gap:6px; margin:6px 0 0; }
   .paOut button { font:inherit; text-align:left; padding:11px 12px; border-radius:12px; border:2px solid #ffffff1f; background:#ffffff08; color:inherit; cursor:pointer; }
   .paOut button.on { border-color:#2ecc71; background:#2ecc7118; font-weight:700; }
   .paOut button small { display:block; opacity:.7; font-weight:400; font-size:12px; }
-  #admBar a, #admBar button { font:inherit; font-size:14px; font-weight:700; padding:7px 12px; border-radius:999px; border:1px solid #ffffff33; background:none; color:inherit; text-decoration:none; cursor:pointer; }
   .volBox { background:#ffffff08; border:1px solid #ffffff1a; border-radius:16px; padding:10px 12px 12px; margin:0 0 14px; }
   .volHead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px; }
   .volSw { padding:6px 12px; border-radius:999px; border:1px solid #ffffff22; background:none; color:inherit; font:inherit; font-size:13px; cursor:pointer; }
@@ -123,12 +92,6 @@
   .tuneB { width:50px; height:50px; flex:0 0 50px; border-radius:50%; border:none; background:#4a8af4; color:#fff; font-size:30px; font-weight:700; line-height:1; cursor:pointer; touch-action:manipulation; }
   .tuneB:active { transform:scale(.94); }
   .tuneCut { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:6px 0 0; }
-  #wifiBox > summary { cursor:pointer; list-style:none; display:block; font-weight:700; overflow:hidden; }
-  #wifiBox > summary::-webkit-details-marker { display:none; }
-  #wifiBox > summary > small { float:right; margin-top:2px; font-weight:400; opacity:.75; font-size:13px; }
-  #wifiList button { display:block; width:100%; text-align:left; margin:0 0 6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #wifiList button.on { border-color:#2ecc71; }
-  #wifiList button small { float:right; opacity:.7; font-weight:400; }
   #cornBox > summary { cursor:pointer; list-style:none; display:block; font-weight:700; overflow:hidden; }   /* (not flex: old iPads' Safari won't open a card whose title is flex) */
   #cornBox > summary > small { float:right; margin-top:2px; }
   #cornBox > summary::-webkit-details-marker { display:none; }
@@ -155,7 +118,6 @@
   .tvI i { font-style:normal; font-size:30px; line-height:1; }
   .tvI b { font-size:13px; font-weight:700; text-align:center; line-height:1.2; }
   body.simple #homeScreen, body.simple #pkCards, body.simple #favEdit, body.simple #pkSet, body.simple #msgHow button[data-how="sched"], body.simple #gameOpts { display:none !important; }
-  body.standin #gameOpts { display:block !important; }      /* Karaoke Go has no Simple/Everything switch: its trivia keeps topics, teams and difficulty */
   body.simple #msgHow { grid-template-columns:repeat(2,1fr) !important; }
   .incLbl { font-size:13px; color:var(--dim); margin:12px 0 6px; }
   .revBox { background:#ffffff08; border-radius:12px; padding:10px 12px; margin:8px 0; }
@@ -290,8 +252,6 @@
   .ptiles.scenes b { font-size:16px; }
   .ptiles.scenes button.on { border-color:#2ecc71; background:#2ecc7118; }
   .ptiles.scenes button.on i { color:#2ecc71; }
-  #homeBright .ico { filter:none; opacity:1; }
-  #homeBright button.on { border-color:#3b82f6; background:#3b82f622; }
   .tgame { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line, #2a2f3a); }
   .tgame:first-child { border-top:0; }
   .tgame .tm { flex:1; font-size:17px; font-weight:700; }
@@ -313,8 +273,6 @@
   .player { display:grid; grid-template-columns:1fr 1.4fr 1fr; gap:8px; margin-top:10px; }
   .player button { font-size:26px; padding:10px 0; border-radius:14px; border:1px solid var(--line, #2a2f3a); background:#ffffff0d; color:#fff; }
   .player button#spPP { background:#1db954; border-color:#1db954; color:#000; }
-  .rowSplit { border-top:1px solid var(--line, #2a2f3a); margin:8px -12px 0; }
-  .rowBox { border:1px solid var(--line, #2a2f3a); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
   details.help { margin:8px 0 0; } details.help summary { color:var(--accent); font-size:14px; cursor:pointer; }
   .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; }
   .panel { display:none; } .panel.on { display:block; }
@@ -323,9 +281,6 @@
                   border-radius:20px; padding:6px 12px; font-size:13px; }
   .chips button.on { color:#fff; border-color:var(--accent); }
   .chips.wrap { flex-wrap:wrap; overflow:visible; }
-  .quick { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:6px; }
-  .quick button { background:#1d222b; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 4px; font-size:13px; font-weight:600; }
-  .quick button.on { border-color:var(--live); color:#fff; background:#3a1414; }
   .more { width:100%; background:none; border:1px dashed var(--line); color:var(--accent); border-radius:10px;
           padding:10px; font-size:14px; font-weight:600; margin:8px 0 2px; }
   .rk { font-size:12px; color:var(--dim); font-weight:700; }
@@ -480,8 +435,6 @@
   .pkScale .tick { position:absolute; top:33px; font-size:10px; color:#9aa3b8; transform:translateX(-50%); font-variant-numeric:tabular-nums; }
   .pkScale .tick::before { content:""; position:absolute; left:50%; top:-3px; width:1px; height:3px; background:#9aa3b8; }
   /* icon-tile pickers: every choice in the settings looks like the top-row tiles (icon comes from data-ico, set by iconize()) */
-  #qTop button.on, #qBot button.on { border-color:#2ecc71; background:#2ecc7118; }
-  #qTop button.on .ico, #qBot button.on .ico { filter:none; opacity:1; }
   .tl.chips, .tl.seg { display:grid; grid-template-columns:repeat(var(--c,3),1fr); gap:8px; background:none; border:0; padding:0; overflow:visible; margin:6px 0 10px; }
   .tl .segLabel { grid-column:1/-1; padding:0 2px; }
   .tl.chips button, .tl.seg button { flex:none; background:#ffffff08; border:2px solid var(--line, #2a2f3a); border-radius:14px; color:inherit; font:inherit; font-size:14px; font-weight:700;
@@ -504,12 +457,6 @@
 <div class="screen"><img id="frame" alt="What the ticker is showing now"><canvas id="sim" width="640" height="64" hidden></canvas></div>
 <div class="warn" id="warn"></div>
 
-<div id="standinBar"><span id="standinTxt">🎤 <b>No ticker here.</b> Music, karaoke and trivia are running from the karaoke PC, and guests use the code on its TV. At home, everything else comes back by itself when the ticker is on again.</span>
-  <div id="admBar" class="awayOnly" style="margin-top:8px;display:none;gap:8px"><a href="/play">← Guest page</a><button id="admLock">🔒 Lock</button></div>
-  <details class="awayOnly" id="pinEdit"><summary>Change the admin PIN</summary>
-    <div style="display:grid;gap:6px;margin:8px 0 0"><input id="pinOld" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN now">
-      <input id="pinNew" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="New PIN (4 to 8 numbers)">
-      <button class="btn" id="pinSave">Save the new PIN</button><p class="hint" id="pinMsg" style="margin:0"></p></div></details></div>
 <div class="tabs" id="tabs">
   <button data-mode="home"><span class="ti">🏠</span>Home</button>
   <button data-mode="scroll"><span class="ti">📺</span>Ticker</button>
@@ -798,9 +745,7 @@
 
 <div class="card panel" data-panel="game" id="gameCard">
   <h2>🧠 Trivia game</h2>
-  <p class="hint noStandin" style="margin:0 0 10px">Everyone plays on their phone: they scan the code on the ticker or go to <b>ticker.local/play</b>.</p>
-  <p class="hint standinOnly" style="margin:0 0 10px">Everyone plays on their phone: they scan the code on the TV and tap <b>🧠 Trivia</b>. The questions and the scores show on the TV between songs.</p>
-  <div class="switch standinOnly" style="margin:0 0 10px"><span>🎬 Music videos behind the questions <small class="dim">(sing-alongs play quietly on the TV, no words)</small></span><input type="checkbox" id="trivVid"></div>
+  <p class="hint" style="margin:0 0 10px">Everyone plays on their phone: they scan the code on the ticker or go to <b>ticker.local/play</b>.</p>
   <div id="gameSetup">
     <div class="ptiles" id="gameType" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
       <button data-gt="reg"><span class="ico">🧠</span><b>Trivia</b><i>Grown-ups</i></button>
@@ -838,13 +783,13 @@
   </div>
   <p class="hint" id="gameStatus" style="margin:10px 0"></p>
   <div style="display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px">
-    <button class="btn" id="gameMain" style="font-size:19px">Start game</button><button class="btn ghost" id="gameShow">📺 Join screen on <span class="noStandin">ticker</span><span class="standinOnly" style="display:none">the TV</span></button><button class="btn ghost" id="gameEnd" hidden>End game</button>
+    <button class="btn" id="gameMain" style="font-size:19px">Start game</button><button class="btn ghost" id="gameShow">📺 Join screen on ticker</button><button class="btn ghost" id="gameEnd" hidden>End game</button>
   </div>
 </div>
 
 <div class="card panel" data-panel="sing" id="karaCard">
   <h2>🎵 Music</h2>
-  <div class="lbl homeOnly" style="margin:0 0 6px">What's playing tonight? <small class="dim">(pick one)</small></div>
+  <div class="lbl" style="margin:0 0 6px">What's playing tonight? <small class="dim">(pick one)</small></div>
   <div class="ptiles" id="spMode" style="margin-bottom:8px;grid-template-columns:repeat(2,1fr)">
     <button data-sc="pikaraoke"><span class="ico">🎤</span><b>Karaoke on the TV</b><i>Video and words on the TV</i></button>
     <button data-sc="karatick"><span class="ico">🎙️</span><b>Karaoke on the ticker</b><i>Words on the LEDs, game on the TV</i></button>
@@ -868,36 +813,11 @@
       <button class="volB" id="volUp" aria-label="Louder">+</button></div>
     <p class="hint" id="volMsg" style="margin:6px 0 0"></p>
   </div>
-  <div class="standinOnly"><div style="display:flex;align-items:center;gap:10px;margin:0 0 10px">
-    <p id="goHealth" class="hint" style="margin:0;flex:1"></p>
-    <button class="btn ghost" id="goUpd" style="width:auto;margin:0;flex:none;white-space:nowrap">🔄 Update</button></div>
-    <p id="goUpdMsg" class="hint" style="margin:-4px 0 10px" hidden></p></div>
-  <div id="pcAudio" class="volBox standinOnly">
-    <div class="volRow" style="display:none"><button class="volB" id="paDn" aria-label="PC quieter">−</button>
-      <div class="volMid"><b id="paN">🔊</b><input type="range" id="paSl" min="0" max="100" step="1"></div>
-      <button class="volB" id="paUp" aria-label="PC louder">+</button></div>
-    <div class="volHead"><b>🔈 Sound comes out of</b></div>
-    <div class="paOut" id="paOut"></div>
-    <p class="hint" id="paMsg" style="margin:6px 0 0">HDMI sends the sound to the TV. The 3.5 mm jack sends it to a speaker or sound system plugged into the PC.</p>
-  </div>
   <div id="outBox" class="volBox" hidden>
     <div class="volHead"><b>🔀 Karaoke PC sound comes out of</b></div>
     <div class="paOut" id="outList"></div>
     <p class="hint" id="outMsg" style="margin:6px 0 0"></p>
   </div>
-  <details id="wifiBox" class="volBox awayOnly">
-    <summary><span>📶 Wi-Fi</span><small id="wifiSum"></small></summary>
-    <p class="hint" id="wifiNow" style="margin:10px 0 8px"></p>
-    <div id="wifiList"></div>
-    <div id="wifiPick" hidden style="margin:6px 0">
-      <div class="lbl" style="margin:0 0 6px" id="wifiPickName"></div>
-      <input id="wifiPw" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="This Wi-Fi's password" style="width:100%;box-sizing:border-box">
-      <label class="hint" style="display:block;margin:6px 0"><input type="checkbox" id="wifiShow"> Show password</label>
-      <button id="wifiJoin" style="width:100%">Join</button>
-    </div>
-    <button id="wifiScan" style="width:100%;margin-top:4px">🔄 Look again</button>
-    <p class="hint" id="wifiMsg" style="margin:8px 0 0">At a new house: turn on your iPhone hotspot first (Karaoke Go joins it by itself), then pick the house's Wi-Fi here. Karaoke Go switches to it; join your phone to the same Wi-Fi and scan the code on the TV again.</p>
-  </details>
   <details id="cornBox" class="volBox" hidden>
     <summary><span>📺 Game in the corner</span><small id="cornSum"></small></summary>
     <div class="cornGrid two" id="cornSw"><button data-on="1">📺 On</button><button data-on="0">Off</button></div>
@@ -943,13 +863,13 @@
     <div id="omBox" style="margin:0 0 14px">
       <div class="switch"><span>🎲 Open mic <small class="dim">(nobody's in line: sing-alongs with words play, anyone can grab a mic)</small></span><input type="checkbox" id="omOn"></div>
       <div class="fillKinds" id="omKinds" style="grid-template-columns:repeat(3,1fr)">
-        <button data-k="">🎲 Random</button><button data-k="basement">🏠 <span class="placeName">Basement</span> hits</button><button data-k="taylor">✨ Taylor Swift</button><button data-k="newcountry">🆕 Today's country</button>
+        <button data-k="">🎲 Random</button><button data-k="basement">🏠 Basement hits</button><button data-k="taylor">✨ Taylor Swift</button><button data-k="newcountry">🆕 Today's country</button>
         <button data-k="country">🤠 Country</button><button data-k="rock">🎸 Rock</button><button data-k="hiphop">🎧 Rap</button>
         <button data-k="pop">🎤 Pop</button><button data-k="rnb">💜 R&amp;B</button>
       </div>
       <p class="hint" id="omMsg" style="margin:2px 0 0">Pick one or more. Random plays anything.</p>
     </div>
-    <div class="lbl noStandin" style="margin:0 0 6px">On the ticker while they sing</div>
+    <div class="lbl" style="margin:0 0 6px">On the ticker while they sing</div>
     <div class="ptiles" id="pkTick" style="margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
       <button data-t="words"><span class="ico">📝</span><b>Words</b><i>Sing along on the LEDs</i></button>
       <button data-t="song"><span class="ico">🎶</span><b>Song name</b><i>Who's singing what</i></button>
@@ -974,7 +894,7 @@
     </div>
     <details class="help" id="rpBox" hidden><summary>👎 Words were off: <span id="rpSum"></span></summary><div id="rpBody" class="hint"></div></details>
     <details class="help" id="pkCards"><summary>📊 Song report cards</summary><div id="pkCardsBody" class="hint">Loading…</div></details>
-    <details class="help" id="favEdit"><summary>🏆 <span class="placeName">Basement</span> Top 10: remove songs</summary><div id="favEditBody" class="hint">Loading…</div></details>
+    <details class="help" id="favEdit"><summary>🏆 Basement Top 10: remove songs</summary><div id="favEditBody" class="hint">Loading…</div></details>
     <div class="switch" id="pkWordsRow" hidden style="margin:0 0 6px"><span>📝 Words on the ticker <small class="dim">(sing along on the LEDs; the video always goes to the TV)</small></span><input type="checkbox" id="pkWords"></div>
     <p class="hint" id="pkNote" style="margin:0 0 8px"></p>
     <div id="pkLed" hidden style="background:#ffffff08;border-radius:12px;padding:10px 12px;margin:0 0 10px">
@@ -999,12 +919,6 @@
       <div style="display:flex;gap:8px"><input id="pkQ" type="text" placeholder="Song or artist" enterkeyhint="search" style="flex:1;min-width:0;width:auto"><button class="btn" id="pkGo" style="flex:0 0 auto;width:auto;padding:0 18px">Find</button></div>
       <div id="pkRes" style="margin-top:8px"></div>
     </div>
-    <button class="btn" id="pkFind" style="width:100%;margin-top:12px;padding:14px">🔎 Find &amp; add songs</button>
-    <div id="pkFrameBox" hidden style="margin-top:10px">
-      <iframe id="pkFrame" title="Bar Karaoke" style="width:100%;height:70vh;border:0;border-radius:12px;background:#fff"></iframe>
-    </div>
-    <p class="hint" id="pkHttps" hidden>This preview page is secure (https), so the search can't open inside it. Use the link below.</p>
-    <a id="pkOpen" class="hint" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px">Open the karaoke player in a new tab</a>
     <details style="margin-top:12px" id="pkSet"><summary>Karaoke PC settings</summary>
       <p class="hint">The karaoke PC's address, usually <b>http://karaoke.local:5555</b> or its number, like <b>http://192.168.4.90:5555</b>.</p>
       <input id="pkUrl" type="text" inputmode="url" autocapitalize="off" autocorrect="off" style="width:100%">
@@ -1538,7 +1452,6 @@ const SPORT_ICO = {NFL:"🏈", NBA:"🏀", CFB:"🏟️", CBB:"🎓", NHL:"🏒"
 const SPORTS = [["NFL","NFL"],["NBA","NBA"],["CFB","College FB"],["CBB","College BB"],["NHL","NHL"],["MLB","MLB"]];
 const sportsOn = () => new Set(S.leagues || []);                // empty = all sports
 const inSports = g => { const s = sportsOn(); return !s.size || s.has(g.league); };
-const sportsTag = () => [...sportsOn()].sort().join(",");      // "CFB,NFL" for the ticker
 const sportsName = () => [...sportsOn()].sort().join("+");
 
 let DEMO = false;
@@ -1671,7 +1584,6 @@ function render() {
   const bad = S.feed_ok === false;
   $("#warn").classList.toggle("on", bad);
   if (bad) $("#warn").textContent = `Scores haven't updated in ${Math.round(S.last_ok / 60)} min. ESPN may be blocking the ticker for checking too often. Try slowing "Score updates" to 30 sec.`;
-  document.querySelectorAll("#fit button").forEach(b => b.classList.toggle("on", b.dataset.fit === S.fit));
   if (!$("#msg").dataset.loaded) { $("#msg").value = S.message || ""; $("#msg").dataset.loaded = 1; }
   document.querySelectorAll("#colors button").forEach(b => b.classList.toggle("on", b.dataset.c === S.color));
   renderPics();
@@ -1886,9 +1798,6 @@ $("#showList").onchange = e => {
 };
 $("#showList").oninput = picSliderInput;
 
-if (document.body.classList.contains("standin")) { const o = $("#gameOpts"); if (o) o.open = true; }   // trivia options laid out
-if (document.body.classList.contains("standin"))          // straight to Music, and stay there
-  [0, 400, 1500].forEach(ms => setTimeout(() => { const m = document.querySelector('#tabs button[data-mode="sing"]'); if (m && !m.classList.contains("picked")) m.click(); }, ms));
 $("#tabs").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("picked", x === b));
@@ -2087,7 +1996,6 @@ $("#lookPick").onclick = e => { const b = e.target.closest("button"); if (b) sav
 const STYLES = [["scroll", "Scroll"], ["cut", "Cut"], ["fade", "Fade"], ["flash", "Flash"], ["slide", "Up"], ["push", "Left"]];
 const STYLE_WHO = {sports: "scores", pl: "ParlayLabs", stock: "stocks", wx: "weather"};
 
-const FX_ICO = {scroll:"➡️", cut:"✂️", fade:"🌫️", flash:"⚡", slide:"⬆️", push:"⬅️"};
 const ICONS = [   // [selector, data attribute, {value: icon}, columns]
   ["#groupPick", "g", {league:"🏟️", time:"⏰"}, 2], ["#daysPick", "d", {today:"📅", week:"🗓️"}, 2],
   ["#oddsPick", "o", {ml:"💵", ou:"📏", spread:"⚖️"}, 3],
@@ -2563,7 +2471,7 @@ const picURL = (id, q = "") => DEMO ? Demo.thumb(id, q) : `/api/pictures/${id}.p
 const readyPics = () => (S.pictures || []).filter(p => p.status === "ready");
 const picChecked = p => !(S.pic_ids || []).length || S.pic_ids.includes(p.id);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const PLACE = document.body.dataset.place || "Basement";      // "Basement", or a travelling player's own name ("Karaoke Go")
+const PLACE = "Basement";
 function picEditor(p) {                               // Whole picture / Fill / Slow pan + zoom and position (Picture and Alerts tabs)
   const still = p.kind === "image";
   return `<div class="seg fitSeg">
@@ -2591,10 +2499,9 @@ function renderPics() {
   renderPics.key = key;
   if (!list.length) { $("#pics").innerHTML = '<p class="empty">No pictures yet. Add one above.</p>'; return; }
   $("#pics").innerHTML = list.map(p => {
-    const ready = p.status === "ready", open = openPic === p.id, still = p.kind === "image";
+    const ready = p.status === "ready", open = openPic === p.id;
     const badge = p.kind === "video" ? `VIDEO${p.seconds ? " " + Math.round(p.seconds) + "s" : ""}` : p.kind === "gif" ? "GIF" : p.fit === "pan" ? "PAN" : "";
     const now = S.mode === "image" && S.pic_solo === p.id;
-    const wide = p.w && p.h && p.w / p.h > 10;
     const body = ready ? `<img class="thumb" alt="" src="${picURL(p.id, "t=1")}">`
       : p.status === "converting" ? `<div class="wait">Getting your video ready for the ticker…<br>(about a minute)</div>`
       : `<div class="wait err">That one didn't work: ${esc(p.error || "unknown problem")}</div>`;
@@ -3455,7 +3362,7 @@ const Demo = (() => {
     return cnv;
   }
   // ---- one-at-a-time cards (Fade / Flash / Slide up), same rules as ticker.py
-  let cards = [], cardI = 0, cardT0 = performance.now();
+  let cards = [];
   function makeCards(segs) {
     const out = [{label:null, segs:[[new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}).replace(/ ?[AP]M/, ""), C.blue]], msg:false}];
     let label = null, sub = null, cur = [], icon = null;
@@ -4021,7 +3928,7 @@ const Demo = (() => {
     return true;
   }
 
-  let msg = null, last = performance.now(), frameIdx = 0, seen = "", showInter = null, showN = 0, showT0 = 0;
+  let last = performance.now(), seen = "", showInter = null, showN = 0, showT0 = 0;
   // trivia game / karaoke on the demo's ticker picture (the real ticker draws these itself)
   function drawTake(d) {
     clear();
@@ -4069,7 +3976,7 @@ const Demo = (() => {
       showing = null; x = W;
     }
     const key = JSON.stringify([S.mode, S.game_ids, S.message, S.color, S.leagues, S.odds, S.odds_on, S.msg_in_scroll, S.effect, S.group, S.days, S.pl_parts, S.pl_on, S.sports_on, S.sports_style, S.pl_style, S.stock_style, S.wx_style, S.stock_sets, S.crypto, S.wx_days, S.pl_count, S.pl_sports, S.prop_types, S.ranks, S.hold, S.pin, S.pin_leagues, S.look, fontsReady, S.show_id, S.logos, S.stocks_on, S.stocks, S.wx_on, S.wx_place, S.wx_parts, wxVer, S.wx_alerts, warnActive()]);
-    if (key !== seen) { seen = key; x = W; msg = null; heldRun = null; buildStrip(); cardI = 0; cardT0 = now; inter = null; lastPic = now; lapDone = false; showInter = null; showT0 = now; }
+    if (key !== seen) { seen = key; x = W; heldRun = null; buildStrip(); inter = null; lastPic = now; lapDone = false; showInter = null; showT0 = now; }
     const tickShows = (S.shows || []).filter(z => z.in_ticker && (z.steps || []).length);
     if (S.mode === "scroll" && !inter && !showInter && +(nn(S.show_every, -1)) && tickShows.length) {   // a show between laps
       if (S.show_every < 0 ? lapDone : now - lastPic >= S.show_every * 60000) {
@@ -4468,7 +4375,6 @@ $("#panelCheckBtn").onclick = async () => {
     const r = await fetch("/api/karaoke" + (q ? "?q=" + encodeURIComponent(q) : ""),
       body ? {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)} : {});
     const j = await r.json();
-    if (r.status === 403 && j.admin) { location.href = "/play?admin=1"; throw new Error(j.error); }   // a travelling player: the 12 hours are up
     if (j.error) { toast(j.error); throw new Error(j.error); }
     return j;
   };
@@ -4602,8 +4508,8 @@ $("#panelCheckBtn").onclick = async () => {
   };
   const pkPaint = () => {
     const pk = kv.pikaraoke || {};
-    if (pk.up && pk.app === "barkaoke" && !document.hidden && Date.now() - rpAt > 55000) rpLoad();      // (only while the karaoke PC is there: about once a minute)
-    $("#pkStat").textContent = !pk.up ? `⚠️ Can't reach the karaoke PC at ${pk.url || "?"}. Is it on and the player running?` : (pk.app === "barkaoke" ? "✅ Connected to the karaoke PC" : "✅ Connected to PiKaraoke");
+    if (pk.up && !document.hidden && Date.now() - rpAt > 55000) rpLoad();      // (only while the karaoke PC is there: about once a minute)
+    $("#pkStat").textContent = !pk.up ? `⚠️ Can't reach the karaoke PC at ${pk.url || "?"}. Is it on and the player running?` : ("✅ Connected to the karaoke PC");
     const n = pk.now;
     $("#pkNow").hidden = !n;
     if (n) {
@@ -4624,26 +4530,25 @@ $("#panelCheckBtn").onclick = async () => {
     if (document.activeElement !== $("#pkSl")) $("#pkSl").value = -(pk.offset || 0);
     $("#pkTap").hidden = !kv.next_line;
     $("#pkTapLine").textContent = kv.next_line ? `“${kv.next_line}”` : "";
-    const q = pk.queue || [], ours = pk.app === "barkaoke";
-    $("#pkWrong").hidden = !(ours && n && n.id); $("#pkWrong").dataset.id = (n && n.id) || "";
+    const q = pk.queue || [];
+    $("#pkWrong").hidden = !(n && n.id); $("#pkWrong").dataset.id = (n && n.id) || "";
     const box = $("#pkQueue"); box.textContent = "";
     if (!q.length) box.textContent = pk.next_up ? `Up next: ${pk.next_up.user} · ${pk.next_up.title}` : "Nothing in line.";
     pkTL = {got: Date.now(), now: n && !n.paused && n.secs ? Math.max(0, n.secs - (n.pos || 0)) : n && n.secs ? Math.max(0, n.secs - (n.pos || 0)) : 0,
-            paused: !!(n && n.paused), q: ours ? q : []};
+            paused: !!(n && n.paused), q: q};
     q.forEach((it, i) => {
       const d = document.createElement("div");
       d.style.cssText = "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #ffffff10";
       const t = document.createElement("span"); t.style.flex = "1";
-      t.textContent = `${i + 1}. ${it.user ? it.user + " · " : ""}${it.title}${it.kind === "video" ? " 🎬" : ""}${it.status === "getting" && !ours ? ` (getting it ${it.progress ? it.progress + "%" : "ready"})` : it.status === "failed" ? " (couldn't get it)" : ""}`;
-      if (ours && it.status !== "failed") t.insertAdjacentHTML("beforeend", `<br><span data-cd="${i}"></span>`);
+      t.textContent = `${i + 1}. ${it.user ? it.user + " · " : ""}${it.title}${it.kind === "video" ? " 🎬" : ""}${it.status === "failed" ? " (couldn't get it)" : ""}`;
+      if (it.status !== "failed") t.insertAdjacentHTML("beforeend", `<br><span data-cd="${i}"></span>`);
       d.appendChild(t);
-      if (ours && it.id) d.insertAdjacentHTML("beforeend", (i ? `<button class="btn ghost" data-up="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">⬆</button>` : "") + `<button class="btn ghost" data-alt="${esc(it.id)}" title="Wrong version: pick another" style="flex:0 0 auto;width:auto;padding:4px 10px">🔁</button><button class="btn ghost" data-rm="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">✕</button>`);
+      if (it.id) d.insertAdjacentHTML("beforeend", (i ? `<button class="btn ghost" data-up="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">⬆</button>` : "") + `<button class="btn ghost" data-alt="${esc(it.id)}" title="Wrong version: pick another" style="flex:0 0 auto;width:auto;padding:4px 10px">🔁</button><button class="btn ghost" data-rm="${esc(it.id)}" style="flex:0 0 auto;width:auto;padding:4px 12px">✕</button>`);
       box.appendChild(d); });
-    $("#pkSearch").hidden = !ours;
-    $("#pkFind").hidden = ours || $("#pkFind").hidden; $("#pkOpen").hidden = ours;
-    $("#pkVer").hidden = !(ours && n);
-    $("#pkSwitch").hidden = $("#pkRestart").hidden = !(ours && n);
-    if (ours && n) {
+    $("#pkSearch").hidden = false;
+    $("#pkVer").hidden = !(n);
+    $("#pkSwitch").hidden = $("#pkRestart").hidden = !(n);
+    if (n) {
       const [ico, nm] = n.kind === "video" ? ["🎤", "Karaoke"] : ["🎶", "Sing along"];
       $("#pkSwitch").innerHTML = `<i>${n.switching ? "⏳" : ico}</i><b>${n.switching ? "Getting it…" : nm}</b>`;
       $("#pkSwitch").title = n.alt_ready ? `Switch to ${nm.toLowerCase()}` : `Switch to ${nm.toLowerCase()} (getting it)`;
@@ -4652,13 +4557,6 @@ $("#panelCheckBtn").onclick = async () => {
     }
     document.querySelectorAll("#pkKind button").forEach(b => b.classList.toggle("on", b.dataset.k === pkKind));
     if (document.activeElement !== $("#pkUrl")) $("#pkUrl").value = pk.url || "";
-    const url = (pk.url || "").replace(/\/+$/, "");
-    $("#pkOpen").href = url + "/";
-    const secure = location.protocol === "https:";
-    $("#pkHttps").hidden = !secure || pk.app === "barkaoke"; $("#pkFind").hidden = secure || pk.app === "barkaoke";
-    // The old PiKaraoke search box has no place with our player: if it was left open, it is closed (it used to stay,
-    // a white box with no button to close it, once the app knew the player again)
-    if (ours && !$("#pkFrameBox").hidden) { $("#pkFrameBox").hidden = true; $("#pkFind").textContent = "🔎 Find & add songs"; }
     pkTick();
   };
   // countdowns: the PC's estimates, counted down every second here
@@ -4786,12 +4684,6 @@ $("#panelCheckBtn").onclick = async () => {
   };
   $("#pkPrep").onclick = () => pkDo({action: "pk_prep"}, "⏬ Getting popular songs ready on the karaoke PC");
   $("#pkSave").onclick = () => pkDo({action: "pk_url", url: $("#pkUrl").value.trim()}, "Address saved");
-  $("#pkFind").onclick = () => {
-    const f = $("#pkFrame"), url = (((kv.pikaraoke || {}).url) || "").replace(/\/+$/, "") + "/";
-    $("#pkFrameBox").hidden = !$("#pkFrameBox").hidden;
-    if (!$("#pkFrameBox").hidden && f.getAttribute("src") !== url) f.src = url;
-    $("#pkFind").textContent = $("#pkFrameBox").hidden ? "🔎 Find & add songs" : "✕ Close song search";
-  };
   const kpaint = () => {
     const sp = kv.spotify || {}, follow = !!sp.follow;
     $("#spOn").hidden = !sp.connected;
@@ -4822,12 +4714,9 @@ $("#panelCheckBtn").onclick = async () => {
     if (window.cornFollow) window.cornFollow(shown);
     if (shown === "pikaraoke" && window.omLoad && !window._omAt) { window._omAt = 1; window.omLoad(); setInterval(() => !document.hidden && window.omLoad(), 60000); }
     const PKON = sp.mode === "pikaraoke", BT = sp.mode === "bluetooth";
-    const SI = document.body.classList.contains("standin");      // the karaoke PC on its own: no Spotify connection here
-    $("#spBox").hidden = PKON || BT || SI; $("#pkBox").hidden = !PKON;
-    $("#songBox").hidden = PKON || !shown || SI;
-    $("#spModeNote").textContent = SI ? ((!sp.music_on && shown !== "pikaraoke" ? null : {jukebox: "Jukebox on the PC: Spotify is open on the karaoke PC. Pick the music from Spotify on your phone (choose the karaoke PC as the speaker), or with the PC remote below. Guests' song requests need the ticker.",
-      pikaraoke: "Karaoke: the karaoke PC plays, guests add songs with the code on its TV. With the ticker off, put the TV on the PC with the TV's own remote."}[shown]) || "No music: the karaoke PC is quiet. Pick Karaoke or Jukebox to start again.")
-      : {jukebox: "Jukebox: Spotify plays what guests add at ticker.local/play, what you pick here, or random songs. No words. On the PC, the TV stays free for the game.",
+    $("#spBox").hidden = PKON || BT; $("#pkBox").hidden = !PKON;
+    $("#songBox").hidden = PKON || !shown;
+    $("#spModeNote").textContent = {jukebox: "Jukebox: Spotify plays what guests add at ticker.local/play, what you pick here, or random songs. No words. On the PC, the TV stays free for the game.",
       bluetooth: "Bluetooth: play Spotify (or anything) from a phone paired to the amp. The ticker just shows the song.",
       pikaraoke: "Karaoke: the karaoke PC plays karaoke (the music, the singer leads) or sing along (the real song with the words on screen). The video always goes out the PC's HDMI to the TV."}[shown] || "Pick one above.";
     // Dec 14: everything (TV, karaoke PC, mics) now comes into the amp's STEREO input; the switch stays there.
@@ -4841,7 +4730,7 @@ $("#panelCheckBtn").onclick = async () => {
     if (amp) $("#ampNote").innerHTML = `🔈 <b>Set the amp switch to ${amp[0]}.</b> <span class="dim">${amp[1]}</span>`;
     $("#spSing").hidden = shown !== "jukebox" || !(sp.now && sp.now.track);
     if (PKON) pkPaint();
-    $("#jukeOn").hidden = true; $("#fillBox").hidden = shown !== "jukebox" || SI;   // (TV / PC is in the tiles now)
+    $("#jukeOn").hidden = true; $("#fillBox").hidden = shown !== "jukebox";   // (TV / PC is in the tiles now)
     document.querySelectorAll("#jukeOn button").forEach(b => b.classList.toggle("on", b.dataset.on === (sp.juke_on || "tv")));
     const lit = !sp.music_on && shown !== "pikaraoke" ? "nomusic" : shown === "pikaraoke" ? ((kv.pikaraoke || {}).where === "ticker" ? "karatick" : "pikaraoke")
       : shown === "jukebox" ? (sp.juke_on === "pc" ? "jukepc" : "jukebox") : shown;
@@ -5023,33 +4912,6 @@ $("#panelCheckBtn").onclick = async () => {
   // way the karaoke PC's sound goes out). Andrew, Dec 14: "Can this be simplified now with new mixer that matches home tab"
   $("#spMode").onclick = async e => { const b = e.target.closest("button"); if (!b) return;
     b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
-    if (document.body.classList.contains("standin")) {
-      // The ticker is off: the karaoke PC does these three by itself. No Fire TV switch (the ticker does that) and no
-      // Spotify connection (it lives on the ticker): Spotify's own app on the PC is opened or muted instead.
-      const sc = b.dataset.sc;
-      const pc = body => fetch("/api/karaoke", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)}).then(r => r.json()).catch(() => ({}));
-      const out = kind => pc({action: "pc_out", kind}).then(j => { if (j && j.audio && window.paPaint) window.paPaint(j.audio); });
-      document.querySelectorAll("#spMode button").forEach(x => x.classList.toggle("on", x === b));
-      if (sc === "pikaraoke") {
-        await pc({action: "pc_jukebox", on: false});             // Spotify quiet and out of the way, the TV page in front
-        await pc({action: "mode", mode: "pikaraoke"});
-        out("hdmi");
-        toast("🎤 Karaoke on the TV. The ticker is off, so put the TV on the PC with the TV's remote.");
-      } else if (sc === "jukepc") {
-        await pc({action: "mode", mode: "jukebox"});
-        const r = await pc({action: "pc_jukebox", on: true});    // the open mic's song ends, Spotify's app comes up
-        out("jack");
-        toast(r && r.ok === false ? "⚠️ The karaoke PC didn't open Spotify: " + (r.error || "no answer")
-          : r && r.singer_on ? "💻 Jukebox on the PC: the singer's song finishes first" : "💻 Jukebox on the PC: pick the music from Spotify on your phone");
-      } else if (sc === "nomusic") {
-        await pc({action: "mode", mode: "off"});
-        await pc({action: "pc_jukebox", on: false});             // Spotify's app muted (nothing here can pause it)
-        const r = await pc({action: "pc_quiet"});                // the open mic's song stops now
-        toast(r && r.singer_on ? "🔇 Music off after this singer's song" : "🔇 Music off");
-      } else return;
-      try { kv = await kcall(); kpaint(); } catch (x) {}
-      return;
-    }
     const home = document.querySelector(`#scenes button[data-sc="${b.dataset.sc}"]`);
     if (home) { home.click(); setTimeout(async () => { try { kv = await kcall(); kpaint(); } catch (x) {} }, 1800); return; }
     kv = await kcall({action: "mode", mode: b.dataset.sc}); kpaint();
@@ -5063,8 +4925,7 @@ $("#panelCheckBtn").onclick = async () => {
   // "TV sound instead" switches it to the Fire TV's own volume (the game) and back
   let volW = null, volTV = false, volMode = "";
   const VOL_NAME = {karaoke: "🖥️ Karaoke PC volume", spotify: "🎵 Spotify volume", tv: "📺 TV volume"};
-  const VOL_HINT = document.body.classList.contains("standin") ? "This PC's own volume: everything it plays. Where the sound comes out is just below."
-    : "Set the Pyle once to the loudest you'd ever want, then turn it up and down here.";
+  const VOL_HINT = "Set the Pyle once to the loudest you'd ever want, then turn it up and down here.";
   const volPaint = r => {
     if (!r) return;
     volW = r.what;
@@ -5082,7 +4943,7 @@ $("#panelCheckBtn").onclick = async () => {
       if (volW === "tv" && body.step) setTimeout(async () => { try { const k = await kcall({action: "vol", what: "tv", step: 0}); volPaint(k.vol); } catch (e) {} }, 2500);
     } catch (e) {}
   };
-  const volMusic = () => volMode === "pikaraoke" || document.body.classList.contains("standin") ? "karaoke" : volMode === "jukebox" ? "spotify" : "tv";
+  const volMusic = () => (volMode === "pikaraoke") ? "karaoke" : volMode === "jukebox" ? "spotify" : "tv";
   // 1 % a tap; hold a button and it keeps going. The number moves at once; the new level goes out when you stop
   let volT = null, volHold = null;
   const volTap = d => {
@@ -5100,69 +4961,15 @@ $("#panelCheckBtn").onclick = async () => {
   $("#volSl").onchange = e => volGo({level: +e.target.value});
   $("#volSw").onclick = () => { volTV = volW !== "tv"; volW = volTV ? "tv" : volMusic(); volGo({step: 0}); if (window.volShow) window.volShow(); };
   // Karaoke with the PC's sound going out HDMI: the TV's own volume does it, so no PC volume box here (Andrew, Dec 14:
-  // "If karaoke and 3.5 give pc volume on music tab otherwise I think tv will take care of it"). A PC on its own keeps it.
+  // "If karaoke and 3.5 give pc volume on music tab otherwise I think tv will take care of it").
   window.volShow = () => {
-    const viaTv = volMode === "pikaraoke" && !volTV && window.pcOut === "hdmi" && !document.body.classList.contains("standin");
-    $("#volBox").hidden = ((volMode === "" && !volTV) || viaTv) && !document.body.classList.contains("standin");
+    const viaTv = volMode === "pikaraoke" && !volTV && window.pcOut === "hdmi";
+    $("#volBox").hidden = ((volMode === "" && !volTV) || viaTv);
   };
   window.volFollow = mode => { volMode = mode === "bluetooth" ? "" : mode;
     window.volShow();
     const w = volTV ? "tv" : volMusic();
     if (w !== volW) { volW = w; volGo({step: 0}); } };
-  // ---- where this app is running: the basement, or a travelling player with its own name ("Karaoke Go") ----
-  document.querySelectorAll(".placeName").forEach(el => el.textContent = PLACE);
-  if (document.body.classList.contains("traveller")) {
-    $("#standinTxt").innerHTML = `🎤 <b>${PLACE} admin.</b> Volume, what plays when nobody's singing, and this PC's sound. Guests only see the song page.`;
-    document.title = PLACE;
-    [...document.querySelector("h1").childNodes].forEach(n => { if (n.nodeType === 3 && /Bar Ticker/.test(n.textContent)) n.textContent = n.textContent.replace(/Bar Ticker( Pi)?/, PLACE); });
-    $("#admBar").style.display = "flex";
-    $("#admLock").onclick = async () => { try { await fetch("/api/admin", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({lock: true})}); } catch (e) {} location.href = "/play"; };
-    $("#pinSave").onclick = async () => {
-      const pin = $("#pinOld").value.trim(), nw = $("#pinNew").value.trim();
-      if (!/^\d{4,8}$/.test(nw)) { $("#pinMsg").textContent = "The new PIN has to be 4 to 8 numbers."; return; }
-      try {
-        const r = await fetch("/api/admin", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({pin, new: nw})});
-        const j = await r.json().catch(() => ({}));
-        $("#pinMsg").textContent = r.ok && j.ok ? "Done. The new PIN works from now on." : (j.error || "That didn't work.");
-        if (r.ok && j.ok) { $("#pinOld").value = ""; $("#pinNew").value = ""; }
-      } catch (e) { $("#pinMsg").textContent = "Can't reach the karaoke PC right now."; }
-    };
-  }
-  // ---- 🖥️ this PC's own sound (a PC on its own): its master volume, and HDMI or the 3.5 mm jack ----
-  if (document.body.classList.contains("standin")) {
-    const PA_ICON = {hdmi: "📺 HDMI (the TV)", jack: "🎧 3.5 mm jack / speakers", bt: "🔵 Bluetooth", usb: "🔌 USB sound"};
-    let paT = null, paHold = null;
-    const paPaint = a => {
-      if (!a) return;
-      const known = a.volume != null;
-      $("#paN").textContent = known ? (a.muted ? "🔇 " : "") + a.volume + "%" : "🔊";
-      $("#paSl").hidden = !known;
-      if (known && document.activeElement !== $("#paSl")) $("#paSl").value = a.volume;
-      $("#paOut").innerHTML = (a.devices || []).map(d => d.plugged === false
-          ? `<button disabled style="opacity:.45">${PA_ICON[d.kind] || "🔊 Sound output"}<small>${esc(d.name)} · Windows sees nothing plugged in here</small></button>`
-          : `<button data-id="${esc(d.id)}" class="${d.on ? "on" : ""}">${d.on ? "✅ " : ""}${PA_ICON[d.kind] || "🔊 Sound output"}<small>${esc(d.name)}</small></button>`).join("")
-        || (a.ok ? '<p class="hint" style="margin:0">Windows shows no sound output plugged in right now.</p>' : "");
-      const one = (a.devices || []).filter(d => d.plugged !== false).length === 1;
-      $("#paMsg").textContent = a.error || (one ? "Windows only offers this one output right now, so there's nothing to switch: the sound goes wherever it's plugged in (on small PCs the TV's HDMI sound comes out of this same one)."
-        : "HDMI sends the sound to the TV. The 3.5 mm jack sends it to a speaker or sound system plugged into the PC.");
-    };
-    window.paPaint = paPaint;
-    const paGo = async body => { try { const j = await kcall(Object.assign({action: "pc_audio"}, body || {})); paPaint(j.audio); } catch (e) {} };
-    const paTap = d => {
-      if ($("#paSl").hidden) return paGo({step: d});
-      const l = Math.max(0, Math.min(100, (+$("#paSl").value || 0) + d));
-      $("#paSl").value = l; $("#paN").textContent = l + "%";
-      clearTimeout(paT); paT = setTimeout(() => paGo({volume: l}), 350);
-    };
-    ["paUp", "paDn"].forEach(id => { const b = $("#" + id), d = id === "paUp" ? 1 : -1;
-      const stop = () => { clearTimeout(paHold); clearInterval(paHold); paHold = null; };
-      pressHold(b, e => { e.preventDefault(); paTap(d); stop(); paHold = setTimeout(() => { paHold = setInterval(() => paTap(d), 90); }, 450); }, stop);
-      b.oncontextmenu = e => e.preventDefault(); });
-    $("#paSl").oninput = e => { $("#paN").textContent = e.target.value + "%"; };
-    $("#paSl").onchange = e => paGo({volume: +e.target.value});
-    $("#paOut").onclick = e => { const b = e.target.closest("button[data-id]"); if (b && !b.classList.contains("on")) { toast("Switching the sound…"); paGo({device: b.dataset.id}); } };
-    paGo(); setInterval(() => { if (!document.hidden && !paT) paGo(); }, 20000);   // (an HDMI output shows up when the TV is plugged in)
-  }
   // ---- 🎚️ sound tune: the karaoke PC's equalizer (barkaoke 124+). It works on the songs the PC's player plays
   // (karaoke, sing-alongs, the open mic): not the TV's own sound, not the mics. The settings were worked out for
   // the basement's small amp and speakers (Dec 14, 2026); this card switches it off or nudges it. ----
@@ -5226,9 +5033,9 @@ $("#panelCheckBtn").onclick = async () => {
   });
   // shown with the karaoke PC's controls (and always on a PC running on its own); read when it shows, then now and then
   window.tuneFollow = mode => {
-    const on = mode === "pikaraoke" || document.body.classList.contains("standin");
+    const on = mode === "pikaraoke";
     $("#tuneBox").hidden = !on;
-    $("#outBox").hidden = !(mode === "pikaraoke" || mode === "jukebox") || document.body.classList.contains("standin");   // (a PC on its own has this in its volume card)
+    $("#outBox").hidden = !(mode === "pikaraoke" || mode === "jukebox");
     if (!on && !$("#outBox").hidden && !tuneT && !document.hidden && Date.now() - tuneAt > 30000) tuneGo();
     if (on && !tuneT && !document.hidden && Date.now() - tuneAt > 30000) tuneGo();
   };
@@ -5260,9 +5067,7 @@ $("#panelCheckBtn").onclick = async () => {
     const showing = c.on && c.title ? "Showing: " + c.title + ". " : "";
     $("#cornMsg").textContent = c.msg ? "⚠️ " + c.msg
       : behind ? "⚠️ The PC says the game window is still behind the karaoke page. Tell Claude: it can read why from here."
-      : !c.on ? (document.body.classList.contains("traveller")
-          ? "Shows a game in a corner of the TV, on top of the karaoke. Uses this house's internet. This little PC works hardest here: keep it Small, and if the karaoke stutters, turn the game off."
-          : "Shows a game in a corner of the karaoke PC's screen, on top of the karaoke or the music videos. The TV has to be on the karaoke PC's input (the Karaoke on the TV tile).")
+      : !c.on ? ("Shows a game in a corner of the karaoke PC's screen, on top of the karaoke or the music videos. The TV has to be on the karaoke PC's input (the Karaoke on the TV tile).")
       : c.v !== 2 ? "The karaoke PC needs its next update (version 129) before the game stays in front, and for saved buttons and using this phone as the mouse. Press Update Karaoke on its desktop."
       : c.big ? showing + "It's big in the middle of the TV. Slide your finger on the pad to move the PC's mouse and tap to click the game you want. Signing in (first time only) is done with the PC's own keyboard. Then tap Back to the corner."
       : showing + "To change the game: tap a saved button, paste a link (in the YouTube TV app on your phone: Share, then Copy link), or tap Make it big and use this phone as the mouse." + (c.sound ? " The game's sound plays along with the music." : " The game is muted so the songs keep the speakers.");
@@ -5321,89 +5126,12 @@ $("#panelCheckBtn").onclick = async () => {
   }
   $("#cornKeys").onclick = e => { const b = e.target.closest("button"); if (!b) return;
     padSend(b.dataset.c ? {click: b.dataset.c} : b.dataset.w ? {scroll: +b.dataset.w * 2} : {key: b.dataset.k}); };
-  // Karaoke Go's health, one line on its admin page: version, memory free, songs, the line home (pc_info)
-  const goHealth = async () => {
-    if (!document.body.classList.contains("standin") || document.hidden) return;
-    try {
-      const i = (await kcall({action: "pc_info"})).info || {};
-      if (!i.version) return;
-      const m = i.mem || {}, t = i.travel || {};
-      const memTxt = m.free_mb ? ` · memory free ${(m.free_mb / 1000).toFixed(1)} GB` + (m.free_mb < 600 ? " ⚠️ low (turn the game off if it stutters)" : "") : "";
-      const home = t.home ? (t.ok ? " · home ✅" : " · home ⚠️ not reachable (new songs can't come)") : "";
-      const fixes = (i.tv_fixes || {}).count ? ` · screen restarted ${i.tv_fixes.count}× (last ${i.tv_fixes.last})` : "";
-      $("#goHealth").textContent = `💻 ${t.home ? "Karaoke Go" : "Karaoke PC"} v${i.version} · ${i.songs || 0} songs${memTxt}${home}${fixes}`;
-    } catch (e) {}
-  };
-  goHealth(); setInterval(goHealth, 20000);
-  // 🔄 Update (Andrew, Dec 31: "Add update button to admin tab"): what the Update Karaoke shortcut on the PC's desktop
-  // does. The PC looks up the newest version and installs it now; this page's own server restarts with it, so the
-  // page keeps asking for the version until it changes (failed asks in between are expected).
-  $("#goUpd").onclick = async () => {
-    const b = $("#goUpd"), msg = $("#goUpdMsg"), say = t => { msg.hidden = false; msg.textContent = t; };
-    const ask = body => fetch("/api/karaoke", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)}).then(r => r.json());
-    b.disabled = true; b.classList.add("busy");
-    const done = () => { b.disabled = false; b.classList.remove("busy"); };
-    say("Looking for a newer version…");
-    let u;
-    try { u = (await ask({action: "pc_update"})).update || {}; } catch (e) { say("⚠️ This PC didn't answer. Try again in a minute."); return done(); }
-    if (u.same) { say("✅ Already on the newest version (" + u.have + ")."); return done(); }
-    if (!u.ok) { say("⚠️ " + (u.error || "The update couldn't be started.")); return done(); }
-    say((u.latest ? "Installing version " + u.latest : "Updating") + (u.started ? " now" : " at the PC's next check (within 15 minutes)")
-      + ". The TV's karaoke page closes and comes back by itself, and the music stops for a minute or two.");
-    const t0 = Date.now(), from = u.have;
-    const look = async () => {
-      let v = "";
-      try { v = String(((await ask({action: "pc_info"})).info || {}).version || ""); } catch (e) {}
-      if (v && v !== from && (!u.latest || v === u.latest)) { say("✅ Done: now on version " + v + ". Reload this page to get its new buttons."); goHealth(); return done(); }
-      if (Date.now() - t0 > (u.started ? 8 : 20) * 60000) { say("⚠️ Not finished yet (still on " + (v || from) + "). It may still be installing: look again in a few minutes."); return done(); }
-      setTimeout(look, 5000);
-    };
-    setTimeout(look, 10000);
-  };
   // the PC remote (the PC's own /remote page, shown in here): loaded only when opened, and dropped when closed
   $("#remoteBox").addEventListener("toggle", () => {
     const f = $("#remoteFrame");
-    // on Karaoke Go (or any PC standing in) this page's own app serves the remote, behind the admin PIN (the PC
-    // refuses /remote and its typing from anyone else there: barkaoke 156)
-    const standin = document.body.classList.contains("standin");
-    if ($("#remoteBox").open) f.src = standin ? "/remote" : (((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
+    if ($("#remoteBox").open) f.src = (((kv || {}).pikaraoke || {}).addr || "http://192.168.4.100:5555") + "/remote";
     else f.removeAttribute("src");
   });
-  // ---- 📶 Karaoke Go's Wi-Fi (barkaoke 142+): see what it's on, pick a nearby network, type its password ----
-  let wifiSel = null, wifiPoll = 0;
-  const wifiPaint = w => {
-    if (!w || !w.ok) { $("#wifiSum").textContent = ""; $("#wifiNow").textContent = "⚠️ " + ((w && w.error) || "Karaoke Go didn't answer."); return; }
-    const n = w.now || {};
-    $("#wifiSum").textContent = n.ssid || "not on Wi-Fi";
-    $("#wifiNow").textContent = n.ssid ? "Karaoke Go is on " + n.ssid + (n.signal ? " (" + n.signal + "% signal)" : "") + "."
-      : n.card === false ? "This PC has no Wi-Fi card (a cable, maybe)." : "Karaoke Go isn't on any Wi-Fi.";
-    $("#wifiList").innerHTML = (w.nets || []).length ? w.nets.map(x => `<button data-s="${esc(x.ssid)}" class="${x.on ? "on" : ""}">${x.open ? "" : "🔒 "}${esc(x.ssid)}<small>${x.on ? "on it" : x.known ? "known · " + x.signal + "%" : x.signal + "%"}</small></button>`).join("")
-      : '<p class="hint">No networks seen yet. Tap Look again in a few seconds.</p>';
-    const l = w.last;
-    if (w.busy) $("#wifiMsg").textContent = "Switching to " + (l && l.ssid || "the new Wi-Fi") + "… Join your phone to it, then scan the code on the TV again.";
-    else if (l && Date.now() / 1000 - l.at < 600) $("#wifiMsg").textContent = (l.ok ? "✅ " : "⚠️ ") + l.msg;
-  };
-  const wifiGo = async body => {
-    try { const j = await kcall(Object.assign({action: "pc_wifi"}, body || {})); wifiPaint(j); return j; }
-    catch (e) { wifiPaint({ok: false, error: "Karaoke Go didn't answer."}); }
-  };
-  $("#wifiBox").addEventListener("toggle", () => {
-    clearInterval(wifiPoll);
-    if ($("#wifiBox").open) { wifiGo({scan: true}); wifiPoll = setInterval(() => { if (!document.hidden) wifiGo(); }, 6000); }
-  });
-  $("#wifiScan").onclick = () => { toast("Looking…"); wifiGo({scan: true}); };
-  $("#wifiList").onclick = e => { const b = e.target.closest("button[data-s]"); if (!b) return;
-    wifiSel = b.dataset.s; $("#wifiPick").hidden = false; $("#wifiPw").value = "";
-    $("#wifiPickName").textContent = "Join " + wifiSel + ":"; $("#wifiPw").focus(); };
-  $("#wifiShow").onchange = () => { $("#wifiPw").type = $("#wifiShow").checked ? "text" : "password"; };
-  $("#wifiJoin").onclick = async () => {
-    if (!wifiSel) return;
-    const pw = $("#wifiPw").value;
-    if (pw && (pw.length < 8 || pw.length > 63)) return toast("Wi-Fi passwords are 8 to 63 characters");
-    const j = await wifiGo({join: wifiSel, password: pw});
-    if (j && j.ok) { $("#wifiPick").hidden = true; $("#wifiPw").value = ""; $("#wifiMsg").textContent = j.msg; }
-    else if (j && j.error) toast(j.error);
-  };
   window.cornFollow = mode => {
     const on = true;   // always on the Music tab (Andrew, Dec 15: he couldn't find it in the other modes); on Karaoke Go too
                        // ("I want to stream like I am doing on the karaoke pc", Dec 15 11:53 pm)
@@ -5420,7 +5148,6 @@ $("#panelCheckBtn").onclick = async () => {
       return; }
     omSt = o;
     $("#omOn").checked = !!o.on;
-    if ($("#trivVid")) $("#trivVid").checked = !!o.trivia_video;
     const picked = o.picked || [], cnt = {}; (o.genres || []).forEach(g => cnt[g.k] = g.songs);
     document.querySelectorAll("#omKinds button").forEach(b => {
       const k = b.dataset.k; b.classList.toggle("on", k ? picked.includes(k) : !picked.length);
@@ -5430,20 +5157,18 @@ $("#panelCheckBtn").onclick = async () => {
     });
     const learning = o.total && o.looked_up < o.total ? ` Still sorting songs into genres: ${o.looked_up} of ${o.total} so far.` : "";
     const few = o.few ? "Not enough of those on the karaoke PC yet, so it's playing anything for now." : "Only those.";
-    const hitsNote = picked.includes("basement") && !o.few ? (PLACE === "Basement" ? " Basement hits = the songs played most down here." : ` ${PLACE} hits = the songs sung most on this one.`) : "";
+    const hitsNote = picked.includes("basement") && !o.few ? (" Basement hits = the songs played most down here.") : "";
     $("#omMsg").textContent = (o.on ? (picked.length ? few + hitsNote : "Random: any song with checked words.") : "Off: the TV stays quiet when nobody's in line.") + learning;
   };
   const omGo = async body => { try { const j = await kcall(Object.assign({action: "om"}, body || {})); omPaint(j.om); } catch (e) {} };
   $("#omOn").onchange = e => omGo({on: e.target.checked});
-  if ($("#trivVid")) $("#trivVid").onchange = e => omGo({trivia_video: e.target.checked});   // music videos behind trivia (Dec 24)
   document.querySelectorAll("#omKinds button").forEach(b => b.onclick = () => {
     const k = b.dataset.k, cur = new Set((omSt && omSt.picked) || []);
     if (!k) cur.clear(); else if (cur.has(k)) cur.delete(k); else cur.add(k);
     omGo({genres: [...cur]});
   });
   window.omLoad = () => omGo();
-  if ($("#trivVid")) $("#trivVid").onfocus = () => { if (!omSt) omGo(); };
-  setTimeout(() => { if (document.body.classList.contains("standin") && !omSt) omGo(); }, 2500);   // the trivia card's switch
+  setTimeout(() => {  }, 2500);   // the trivia card's switch
   $("#pkJump").onclick = () => {
     if (document.body.classList.contains("simple")) $("#viewBtn").click();
     const box = $("#pkBox");
@@ -5755,7 +5480,6 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     paintRows();
     const lobby = GV && GV.state === "lobby";                    // trivia join screen is up: start it from right here
     $("#nowChips").insertAdjacentHTML("beforeend", lobby ? `<button class="btn" id="homeTriviaGo" style="width:100%;margin-top:8px;padding:14px;font-size:18px">▶️ Start the trivia game${GV.players ? ` (${GV.players} playing)` : ""}</button>` : "");
-    document.querySelectorAll("#homeBright button").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.b - (S.brightness || 0)) < 15));
     // your teams: playing now, today, or next up
     const mine = games.filter(g => g.mine).sort((a, b) => ({in: 0, pre: 1, post: 2}[a.state] - {in: 0, pre: 1, post: 2}[b.state]) || ((a.start || 0) - (b.start || 0)));
     const held = new Set(S.game_ids || []);
@@ -6004,7 +5728,6 @@ setInterval(() => { try { renderSimple(); } catch (e) {} }, 1500);
     $("#homeMsg").value = "";
   };
   setInterval(paintMsg, 1000); paintMsg();
-  if ($("#homeBright")) $("#homeBright").onclick = e => { const b = e.target.closest("button"); if (b) save({brightness: +b.dataset.b}, `Brightness ${b.dataset.b}%`); };
   setInterval(() => { try { paint(); } catch (e) {} }, 1000);
   setInterval(poll, 3000); poll();
 })();
