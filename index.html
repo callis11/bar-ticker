@@ -4626,6 +4626,9 @@ $("#panelCheckBtn").onclick = async () => {
     $("#pkOpen").href = url + "/";
     const secure = location.protocol === "https:";
     $("#pkHttps").hidden = !secure || pk.app === "barkaoke"; $("#pkFind").hidden = secure || pk.app === "barkaoke";
+    // The old PiKaraoke search box has no place with our player: if it was left open, it is closed (it used to stay,
+    // a white box with no button to close it, once the app knew the player again)
+    if (ours && !$("#pkFrameBox").hidden) { $("#pkFrameBox").hidden = true; $("#pkFind").textContent = "🔎 Find & add songs"; }
     pkTick();
   };
   // countdowns: the PC's estimates, counted down every second here

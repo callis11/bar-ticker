@@ -3,6 +3,39 @@
 > **Read first:** `callis11/barkaoke/STATUS.md` — one page of what is true right now for the ticker and both karaoke PCs. This file is the full history.
 
 
+## Dec 31, 11 pm -- the app no longer mistakes a busy karaoke PC for a plain PiKaraoke
+
+Andrew, New Year's Eve, party running, 10:42 pm: a screenshot of the app (its own copy on a karaoke PC, address
+192.168.4.95, "Karaoke Go Top 10" on it) with a big white box under "✕ Close song search", the line reading
+"(getting it 78%)" with no ⬆ 🔁 ✕, and "What is this". 10:47 pm: "it's messing everything up.. create a clean
+version".
+- **Cause (read from the code, then reproduced here; NOT seen on his PC):** `PiKaraoke.poll()` learned which
+  player it talks to only from `/api/info`, once a minute, with a 2 s limit, and ANY failure set `app` to
+  `"pikaraoke"` for the next minute. barkaoke's `/api/info` is heavy (checks every song's file, walks every
+  process for browser memory), so a busy PC misses 2 s. Everything keyed on `app` then fell back to the old
+  PiKaraoke way: index.html hid Add a song / the Karaoke-Sing along switch / Wrong version / ⬆ 🔁 ✕ and showed
+  the old "🔎 Find & add songs" button (an iframe of the player's own page: white, and on a stand-in it points at
+  127.0.0.1, i.e. the phone itself); ticker.py's `search()`, `alts()`, `guest_line()`, the add and the one-tap
+  pick took their PiKaraoke branches; play.html lost its karaoke / sing-along choice. On a PC that is slow every
+  time, it stayed that way all night.
+- **Fix, ticker.py:** (1) our player's own `/now_playing` answer gives it away (only it sends `holding_file` or
+  `alt_ready`), so every poll sets `app = "barkaoke"` with no extra ask; (2) a slow or failed `/api/info` changes
+  nothing; only a real answer does: the player's own JSON, or a 404 on an answer that wasn't ours = plain
+  PiKaraoke; (3) never heard yet -> asks again in 5 s, not 60; (4) a stand-in starts as `barkaoke` (the player
+  itself started it); (5) a new address (`pk_url`) is asked at once.
+- **Fix, index.html:** the old search box closes itself under our player (it used to stay open, white, with its
+  button hidden, once the app knew the player again). iPad copies rebuilt.
+- **Tested (sandbox, `tools/which-player-test/`):** pretend player taking 5 s over `/api/info`: old stand-in
+  `pikaraoke` from 10 s to 135 s, new `barkaoke` from second 3 on; same in ticker mode with a song playing; a
+  plain PiKaraoke still reads `pikaraoke` on both; changing the address between the two follows within 6 s.
+  Chrome at phone size: old page = his screenshot ("Connected to PiKaraoke", "(getting it 78%)", no buttons),
+  new page = Add a song box, ⬆ 🔁 ✕, countdowns, no page errors; left-open white box closes. ES2019 (acorn) OK.
+  NOT tested on a real PC or the Pi.
+- **Not done:** `/api/info` is still heavy and `standin_place()` (3 s limit) still depends on it for the place
+  name and the PIN; a light "who are you" answer on the player would be the next step. The old PiKaraoke code
+  paths are still there (unreachable with our player).
+- Reaches the PCs' copies with barkaoke pc-version 185.
+
 ## Dec 31 -- 🔄 Update button on the karaoke PC's own admin page
 
 Andrew, 9:17 am: "Add update button to admin tab" (Karaoke Go's 🔒 Admin tab on the guest page opens this page).

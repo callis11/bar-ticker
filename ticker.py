@@ -7066,6 +7066,17 @@ class PiKaraoke:
                 except Exception:
                     pass
             self.now, self.up, self.err, self.seen_at = n, True, "", time.time()
+            # WHICH PLAYER IS IT (Dec 31, 2026). Our player's own answer above gives it away: only it sends
+            # "holding_file" (nothing playing) or "alt_ready" (a song playing), so every answer says "barkaoke" again.
+            # Before, the only way to know was /api/info once a minute with a 2 s limit, and ANY failure there was
+            # taken for "a plain PiKaraoke" for the next minute. That page is heavy (it counts every song's file and
+            # every browser's memory), so a busy PC missed the 2 s and the whole app fell back to the old PiKaraoke
+            # view: the old white "Find & add songs" box, no Add a song / Karaoke-Sing along switch / Wrong version /
+            # ⬆ 🔁 ✕, and the guests' page lost its karaoke / sing-along choice and its line. Now a slow or failed ask
+            # changes nothing: only a real answer does (the player's own, or "no such page" = a plain PiKaraoke).
+            ours = "holding_file" in n or "alt_ready" in n
+            if ours:
+                self.app = "barkaoke"
             if time.time() - getattr(self, "_app_at", 0) > 60:
                 self._app_at = time.time()
                 traveller = False
@@ -7073,8 +7084,11 @@ class PiKaraoke:
                     info = json.loads(self.call("/api/info", timeout=2) or b"{}")
                     self.app = info.get("app") or "pikaraoke"
                     traveller = bool(info.get("travel")) and not STANDIN[0] and self.base() != self.named()   # (found by name, not set by number)
-                except Exception:
-                    self.app = "pikaraoke"
+                except Exception as e:
+                    if isinstance(e, urllib.error.HTTPError) and e.code == 404 and not ours:
+                        self.app = "pikaraoke"                  # no such page, and the answer above wasn't our player's: a plain PiKaraoke
+                    elif not self.app:
+                        self._app_at = time.time() - 55         # never heard which player it is: ask again in 5 s, not a minute
                 if traveller:                                   # that's Karaoke Go answering to the karaoke PC's name
                     self.not_home()
                     raise ValueError("a travelling player answered")
@@ -7113,6 +7127,7 @@ class PiKaraoke:
             self.cfg["url"] = u
             self.cfg.pop("ip", None)                                    # a new address: look its name up afresh
             self._ip, self._name_failed = None, False
+            self._app_at = 0                                            # ...and ask the player there which one it is at once
             self.save()
             self.now, self.queue, self.up = None, [], False
         elif a == "pk_words":
@@ -10769,6 +10784,7 @@ if __name__ == "__main__":
         # carries on. Started and stopped by the PC's player (barkaoke.py) as the real ticker goes away and comes back.
         STANDIN[0] = True
         PIKARAOKE.cfg["url"] = "http://127.0.0.1:5555"         # the player on this same PC
+        PIKARAOKE.app = "barkaoke"                             # ...which is always ours: it is the one that started this
         SPOTIFY.cfg["mode"], SPOTIFY.cfg["music_on"], SPOTIFY.cfg["juke_on"] = "pikaraoke", True, "pc"
         standin_mode_load()                                    # ...or Jukebox on the PC / No music, if that was picked here
         SPOTIFY.save = lambda *a, **k: None                    # nothing of the real ticker's setup is kept or changed here

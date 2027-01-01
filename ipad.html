@@ -6409,6 +6409,10 @@ $("#panelCheckBtn").onclick = async () => {
     const secure = location.protocol === "https:";
     $("#pkHttps").hidden = !secure || pk.app === "barkaoke";
     $("#pkFind").hidden = secure || pk.app === "barkaoke";
+    if (ours && !$("#pkFrameBox").hidden) {
+      $("#pkFrameBox").hidden = true;
+      $("#pkFind").textContent = "🔎 Find & add songs";
+    }
     pkTick();
   };
   let pkTL = { got: 0, now: 0, q: [] };
